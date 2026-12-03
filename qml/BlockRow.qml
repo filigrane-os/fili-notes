@@ -360,8 +360,21 @@ Item {
                             // A click on a link of the rich text opens it: the web and mail in their application, a link to a
                             // note ([[name]], or a relative one) through the editor
                             const link = row.editing ? "" : preview.linkAt(mouse.x, mouse.y);
-                            if (/^(https?|mailto):/.test(link)) {
+                            if (/^(https?|mailto|tel):/.test(link)) {
                                 Qt.openUrlExternally(link);
+                                return;
+                            }
+                            // A day of Agenda, a person of Rolodex, a file of the computer
+                            if (link.startsWith("date:")) {
+                                Fili.openDay(link.slice(5));
+                                return;
+                            }
+                            if (link.startsWith("person:")) {
+                                Fili.openPerson(link.slice(7));
+                                return;
+                            }
+                            if (link.startsWith("localfile:")) {
+                                Qt.openUrlExternally("file:" + link.slice(10));
                                 return;
                             }
                             if (link !== "" && !/^[a-z][a-z0-9+.-]*:/i.test(link)) {

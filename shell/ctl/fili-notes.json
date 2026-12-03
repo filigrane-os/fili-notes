@@ -59,6 +59,11 @@
       "keys": "F2"
     },
     {
+      "name": "remind",
+      "label": "Add Reminder from Date",
+      "keys": "Ctrl+Shift+R"
+    },
+    {
       "name": "add-property",
       "label": "Add Property",
       "keys": "Ctrl+;"

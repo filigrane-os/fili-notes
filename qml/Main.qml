@@ -306,6 +306,20 @@ ApplicationWindow {
         return { ok: true };
     }
 
+    // A reminder in Agenda from the dated line the cursor is in
+    function remind() {
+        const line = editor.datedLine();
+        if (!line) {
+            notice = Fili.tr("Put the cursor in a line with a date, such as 2026-12-10 14:00");
+            return;
+        }
+        const error = Fili.addReminder(line.day + " " + line.time, line.title || noteName, "Carnet: [[" + noteName + "]]");
+        if (error !== "")
+            problem = error;
+        else
+            notice = Fili.tr("Reminder added in Agenda: %1").replace("%1", line.day + " " + line.time);
+    }
+
     function step(n) {
         if (listed.length === 0)
             return;
@@ -372,6 +386,7 @@ ApplicationWindow {
         "new-note": { on: () => true, run: () => win.newNote() },
         "today": { on: () => true, run: () => win.openToday() },
         "rename-note": { on: () => win.note !== "", run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
+        "remind": { on: () => win.note !== "" && win.view === "blocks", run: () => win.remind() },
         "add-property": { on: () => win.note !== "", run: () => { win.showView("blocks"); editor.addProperty(); } },
         "toggle-pin": { on: () => win.note !== "", run: () => win.togglePin() },
         "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },
@@ -449,6 +464,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
     Shortcut { sequence: "Ctrl+Shift+N"; onActivated: win.runAction("new-from-template") }
+    Shortcut { sequence: "Ctrl+Shift+R"; onActivated: win.runAction("remind") }
     Shortcut { sequence: "Ctrl+;"; onActivated: win.runAction("add-property") }
     Shortcut { sequence: "Ctrl+Shift+P"; onActivated: win.runAction("toggle-pin") }
     Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }

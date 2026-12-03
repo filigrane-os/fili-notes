@@ -72,6 +72,13 @@ Item {
         () => { w.current.editProperties(0, { name: [0, "tags"] }); w.current.editProperties(0, { items: [0, ["x", "y"]] }); w.runAction("add-property"); },
         () => { w.current.editProperties(0, { name: [1, "done"] }); w.current.editProperties(0, { value: [1, "false"] }); w.current.editProperties(0, { check: [1, true] }); w.current.saveNow(); check("properties written as front matter", file("Props.md"), "---\ntags: [x, y]\ndone: true\n---\n\nbody\n"); w.current.moveBlocks(1, 1, 0); check("nothing goes above them", w.current.model.get(0).kind, "front"); },
         () => { w.current.editProperties(0, { remove: 1 }); w.current.editProperties(0, { remove: 0 }); w.current.saveNow(); check("the last one takes the block with it", file("Props.md"), "body\n"); w.current.undo(); w.current.saveNow(); check("undo brings it back", file("Props.md").indexOf("tags: [x, y]") > 0, true); },
+        () => { Note.writeText(root + "/Links.md", "call\n"); w.rescan(); w.openNote(root + "/Links.md"); type("\u00a0@ann"); },
+        () => {},
+        () => { w.current.offerPeople(); },
+        () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.pickAt({ insert: JSON.parse(Fili.people("ann"))[0].insert }); w.current.saveNow(); check("a mention is a link", file("Links.md"), "call\u00a0[@Ann](mailto:ann@example.org) \n".replace("\u00a0", " ")); },
+        () => { type("2026-12-10 14h30 **now**"); w.current.view.itemAtIndex(0).editItem.forceActiveFocus(); },
+        () => { const line = w.current.datedLine(); check("the dated line", line.day + " " + line.time + " | " + line.title, "2026-12-10 14:30 | call Ann now"); w.runAction("remind"); check("reminder said", w.notice.indexOf("2026-12-10 14:30") >= 0, true); },
+        () => { w.current.addFiles(["file:///tmp/My%20file%20(1).pdf"], 0); w.current.saveNow(); check("a file dropped is a link", file("Links.md").indexOf("\n[My file (1).pdf](file:///tmp/My%20file%20%281%29.pdf)\n") > 0, true); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]
     Timer {

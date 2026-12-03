@@ -69,6 +69,13 @@ Renaming a note updates the links that lead to it.
 - Put notes in a `Templates` folder, then *New from Template* (Ctrl+Shift+N). In a template, `{{title}}`, `{{date}}` and `{{time}}` are filled in. A note named `Daily` there starts each daily note
 - *Capture a Thought* opens a small field whose text is added to today's note. From a terminal or a keyboard shortcut: `fili-notes capture`, or `fili-notes capture buy bread`
 
+## People, days, files
+
+- Type `@` then a name to mention someone of your address book (Rolodex). A click on the mention shows them
+- Type `@today`, `@tomorrow`, a weekday or `@2026-12-10` for a date. A click on a date opens Agenda
+- In a line with a date (and a time, if you like), *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda
+- Drop files from Casier on a note: they become links that open them
+
 ## Finding your way
 
 - The sidebar shows all notes, today's note, your folders and your tags
@@ -87,6 +94,7 @@ Notes
 - Ctrl+Shift+N: new note from a template
 - Ctrl+Shift+P: pin or unpin the note
 - Ctrl+;: add a property
+- Ctrl+Shift+R: add a reminder from the date of the line
 - F2: rename the note
 - Delete: move to the trash, when the list has the focus
 - Ctrl+W: close the window

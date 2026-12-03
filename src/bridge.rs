@@ -38,6 +38,19 @@ pub mod qobject {
         #[cxx_name = "sendCapture"]
         fn send_capture(self: &Fili, thought: &QString) -> QString;
         // The capture window, a process of its own
+        // The people of Rolodex starting with `prefix`, JSON [{name, hint, insert}]
+        #[qinvokable]
+        fn people(self: &Fili, prefix: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "openPerson"]
+        fn open_person(self: &Fili, link: &QString);
+        #[qinvokable]
+        #[cxx_name = "openDay"]
+        fn open_day(self: &Fili, day: &QString);
+        // A reminder in Agenda; the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "addReminder"]
+        fn add_reminder(self: &Fili, when: &QString, title: &QString, note: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "openCapture"]
         fn open_capture(self: &Fili);
@@ -242,7 +255,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{doc, i18n, logs, props, state, theme, vault, window};
+use crate::{doc, i18n, links, logs, props, state, theme, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -420,6 +433,28 @@ impl qobject::Fili {
         QString::from(
             &deliver_capture(&thought.to_string())
                 .err()
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn people(&self, prefix: &QString) -> QString {
+        QString::from(&links::people(&prefix.to_string()))
+    }
+
+    pub fn open_person(&self, link: &QString) {
+        links::open_person(&link.to_string());
+    }
+
+    pub fn open_day(&self, day: &QString) {
+        links::open_day(&day.to_string());
+    }
+
+    pub fn add_reminder(&self, when: &QString, title: &QString, note: &QString) -> QString {
+        let result = links::remind(&when.to_string(), &title.to_string(), &note.to_string());
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
                 .unwrap_or_default(),
         )
     }

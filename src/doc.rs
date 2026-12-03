@@ -490,6 +490,8 @@ fn joins(b: &Block, next: &Block) -> bool {
 pub fn inline_html(text: &str, accent: &str) -> String {
     let o = inline_options();
     let (escaped, _) = escape_block_marker(text);
+    // comrak drops `file:` addresses; the editor gives them their name back when clicked
+    let escaped = escaped.replace("](file:", "](localfile:");
     let html = comrak::markdown_to_html(&escaped, &o);
     let html = html
         .trim_end()
@@ -501,7 +503,48 @@ pub fn inline_html(text: &str, accent: &str) -> String {
         .replace("</del>", "</s>")
         .replace("<mark>", "<span style=\"background-color:#55ffd166\">")
         .replace("</mark>", "</span>");
+    // A mention (`[@Name](mailto:…)`) opens the person, an ordinary address its application
+    let html = mentions(&html);
     tags(&html, accent)
+}
+
+fn mentions(html: &str) -> String {
+    let mut parts = html.split("<a href=\"");
+    let mut out = parts.next().unwrap_or("").to_string();
+    for part in parts {
+        out.push_str("<a href=\"");
+        let mention = (part.starts_with("mailto:") || part.starts_with("tel:"))
+            && part
+                .find("\">")
+                .is_some_and(|i| part[i + 2..].starts_with('@'));
+        if mention {
+            out.push_str("person:");
+        }
+        out.push_str(part);
+    }
+    out
+}
+
+/// "2026-12-03" at the start of `chars`, not part of a longer word
+fn day_at(chars: &[char]) -> bool {
+    if chars.len() < 10 {
+        return false;
+    }
+    let shape = chars[..10].iter().enumerate().all(|(i, c)| {
+        if i == 4 || i == 7 {
+            *c == '-'
+        } else {
+            c.is_ascii_digit()
+        }
+    });
+    let two =
+        |i: usize| chars[i].to_digit(10).unwrap_or(0) * 10 + chars[i + 1].to_digit(10).unwrap_or(0);
+    shape
+        && (1..=12).contains(&two(5))
+        && (1..=31).contains(&two(8))
+        && !chars
+            .get(10)
+            .is_some_and(|c| c.is_alphanumeric() || *c == '-')
 }
 
 fn inline_options() -> comrak::Options<'static> {
@@ -711,7 +754,7 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
 /// `#tag` outside markup and code, in the accent colour
 fn tags(html: &str, accent: &str) -> String {
     let mut out = String::with_capacity(html.len());
-    let (mut in_tag, mut in_code) = (false, 0);
+    let (mut in_tag, mut in_code, mut in_link) = (false, 0, false);
     let chars: Vec<char> = html.chars().collect();
     let mut i = 0;
     while i < chars.len() {
@@ -719,6 +762,11 @@ fn tags(html: &str, accent: &str) -> String {
         if c == '<' {
             in_tag = true;
             let rest: String = chars[i..chars.len().min(i + 7)].iter().collect();
+            if rest.starts_with("<a ") {
+                in_link = true;
+            } else if rest.starts_with("</a>") {
+                in_link = false;
+            }
             if rest.starts_with("<code") {
                 in_code += 1;
             } else if rest.starts_with("</code") {
@@ -737,6 +785,18 @@ fn tags(html: &str, accent: &str) -> String {
                 i += 1 + len;
                 continue;
             }
+        }
+        // A day opens Agenda
+        if !in_tag
+            && !in_link
+            && in_code == 0
+            && (starts_word || chars[i - 1] == '(')
+            && day_at(&chars[i..])
+        {
+            let day: String = chars[i..i + 10].iter().collect();
+            out.push_str(&format!("<a href=\"date:{day}\">{day}</a>"));
+            i += 10;
+            continue;
         }
         if c == '>' {
             in_tag = false;
@@ -927,5 +987,21 @@ mod tests {
         assert!(h.contains("color:#a;\">#t</span>"), "{h}");
         let h = highlight("# h **b**", "#a", "#m");
         assert!(h.contains("font-weight:600;\">b<"), "{h}");
+    }
+
+    #[test]
+    fn days_mentions_and_files_become_links_in_the_preview() {
+        let h = inline_html(
+            "on 2026-12-10 (2026-01-02) `2026-12-10` [2026-12-10](http://x) 2026-13-01 x2026-12-10",
+            "#a",
+        );
+        assert_eq!(h.matches("href=\"date:").count(), 2, "{h}");
+        let h = inline_html(
+            "[@Ann](mailto:a@b.c) [write](mailto:a@b.c) [f](file:///tmp/a%20b.pdf)",
+            "#a",
+        );
+        assert!(h.contains("href=\"person:mailto:a@b.c\">@Ann"), "{h}");
+        assert!(h.contains("href=\"mailto:a@b.c\">write"), "{h}");
+        assert!(h.contains("href=\"localfile:///tmp/a%20b.pdf\""), "{h}");
     }
 }

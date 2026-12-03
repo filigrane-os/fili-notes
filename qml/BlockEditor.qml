@@ -112,6 +112,7 @@ FocusScope {
     function load() {
         slash.visible = false;
         linkMenu.visible = false;
+        atMenu.visible = false;
         clearSelection();
         current = -1;
         loaded = false;
@@ -311,6 +312,7 @@ FocusScope {
             changed("type", i);
         updateSlash(i, text);
         updateLink(i, text, edit);
+        updateAt(i, text, edit);
     }
     function setTitle(i, text) {
         setFields(i, { title: text });
@@ -629,6 +631,20 @@ FocusScope {
                 return true;
             }
         }
+        if (atMenu.visible && atMenu.index === i && atMenu.open) {
+            if (k === Qt.Key_Up || k === Qt.Key_Down) {
+                atMenu.step(k === Qt.Key_Up ? -1 : 1);
+                return true;
+            }
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Tab) {
+                atMenu.pick();
+                return true;
+            }
+            if (k === Qt.Key_Escape) {
+                atMenu.visible = false;
+                return true;
+            }
+        }
         if (linkMenu.visible && linkMenu.index === i && linkMenu.open) {
             if (k === Qt.Key_Up || k === Qt.Key_Down) {
                 linkMenu.step(k === Qt.Key_Up ? -1 : 1);
@@ -832,6 +848,120 @@ FocusScope {
         }
     }
 
+    // ---- "@": a day, or a person of Rolodex ----------------------------------------------------------------
+    // The days offered for what follows "@": today, tomorrow, the week ahead, or a day typed
+    function days(query) {
+        const q = query.toLowerCase(), out = [];
+        const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return d; };
+        const names = [FiliHost.tr("Today"), FiliHost.tr("Tomorrow")];
+        for (let n = 0; n < 8; n++) {
+            const d = day(n), iso = Qt.formatDate(d, "yyyy-MM-dd");
+            const label = n < 2 ? names[n] : Qt.locale().dayName(d.getDay(), Locale.LongFormat);
+            if (q === "" && n < 2 || q !== "" && (label.toLowerCase().startsWith(q) || iso.startsWith(q)))
+                out.push({ id: iso, label: label, hint: iso.slice(5), insert: iso });
+        }
+        if (out.length === 0 && /^\d{4}-\d\d-\d\d$/.test(q))
+            out.push({ id: q, label: q, hint: "", insert: q });
+        return out.slice(0, 3);
+    }
+    function updateAt(i, text, edit) {
+        const b = blocks.get(i);
+        const m = b && sourceKinds.indexOf(b.kind) < 0 ? text.slice(0, edit.cursorPosition).match(/(^|[\s(])@([^\s@\[\]()]{0,30})$/) : null;
+        if (!m) {
+            if (atMenu.index === i) {
+                atMenu.visible = false;
+                peopleTimer.stop();
+            }
+            return;
+        }
+        const r = edit.cursorRectangle, p = edit.mapToItem(ed, r.x, r.y + r.height);
+        atMenu.index = i;
+        atMenu.pos = edit.cursorPosition;
+        atMenu.typed = m[2];
+        atMenu.all = days(m[2]);
+        atMenu.x = Math.max(8, Math.min(p.x, ed.width - atMenu.width - 8));
+        atMenu.y = p.y + 4 + 8 * 28 > ed.height ? Math.max(8, p.y - r.height - atMenu.height) : p.y + 4;
+        atMenu.visible = true;
+        if (m[2] !== "")
+            peopleTimer.restart();
+        else
+            peopleTimer.stop();
+    }
+    // The people come once the typing pauses: Rolodex is asked with a command
+    Timer {
+        id: peopleTimer
+        interval: 120
+        onTriggered: ed.offerPeople()
+    }
+    function offerPeople() {
+        if (!atMenu.visible)
+            return;
+        const people = JSON.parse(Fili.people(atMenu.typed)).map(p => ({ id: p.insert, label: p.name, hint: "", insert: p.insert }));
+        atMenu.all = days(atMenu.typed).concat(people);
+    }
+    function pickAt(item) {
+        const i = atMenu.index, pos = atMenu.pos;
+        atMenu.visible = false;
+        peopleTimer.stop();
+        const text = blocks.get(i).text, start = text.slice(0, pos).lastIndexOf("@");
+        const rest = text.slice(pos), gap = rest.startsWith(" ") ? "" : " ";
+        setFields(i, { text: text.slice(0, start) + item.insert + gap + rest });
+        changed("struct", i);
+        focusBlock(i, start + shown(item.insert).length + 1);
+    }
+    // The characters of a piece of Markdown in the block being edited are its source
+    function shown(source) {
+        return source;
+    }
+    SlashMenu {
+        id: atMenu
+        visible: false
+        property int pos: 0
+        property string typed
+        limit: 9
+        all: []
+        onPicked: item => ed.pickAt(item)
+    }
+
+    // ---- Files dropped (from Casier or anywhere) ---------------------------------------------------------------
+    // A link to each file, in a block of its own, after block `at`
+    function addFiles(urls, at) {
+        if (!loaded)
+            return;
+        let i = at < 0 || at >= blocks.count ? blocks.count - 1 : at;
+        let added = 0;
+        for (const url of urls) {
+            const address = String(url).replace(/\(/g, "%28").replace(/\)/g, "%29");
+            if (!address.startsWith("file:") && !/^https?:/.test(address))
+                continue;
+            let name = address.replace(/\/+$/, "").split("/").pop();
+            try { name = decodeURIComponent(name); } catch (e) {}
+            const b = blank("para");
+            b.text = "[" + name.replace(/[\[\]]/g, "") + "](" + address + ")";
+            blocks.insert(++i, b);
+            added++;
+        }
+        if (added > 0)
+            changed("struct", i);
+    }
+
+    // ---- A reminder from a dated line --------------------------------------------------------------------------
+    // The day and time of block `current` and what is left of its text: null without a day
+    function datedLine() {
+        if (current < 0 || current >= blocks.count)
+            return null;
+        const text = blocks.get(current).text;
+        const m = text.match(/(\d{4}-\d\d-\d\d)(?:[ T](?:à |at )?(\d{1,2})[:h](\d\d))?/);
+        if (!m)
+            return null;
+        const time = m[2] === undefined ? "09:00" : m[2].padStart(2, "0") + ":" + m[3];
+        const title = (text.slice(0, m.index) + text.slice(m.index + m[0].length))
+            .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1")
+            .replace(/\[@?([^\]]*)\]\([^)]*\)/g, "$1")
+            .replace(/[*_`~=]/g, "").replace(/\s+/g, " ").trim();
+        return { day: m[1], time: time, title: title };
+    }
+
     // ---- "[[" completion ---------------------------------------------------------------------------------
     function updateLink(i, text, edit) {
         const b = blocks.get(i);
@@ -869,6 +999,17 @@ FocusScope {
     }
 
     // ---- View --------------------------------------------------------------------------------------------
+    DropArea {
+        anchors.fill: parent
+        onDropped: drop => {
+            if (!drop.hasUrls)
+                return;
+            const p = list.contentItem.mapFromItem(ed, drop.x, drop.y);
+            ed.addFiles(drop.urls, list.indexAt(list.width / 2, p.y));
+            drop.accept(Qt.CopyAction);
+        }
+    }
+
     ListView {
         id: list
         anchors.fill: parent

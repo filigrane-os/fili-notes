@@ -21,9 +21,11 @@ for path in glob.glob(f"{root}/src/*.rs"):
         continue
     for m in re.finditer(r'\btrf?\(\s*"((?:[^"\\]|\\.)*)"', open(path).read()):
         texts.add(json.loads('"' + m.group(1) + '"'))
-# The errors of the vault, translated where they are shown (path_answer in bridge.rs)
-for m in re.finditer(r'(?:ok_or\(|Err\()"((?:[^"\\]|\\.)*)"', open(f"{root}/src/vault.rs").read()):
-    texts.add(json.loads('"' + m.group(1) + '"'))
+# The errors of the vault and of the links, translated where they are shown
+for source in ["vault.rs", "links.rs"]:
+    code = open(f"{root}/src/{source}").read()
+    for m in re.finditer(r'(?:ok_or\(|Err\()"((?:[^"\\]|\\.)*)"', code):
+        texts.add(json.loads('"' + m.group(1) + '"'))
 for path in glob.glob(f"{root}/qml/*.qml"):
     for m in re.finditer(r'(?:Fili\.trf?|FiliHost\.tr)\(\s*"((?:[^"\\]|\\.)*)"', open(path).read()):
         texts.add(json.loads('"' + m.group(1) + '"'))

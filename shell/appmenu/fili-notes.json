@@ -105,6 +105,14 @@
      "label": "Filter the List",
      "exec": "fili-notes ctl --pid %pid action filter",
      "keys": "Ctrl+Shift+F"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Add Reminder from Date",
+     "exec": "fili-notes ctl --pid %pid action remind",
+     "keys": "Ctrl+Shift+R"
     }
    ]
   },

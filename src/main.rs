@@ -6,6 +6,7 @@ mod bridge;
 mod ctl;
 mod doc;
 mod i18n;
+mod links;
 mod logs;
 mod props;
 mod state;
