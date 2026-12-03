@@ -1,0 +1,759 @@
+// The block editor: a note as a list of blocks (doc.rs reads and writes the Markdown, BlockRow.qml shows one block).
+// It owns every change, so that undo and redo cover the whole note: typing (grouped while it goes on in one block),
+// splitting with Enter, merging with Backspace, Markdown shortcuts ("# ", "- ", "1. ", "[] ", "> ", "```", "---"), the "/"
+// menu, indenting lists, moving blocks by their handle, block selection (a drag across blocks, Esc, Shift+Up/Down at
+// the edge of a block) with copy, cut, delete, paste of Markdown. The note is saved shortly after each change.
+// Meant to move into the Fili.UI kit (FiliBlockEditor) once proven, for Facteur and the others.
+import QtQuick
+import Fili.Carnet
+import Fili.UI
+
+FocusScope {
+    id: ed
+    property string path
+    readonly property string name: path.split("/").pop().replace(/\.md$/, "")
+    property string error: ""
+    property bool pending: false
+    property var meta: ({ lead: "", no_final_newline: false })
+    property int uidSeq: 0
+
+    // Block selection, from block selA to block selB (either order); -1 when there is none
+    property int selA: -1
+    property int selB: -1
+    readonly property int selFrom: Math.min(selA, selB)
+    readonly property int selTo: Math.max(selA, selB)
+    readonly property bool blockMode: selA >= 0
+    // The block last edited
+    property int current: -1
+    // Blocks being dragged by their handle, and where they would land
+    property int dropAt: -1
+    property bool dragging: false
+
+    readonly property int bodySize: FiliTheme.size + 2
+    // A readable column in the middle, with room for the handles on its left
+    readonly property int columnWidth: Math.min(list.width - 2 * 64, 760)
+    readonly property int columnX: Math.round((list.width - columnWidth) / 2)
+
+    readonly property var fields: ["kind", "text", "level", "indent", "depth", "marker", "number", "checked", "lang", "fence", "title", "fold", "blanks", "raw", "dirty"]
+    readonly property var listKinds: ["bullet", "number", "todo"]
+    readonly property var sourceKinds: ["code", "table", "front"]
+
+    ListModel { id: blocks }
+    // For the tests (tests/editor.qml)
+    readonly property alias model: blocks
+    readonly property alias view: list
+
+    // ---- Blocks ------------------------------------------------------------------------------------------
+    function blank(kind) {
+        return { kind: kind, text: "", level: 1, indent: "", depth: 0, marker: "-", number: 1, checked: false, lang: "", fence: "", title: "", fold: "", blanks: -1, raw: "", dirty: true, uid: ++uidSeq };
+    }
+    function normalize(b) {
+        const o = blank(b.kind || "para");
+        for (const k of fields)
+            if (b[k] !== undefined && b[k] !== null)
+                o[k] = b[k];
+        return o;
+    }
+    function rows(from, to) {
+        const out = [];
+        for (let i = from; i < to; i++) {
+            const g = blocks.get(i), o = {};
+            for (const k of fields)
+                o[k] = g[k];
+            o.uid = g.uid;
+            out.push(o);
+        }
+        return out;
+    }
+    function docJson(list, whole) {
+        return JSON.stringify({ lead: whole ? meta.lead : "", no_final_newline: whole ? meta.no_final_newline : false, blocks: list });
+    }
+    function setFields(i, o) {
+        for (const k in o)
+            blocks.setProperty(i, k, o[k]);
+        blocks.setProperty(i, "dirty", true);
+    }
+    function isList(i) {
+        return i >= 0 && i < blocks.count && listKinds.indexOf(blocks.get(i).kind) >= 0;
+    }
+    // Number shown for a numbered item: the first of its run keeps its own, the next ones count on
+    function displayNumber(i, own, depth) {
+        let first = i, n = 0;
+        for (let j = i - 1; j >= 0 && isList(j); j--) {
+            const b = blocks.get(j);
+            if (b.depth < depth)
+                break;
+            if (b.depth > depth)
+                continue;
+            if (b.kind !== "number")
+                break;
+            first = j;
+            n++;
+        }
+        return n === 0 ? own : blocks.get(first).number + n;
+    }
+
+    // ---- File --------------------------------------------------------------------------------------------
+    function load() {
+        const d = JSON.parse(Note.load(path));
+        if (d.error) {
+            error = d.error;
+            return;
+        }
+        meta = { lead: d.lead, no_final_newline: d.no_final_newline };
+        blocks.clear();
+        for (const b of d.blocks)
+            blocks.append(normalize(b));
+        if (blocks.count === 0)
+            blocks.append(blank("para"));
+        stable = state();
+    }
+    Component.onCompleted: load()
+
+    Timer {
+        id: saveTimer
+        interval: 600
+        onTriggered: ed.saveNow()
+    }
+    function saveNow() {
+        if (!pending)
+            return;
+        error = Note.save(path, docJson(rows(0, blocks.count), true));
+        pending = error !== "";
+    }
+
+    // ---- Undo --------------------------------------------------------------------------------------------
+    // The state after the last change; a change pushes it on the undo stack first, unless it carries on the typing
+    // of the same block (one undo step per burst of typing)
+    property var stable: null
+    property var undoStack: []
+    property var redoStack: []
+    property string lastKind: ""
+    property int lastIndex: -1
+    property double lastTime: 0
+
+    function state() {
+        const it = list.itemAtIndex(current);
+        return { rows: rows(0, blocks.count), focus: current, pos: it ? it.cursor() : 0 };
+    }
+    function changed(kind, i) {
+        const now = Date.now();
+        if (!(kind === "type" && lastKind === "type" && lastIndex === i && now - lastTime < 1500)) {
+            undoStack.push(stable);
+            if (undoStack.length > 500)
+                undoStack.shift();
+            redoStack = [];
+        }
+        lastKind = kind;
+        lastIndex = i;
+        lastTime = now;
+        stable = state();
+        pending = true;
+        saveTimer.restart();
+    }
+    function restore(s) {
+        slash.visible = false;
+        blocks.clear();
+        for (const r of s.rows)
+            blocks.append(Object.assign({}, r));
+        clearSelection();
+        stable = s;
+        lastKind = "";
+        pending = true;
+        saveTimer.restart();
+        focusBlock(Math.max(0, Math.min(s.focus, blocks.count - 1)), s.pos);
+    }
+    function undo() {
+        if (undoStack.length === 0)
+            return;
+        redoStack.push(state());
+        restore(undoStack.pop());
+    }
+    function redo() {
+        if (redoStack.length === 0)
+            return;
+        undoStack.push(state());
+        restore(redoStack.pop());
+    }
+
+    // ---- Focus -------------------------------------------------------------------------------------------
+    property var pendingFocus: null
+    function focusBlock(i, pos) {
+        pendingFocus = { i: i, pos: pos, x: -1 };
+        list.positionViewAtIndex(i, ListView.Contain);
+        Qt.callLater(applyFocus);
+    }
+    function focusBlockAtX(i, x, last) {
+        pendingFocus = { i: i, pos: 0, x: x, last: last };
+        list.positionViewAtIndex(i, ListView.Contain);
+        Qt.callLater(applyFocus);
+    }
+    function applyFocus() {
+        if (!pendingFocus)
+            return;
+        const f = pendingFocus, it = list.itemAtIndex(f.i);
+        if (!it)
+            return;
+        pendingFocus = null;
+        if (f.x >= 0)
+            it.focusAtX(f.x, f.last);
+        else
+            it.focusAt(f.pos);
+    }
+    function ensureVisible(item, rect) {
+        const top = item.y + rect.y - list.contentY, bottom = top + rect.height;
+        if (top < 0)
+            list.contentY += top - 12;
+        else if (bottom > list.height)
+            list.contentY += bottom - list.height + 12;
+    }
+
+    // ---- Changes -----------------------------------------------------------------------------------------
+    function typed(i, text, edit) {
+        blocks.setProperty(i, "text", text);
+        blocks.setProperty(i, "dirty", true);
+        if (!shortcut(i, text))
+            changed("type", i);
+        updateSlash(i, text);
+    }
+    function setTitle(i, text) {
+        setFields(i, { title: text });
+        changed("type", -1 - i);
+    }
+    function setChecked(i, on) {
+        setFields(i, { checked: on });
+        changed("struct", i);
+    }
+    function convert(i, spec, pos) {
+        setFields(i, spec);
+        changed("struct", i);
+        focusBlock(i, pos === undefined ? 0 : pos);
+        return true;
+    }
+    // Markdown typed at the start of a paragraph turns it into another kind of block
+    function shortcut(i, text) {
+        const b = blocks.get(i);
+        let m;
+        if (b.kind === "bullet" && (m = text.match(/^\[( |x|X)?\] /)))
+            return convert(i, { kind: "todo", checked: m[1] === "x" || m[1] === "X", text: text.slice(m[0].length) });
+        if (b.kind !== "para")
+            return false;
+        if ((m = text.match(/^(#{1,6}) /)))
+            return convert(i, { kind: "heading", level: m[1].length, text: text.slice(m[0].length) });
+        if ((m = text.match(/^([-*+]) \[( |x|X)\] /)) || (m = text.match(/^()\[( |x|X)?\] /)))
+            return convert(i, { kind: "todo", marker: m[1] || "-", checked: m[2] === "x" || m[2] === "X", text: text.slice(m[0].length), indent: "", depth: 0 });
+        if ((m = text.match(/^([-*+]) /)))
+            return convert(i, { kind: "bullet", marker: m[1], text: text.slice(m[0].length), indent: "", depth: 0 });
+        if ((m = text.match(/^(\d{1,9})([.)]) /)))
+            return convert(i, { kind: "number", number: parseInt(m[1]), marker: m[2], text: text.slice(m[0].length), indent: "", depth: 0 });
+        if (text.startsWith("> "))
+            return convert(i, { kind: "quote", text: text.slice(2) });
+        if ((m = text.match(/^(```|~~~)(\S*)$/)) && b.text === text)
+            return convert(i, { kind: "code", fence: m[1], lang: m[2], text: "" });
+        if (text === "---" || text === "***" || text === "___") {
+            setFields(i, { kind: "rule", text: "" });
+            blocks.insert(i + 1, blank("para"));
+            changed("struct", i);
+            focusBlock(i + 1, 0);
+            return true;
+        }
+        return false;
+    }
+    // Enter: the text after the cursor goes to a new block below, of the same kind for a list
+    function split(i, edit) {
+        const b = blocks.get(i);
+        if (sourceKinds.indexOf(b.kind) >= 0)
+            return false;
+        if (edit.selectionStart !== edit.selectionEnd)
+            edit.remove(edit.selectionStart, edit.selectionEnd);
+        const pos = edit.cursorPosition, text = blocks.get(i).text;
+        const listy = isList(i);
+        if ((listy || b.kind === "quote") && text === "") {
+            if (listy && b.depth > 0)
+                return indent(i, -1);
+            return convert(i, { kind: "para", indent: "", depth: 0 });
+        }
+        const nb = blank(listy ? b.kind : "para");
+        if (listy) {
+            nb.indent = b.indent;
+            nb.depth = b.depth;
+            nb.marker = b.marker;
+            nb.number = b.kind === "number" ? b.number + 1 : 1;
+        }
+        if (pos === 0 && text !== "") {
+            // At the start: an empty block above, the cursor stays with the text
+            blocks.insert(i, nb);
+            changed("struct", i);
+            focusBlock(i + 1, 0);
+            return true;
+        }
+        setFields(i, { text: text.slice(0, pos) });
+        nb.text = text.slice(pos);
+        blocks.insert(i + 1, nb);
+        changed("struct", i);
+        focusBlock(i + 1, 0);
+        return true;
+    }
+    // Backspace at the start of a block: a list item, heading or quote becomes a paragraph; a paragraph joins the block above
+    function mergeUp(i) {
+        const b = blocks.get(i);
+        if (b.kind === "front" || b.kind === "table")
+            return false;
+        if (b.kind !== "para") {
+            if (isList(i) && b.depth > 0)
+                return indent(i, -1);
+            return convert(i, { kind: "para", indent: "", depth: 0 });
+        }
+        if (i === 0)
+            return true;
+        const p = blocks.get(i - 1);
+        if (p.kind === "rule") {
+            blocks.remove(i - 1);
+            changed("struct", i - 1);
+            focusBlock(i - 1, 0);
+            return true;
+        }
+        if (sourceKinds.indexOf(p.kind) >= 0) {
+            if (b.text === "")
+                blocks.remove(i);
+            changed("struct", i - 1);
+            focusBlock(i - 1, -1);
+            return true;
+        }
+        const len = p.text.length;
+        setFields(i - 1, { text: p.text + b.text });
+        blocks.remove(i);
+        changed("struct", i - 1);
+        focusBlock(i - 1, len);
+        return true;
+    }
+    // Delete at the end of a block: the block below joins it
+    function mergeDown(i) {
+        if (i + 1 >= blocks.count || sourceKinds.indexOf(blocks.get(i).kind) >= 0)
+            return false;
+        const b = blocks.get(i), n = blocks.get(i + 1);
+        if (n.kind === "rule") {
+            blocks.remove(i + 1);
+        } else if (sourceKinds.indexOf(n.kind) >= 0) {
+            return true;
+        } else {
+            const len = b.text.length;
+            setFields(i, { text: b.text + n.text });
+            blocks.remove(i + 1);
+            changed("struct", i);
+            focusBlock(i, len);
+            return true;
+        }
+        changed("struct", i);
+        return true;
+    }
+    // Tab / Shift+Tab on a list item: one level deeper or higher, never deeper than one under the item above
+    function indent(i, delta) {
+        if (!isList(i))
+            return false;
+        const b = blocks.get(i);
+        const max = isList(i - 1) ? blocks.get(i - 1).depth + 1 : 0;
+        const depth = Math.max(0, Math.min(b.depth + delta, max));
+        if (depth === b.depth)
+            return true;
+        // The indentation of a sibling at that depth, else one tab per level (Obsidian's default)
+        let ws = "\t".repeat(depth);
+        for (let j = i - 1; j >= 0 && isList(j); j--)
+            if (blocks.get(j).depth === depth) {
+                ws = blocks.get(j).indent;
+                break;
+            }
+        const it = list.itemAtIndex(i), pos = it ? it.cursor() : 0;
+        setFields(i, { depth: depth, indent: ws });
+        changed("struct", i);
+        if (!blockMode)
+            focusBlock(i, pos);
+        return true;
+    }
+    function addBelow(i) {
+        const nb = blank("para");
+        nb.text = "/";
+        blocks.insert(i + 1, nb);
+        changed("struct", i + 1);
+        focusBlock(i + 1, 1);
+        Qt.callLater(() => updateSlash(i + 1, "/"));
+    }
+    function moveBlocks(from, n, to) {
+        if (to >= from && to <= from + n)
+            return;
+        const dest = to > from ? to - n : to;
+        blocks.move(from, dest, n);
+        changed("struct", dest);
+        selectBlocks(dest, dest + n - 1);
+    }
+
+    // ---- Clipboard ---------------------------------------------------------------------------------------
+    function markdownOf(from, to) {
+        return Note.markdown(docJson(rows(from, to).map(r => Object.assign(r, { blanks: -1 })), false)).replace(/\n+$/, "\n");
+    }
+    function insertBlocks(at, list) {
+        list.forEach((b, k) => {
+            const o = normalize(b);
+            o.blanks = -1;
+            blocks.insert(at + k, o);
+        });
+    }
+    // Several lines pasted in a block become blocks; one line is pasted by the TextEdit itself
+    function paste(i, edit) {
+        const t = Fili.clipboardText();
+        if (t.indexOf("\n") < 0)
+            return false;
+        const parsed = JSON.parse(Note.blocks(t));
+        if (parsed.length === 0)
+            return false;
+        if (edit.selectionStart !== edit.selectionEnd)
+            edit.remove(edit.selectionStart, edit.selectionEnd);
+        const pos = edit.cursorPosition, b = blocks.get(i), before = b.text.slice(0, pos), after = b.text.slice(pos);
+        let at = i + 1;
+        if (b.text === "" && b.kind === "para") {
+            blocks.remove(i);
+            at = i;
+        } else if (pos === 0) {
+            at = i;
+        } else {
+            setFields(i, { text: before });
+        }
+        insertBlocks(at, parsed);
+        if (pos > 0 && after !== "") {
+            const rest = blank(b.kind);
+            rest.text = after;
+            blocks.insert(at + parsed.length, rest);
+        }
+        changed("struct", at);
+        focusBlock(at + parsed.length - 1, -1);
+        return true;
+    }
+
+    // ---- Block selection ---------------------------------------------------------------------------------
+    function selectBlocks(a, b) {
+        slash.visible = false;
+        selA = Math.max(0, Math.min(a, blocks.count - 1));
+        selB = Math.max(0, Math.min(b, blocks.count - 1));
+        ed.forceActiveFocus();
+        list.positionViewAtIndex(selB, ListView.Contain);
+    }
+    function clearSelection() {
+        selA = -1;
+        selB = -1;
+    }
+    function deleteSelection() {
+        const from = selFrom;
+        blocks.remove(from, selTo - from + 1);
+        if (blocks.count === 0)
+            blocks.append(blank("para"));
+        clearSelection();
+        changed("struct", from);
+        focusBlock(Math.min(from, blocks.count - 1), from < blocks.count ? 0 : -1);
+    }
+    function duplicateSelection() {
+        const copy = rows(selFrom, selTo + 1);
+        const n = copy.length, at = selTo + 1;
+        insertBlocks(at, copy);
+        changed("struct", at);
+        selectBlocks(at, at + n - 1);
+    }
+
+    Keys.onPressed: e => {
+        if (!blockMode)
+            return;
+        const ctrl = e.modifiers & Qt.ControlModifier, shift = e.modifiers & Qt.ShiftModifier;
+        e.accepted = true;
+        if (e.key === Qt.Key_Escape)
+            clearSelection();
+        else if (ctrl && shift && (e.key === Qt.Key_Up || e.key === Qt.Key_Down))
+            moveBlocks(selFrom, selTo - selFrom + 1, e.key === Qt.Key_Up ? selFrom - 1 : selTo + 2);
+        else if (e.key === Qt.Key_Up)
+            shift ? selectBlocks(selA, selB - 1) : selectBlocks(selFrom - 1, selFrom - 1);
+        else if (e.key === Qt.Key_Down)
+            shift ? selectBlocks(selA, selB + 1) : selectBlocks(selTo + 1, selTo + 1);
+        else if (e.key === Qt.Key_Backspace || e.key === Qt.Key_Delete)
+            deleteSelection();
+        else if (ctrl && e.key === Qt.Key_C)
+            Fili.copyText(markdownOf(selFrom, selTo + 1));
+        else if (ctrl && e.key === Qt.Key_X) {
+            Fili.copyText(markdownOf(selFrom, selTo + 1));
+            deleteSelection();
+        } else if (ctrl && e.key === Qt.Key_V) {
+            const parsed = JSON.parse(Note.blocks(Fili.clipboardText()));
+            if (parsed.length > 0) {
+                const from = selFrom;
+                blocks.remove(from, selTo - from + 1);
+                insertBlocks(from, parsed);
+                clearSelection();
+                changed("struct", from);
+                focusBlock(from + parsed.length - 1, -1);
+            }
+        } else if (ctrl && e.key === Qt.Key_A)
+            selectBlocks(0, blocks.count - 1);
+        else if (ctrl && e.key === Qt.Key_D)
+            duplicateSelection();
+        else if (ctrl && e.key === Qt.Key_Z)
+            shift ? redo() : undo();
+        else if (ctrl && e.key === Qt.Key_Y)
+            redo();
+        else if (e.key === Qt.Key_Tab || e.key === Qt.Key_Backtab) {
+            const d = e.key === Qt.Key_Backtab || shift ? -1 : 1;
+            const [a, b] = [selA, selB];
+            for (let i = selFrom; i <= selTo; i++)
+                indent(i, d);
+            selA = a;
+            selB = b;
+        } else if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter) {
+            const i = selFrom;
+            clearSelection();
+            focusBlock(i, -1);
+        } else
+            e.accepted = false;
+    }
+
+    // ---- Keys in a block ---------------------------------------------------------------------------------
+    // Called by the TextEdit of block i before it handles a key; true when the editor took it
+    function key(i, e, edit) {
+        const ctrl = e.modifiers & Qt.ControlModifier, shift = e.modifiers & Qt.ShiftModifier;
+        const k = e.key;
+        if (slash.visible && slash.index === i && slash.open) {
+            if (k === Qt.Key_Up || k === Qt.Key_Down) {
+                slash.step(k === Qt.Key_Up ? -1 : 1);
+                return true;
+            }
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Tab) {
+                slash.pick();
+                return true;
+            }
+            if (k === Qt.Key_Escape) {
+                slash.visible = false;
+                return true;
+            }
+        }
+        if (ctrl && k === Qt.Key_Z) {
+            shift ? redo() : undo();
+            return true;
+        }
+        if (ctrl && k === Qt.Key_Y) {
+            redo();
+            return true;
+        }
+        if (ctrl && k === Qt.Key_A && edit.selectionEnd - edit.selectionStart >= edit.length) {
+            selectBlocks(0, blocks.count - 1);
+            return true;
+        }
+        if (ctrl && k === Qt.Key_V && !shift)
+            return paste(i, edit);
+        if (ctrl && shift && (k === Qt.Key_Up || k === Qt.Key_Down)) {
+            const pos = edit.cursorPosition;
+            const to = k === Qt.Key_Up ? i - 1 : i + 2;
+            if (to < 0 || to > blocks.count)
+                return true;
+            moveBlocks(i, 1, to);
+            clearSelection();
+            focusBlock(k === Qt.Key_Up ? i - 1 : i + 1, pos);
+            return true;
+        }
+        if (k === Qt.Key_Escape) {
+            selectBlocks(i, i);
+            return true;
+        }
+        const noSel = edit.selectionStart === edit.selectionEnd;
+        const firstLine = edit.cursorRectangle.y < edit.cursorRectangle.height / 2;
+        const lastLine = edit.cursorRectangle.y + edit.cursorRectangle.height > edit.contentHeight - edit.cursorRectangle.height / 2;
+        const b = blocks.get(i);
+        if ((k === Qt.Key_Return || k === Qt.Key_Enter) && !shift)
+            return split(i, edit);
+        if (k === Qt.Key_Backspace && noSel && edit.cursorPosition === 0)
+            return mergeUp(i);
+        if (k === Qt.Key_Delete && noSel && edit.cursorPosition === edit.length)
+            return mergeDown(i);
+        if (k === Qt.Key_Tab || k === Qt.Key_Backtab) {
+            if (isList(i))
+                return indent(i, k === Qt.Key_Backtab || shift ? -1 : 1);
+            return b.kind !== "code";
+        }
+        if (shift && k === Qt.Key_Up && firstLine && (noSel || edit.selectionStart === 0)) {
+            selectBlocks(i, i - 1 >= 0 && edit.cursorPosition === 0 ? i - 1 : i);
+            return true;
+        }
+        if (shift && k === Qt.Key_Down && lastLine && (noSel || edit.selectionEnd === edit.length)) {
+            selectBlocks(i, edit.cursorPosition === edit.length && i + 1 < blocks.count ? i + 1 : i);
+            return true;
+        }
+        if (shift || ctrl)
+            return false;
+        const it = list.itemAtIndex(i);
+        if (k === Qt.Key_Up && firstLine && i > 0) {
+            focusBlockAtX(i - 1, it ? it.cursorX() : 0, true);
+            return true;
+        }
+        if (k === Qt.Key_Down && lastLine && i + 1 < blocks.count) {
+            focusBlockAtX(i + 1, it ? it.cursorX() : 0, false);
+            return true;
+        }
+        if (k === Qt.Key_Left && noSel && edit.cursorPosition === 0 && i > 0) {
+            focusBlock(i - 1, -1);
+            return true;
+        }
+        if (k === Qt.Key_Right && noSel && edit.cursorPosition === edit.length && i + 1 < blocks.count) {
+            focusBlock(i + 1, 0);
+            return true;
+        }
+        return false;
+    }
+
+    // ---- "/" menu ----------------------------------------------------------------------------------------
+    function updateSlash(i, text) {
+        const b = blocks.get(i);
+        if (b && b.kind === "para" && /^\/[^\s\/]{0,20}$/.test(text)) {
+            const it = list.itemAtIndex(i);
+            if (!it)
+                return;
+            const p = it.mapToItem(ed, columnX, it.height);
+            slash.index = i;
+            slash.query = text.slice(1);
+            slash.x = Math.min(p.x, ed.width - slash.width - 8);
+            slash.y = p.y + slash.height > ed.height ? p.y - it.height - slash.height : p.y;
+            slash.visible = true;
+        } else if (slash.index === i) {
+            slash.visible = false;
+        }
+    }
+    SlashMenu {
+        id: slash
+        visible: false
+        onPicked: item => {
+            const i = index;
+            visible = false;
+            const spec = Object.assign({ text: "", indent: "", depth: 0 }, item.spec);
+            if (spec.kind === "rule") {
+                setFields(i, spec);
+                blocks.insert(i + 1, ed.blank("para"));
+                ed.changed("struct", i);
+                ed.focusBlock(i + 1, 0);
+            } else {
+                ed.convert(i, spec, 0);
+            }
+        }
+    }
+
+    // ---- View --------------------------------------------------------------------------------------------
+    ListView {
+        id: list
+        anchors.fill: parent
+        model: blocks
+        clip: true
+        cacheBuffer: 2000
+        reuseItems: false
+        boundsBehavior: Flickable.StopAtBounds
+        header: Item { width: 1; height: 28 }
+        footer: Item {
+            width: list.width
+            height: Math.max(120, list.height / 3)
+            // A click under the last block edits it, or adds a paragraph after a block that is not one
+            TapHandler {
+                onTapped: {
+                    const last = blocks.count - 1;
+                    if (blocks.get(last).kind !== "para" || blocks.get(last).text !== "") {
+                        blocks.append(ed.blank("para"));
+                        ed.changed("struct", last + 1);
+                    }
+                    ed.focusBlock(blocks.count - 1, -1);
+                }
+            }
+        }
+        delegate: BlockRow {
+            editor: ed
+            Component.onCompleted: if (ed.pendingFocus && ed.pendingFocus.i === index) Qt.callLater(ed.applyFocus)
+        }
+        KineticScroll {}
+
+        // Where dragged blocks would land
+        Rectangle {
+            visible: ed.dragging && ed.dropAt >= 0
+            z: 10
+            x: ed.columnX
+            width: ed.columnWidth
+            height: 2
+            radius: 1
+            color: FiliTheme.accentColor
+            y: {
+                if (ed.dropAt < 0)
+                    return 0;
+                const it = list.itemAtIndex(Math.min(ed.dropAt, blocks.count - 1));
+                if (!it)
+                    return 0;
+                return (ed.dropAt >= blocks.count ? it.y + it.height : it.y) - 1;
+            }
+        }
+    }
+    FiliScrollBar {
+        flick: list
+        anchors.top: list.top
+        anchors.bottom: list.bottom
+        anchors.right: list.right
+    }
+
+    // A drag that starts in one block and reaches another selects whole blocks (as in Notion). The handler sits above the
+    // list and only watches (passive grab): the TextEdit under it still gets the press.
+    Item {
+        anchors.fill: list
+        z: 5
+        PointHandler {
+            id: watcher
+            acceptedButtons: Qt.LeftButton
+            property int anchor: -1
+            function indexAt(y) {
+                return list.indexAt(list.width / 2, list.contentY + y);
+            }
+            onActiveChanged: {
+                if (active) {
+                    anchor = ed.dragging ? -1 : indexAt(point.position.y);
+                    if (ed.blockMode && point.position.x > ed.columnX - 6)
+                        ed.clearSelection();
+                } else {
+                    anchor = -1;
+                }
+            }
+            onPointChanged: {
+                if (!active || anchor < 0 || ed.dragging)
+                    return;
+                const j = indexAt(point.position.y);
+                if (j >= 0 && (j !== anchor || ed.blockMode))
+                    ed.selectBlocks(anchor, j);
+            }
+        }
+    }
+
+    // ---- Moving blocks by their handle ---------------------------------------------------------------------
+    function dragStart(i) {
+        if (!(blockMode && i >= selFrom && i <= selTo))
+            selectBlocks(i, i);
+        dragging = true;
+        dropAt = -1;
+    }
+    function dragMove(scenePos) {
+        const p = list.mapFromItem(null, scenePos.x, scenePos.y);
+        let j = list.indexAt(list.width / 2, list.contentY + p.y);
+        if (j < 0) {
+            j = p.y + list.contentY < 40 ? 0 : blocks.count;
+        } else {
+            const it = list.itemAtIndex(j);
+            if (it && p.y + list.contentY > it.y + it.height / 2)
+                j++;
+        }
+        dropAt = j;
+        // Near the edges the list scrolls
+        if (p.y < 30)
+            list.contentY = Math.max(list.originY, list.contentY - 12);
+        else if (p.y > list.height - 30)
+            list.contentY = Math.min(list.contentHeight - list.height + list.originY, list.contentY + 12);
+    }
+    function dragEnd() {
+        if (dropAt >= 0)
+            moveBlocks(selFrom, selTo - selFrom + 1, dropAt);
+        dragging = false;
+        dropAt = -1;
+    }
+}

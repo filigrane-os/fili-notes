@@ -1,0 +1,358 @@
+// One block of a note. The block being edited shows its Markdown source in a TextEdit; the others show it as rich text
+// (Note.html). Left of the block, while the mouse is over it, a "+" adds a block below and the handle drags the block
+// (or the selected blocks) elsewhere; a click on the handle selects the block. Every change goes through the editor
+// (BlockEditor.qml), which keeps the blocks, the undo history and the file.
+import QtQuick
+import Fili.Carnet
+import Fili.UI
+
+Item {
+    id: row
+    required property int index
+    required property var model
+    property var editor
+    readonly property alias editItem: edit
+
+    readonly property string kind: model.kind
+    readonly property bool mono: kind === "code" || kind === "table" || kind === "front"
+    readonly property bool listy: kind === "bullet" || kind === "number" || kind === "todo"
+    readonly property bool boxed: kind === "code" || kind === "callout" || kind === "front"
+    readonly property bool selected: editor.blockMode && index >= editor.selFrom && index <= editor.selTo
+    readonly property bool editing: edit.activeFocus
+    readonly property int markerWidth: listy ? 26 : kind === "quote" ? 18 : 0
+    // Lists and quotes sit inside the column, their marker before the text
+    readonly property int indentPx: (listy ? model.depth * 26 : 0) + markerWidth
+    readonly property int padTop: kind === "heading" ? (model.level <= 2 ? 20 : 12) : boxed ? 8 : 3
+    readonly property int padBottom: boxed ? 8 : 3
+    readonly property int fontSize: {
+        if (kind !== "heading")
+            return mono ? editor.bodySize - 1 : editor.bodySize;
+        return Math.round(editor.bodySize * [1.75, 1.45, 1.2, 1.08, 1.0, 1.0][model.level - 1]);
+    }
+    readonly property color textColor: kind === "todo" && model.checked ? FiliTheme.muted : FiliTheme.text
+    // Middle of the first line, where the marker and the handle sit
+    readonly property real firstLine: padTop + (boxed ? box.inner : 0) + metrics.height / 2
+
+    // A change made by the editor (merge, conversion, undo) reaches the TextEdit; its own typing is already there
+    readonly property string source: model.text
+    onSourceChanged: {
+        if (edit.ready && edit.text !== source) {
+            const p = edit.cursorPosition;
+            edit.text = source;
+            edit.cursorPosition = Math.min(p, edit.length);
+        }
+    }
+
+    width: ListView.view ? ListView.view.width : 0
+    height: padTop + body.height + padBottom
+
+    FontMetrics {
+        id: metrics
+        font.family: row.mono ? FiliTheme.mono : FiliTheme.font
+        font.pixelSize: row.fontSize
+        font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+    }
+
+    HoverHandler { id: hover }
+
+    // Selected (block selection)
+    Rectangle {
+        x: row.editor.columnX - 6
+        y: row.padTop - 3
+        width: row.editor.columnWidth + 12
+        height: body.height + 6
+        radius: FiliTheme.radiusControl
+        color: FiliTheme.selection
+        visible: row.selected
+    }
+
+    // ---- Gutter: + and the handle --------------------------------------------------------------------------
+    Row {
+        id: gutter
+        x: row.editor.columnX + row.indentPx - row.markerWidth - width - 6
+        y: row.firstLine - height / 2
+        spacing: 0
+        visible: (hover.hovered && !row.editor.dragging) || drag.active
+        Text {
+            width: 22
+            height: 24
+            text: "+"
+            color: plus.containsMouse ? FiliTheme.text : FiliTheme.muted
+            font.family: FiliTheme.font
+            font.pixelSize: 20
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            MouseArea {
+                id: plus
+                anchors.fill: parent
+                hoverEnabled: true
+                onClicked: row.editor.addBelow(row.index)
+            }
+        }
+        Rectangle {
+            width: 18
+            height: 24
+            radius: FiliTheme.radiusMark
+            color: handleHover.hovered || drag.active ? FiliTheme.hoverFill : "transparent"
+            Grid {
+                anchors.centerIn: parent
+                columns: 2
+                spacing: 3
+                Repeater {
+                    model: 6
+                    Rectangle {
+                        width: 3
+                        height: 3
+                        radius: 1.5
+                        color: handleHover.hovered || drag.active ? FiliTheme.text : FiliTheme.muted
+                    }
+                }
+            }
+            HoverHandler {
+                id: handleHover
+                cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+            }
+            TapHandler {
+                onTapped: row.editor.selectBlocks(row.index, row.index)
+            }
+            DragHandler {
+                id: drag
+                target: null
+                dragThreshold: 4
+                onActiveChanged: active ? row.editor.dragStart(row.index) : row.editor.dragEnd()
+                onCentroidChanged: if (active) row.editor.dragMove(centroid.scenePosition)
+            }
+        }
+    }
+
+    // ---- Body ----------------------------------------------------------------------------------------------
+    Item {
+        id: body
+        x: row.editor.columnX + row.indentPx
+        y: row.padTop
+        width: row.editor.columnWidth - row.indentPx
+        height: row.kind === "rule" ? 21 : box.height
+
+        // Divider
+        Rectangle {
+            visible: row.kind === "rule"
+            anchors.verticalCenter: parent.verticalCenter
+            width: parent.width
+            height: 1
+            color: FiliTheme.border
+        }
+        TapHandler {
+            enabled: row.kind === "rule"
+            onTapped: row.editor.selectBlocks(row.index, row.index)
+        }
+
+        // Code, callout, properties: a box around the text
+        Rectangle {
+            id: box
+            visible: row.kind !== "rule"
+            readonly property int inner: row.boxed ? FiliTheme.space2 + (row.kind === "code" ? 0 : 0) : 0
+            width: parent.width
+            height: row.kind === "rule" ? 0 : column.height + 2 * inner
+            radius: FiliTheme.radiusControl
+            color: !row.boxed ? "transparent" : row.kind === "callout" ? FiliTheme.alpha(FiliTheme.accentColor, 0.08) : FiliTheme.surface
+            border.color: row.boxed ? FiliTheme.divider : "transparent"
+            border.width: row.boxed ? 1 : 0
+
+            Column {
+                id: column
+                x: box.inner
+                y: box.inner
+                width: box.width - 2 * box.inner
+                spacing: FiliTheme.space1
+
+                // Header of a callout (type and title), of the properties, the language of a code block
+                Row {
+                    visible: row.kind === "callout" || row.kind === "front" || row.kind === "code" && row.model.lang !== ""
+                    spacing: FiliTheme.space2
+                    width: parent.width
+                    Text {
+                        id: label
+                        text: row.kind === "front" ? FiliHost.tr("Properties") : row.kind === "code" ? row.model.lang
+                            : row.model.lang.charAt(0).toUpperCase() + row.model.lang.slice(1)
+                        color: row.kind === "callout" ? FiliTheme.accentColor : FiliTheme.muted
+                        font.family: row.kind === "code" ? FiliTheme.mono : FiliTheme.font
+                        font.pixelSize: FiliTheme.sizeSmall
+                        font.weight: row.kind === "callout" ? FiliTheme.weightAccent : Font.Normal
+                    }
+                    TextEdit {
+                        id: title
+                        visible: row.kind === "callout"
+                        width: parent.width - label.width - FiliTheme.space2
+                        text: row.model.title
+                        color: FiliTheme.text
+                        font.family: FiliTheme.font
+                        font.pixelSize: FiliTheme.sizeSmall
+                        font.weight: FiliTheme.weightAccent
+                        wrapMode: TextEdit.Wrap
+                        selectByMouse: true
+                        onTextChanged: if (text !== row.model.title) row.editor.setTitle(row.index, text)
+                        Keys.onReturnPressed: row.focusAt(0)
+                    }
+                }
+
+                Item {
+                    id: textBox
+                    width: parent.width
+                    height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : preview.contentHeight)
+
+                    // Marker of a list item: dot, number, checkbox
+                    Item {
+                        visible: row.listy
+                        x: -row.markerWidth
+                        width: row.markerWidth
+                        height: metrics.height
+                        Rectangle {
+                            visible: row.kind === "bullet"
+                            anchors.centerIn: parent
+                            width: 6
+                            height: 6
+                            radius: 3
+                            color: row.model.depth % 2 === 0 ? FiliTheme.text : "transparent"
+                            border.color: FiliTheme.text
+                            border.width: 1
+                        }
+                        Text {
+                            visible: row.kind === "number"
+                            anchors.right: parent.right
+                            anchors.rightMargin: 6
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.editor.displayNumber(row.index, row.model.number, row.model.depth) + (row.model.marker === ")" ? ")" : ".")
+                            color: FiliTheme.text
+                            font.family: FiliTheme.font
+                            font.pixelSize: row.fontSize
+                            font.features: { "tnum": 1 }
+                        }
+                        Rectangle {
+                            visible: row.kind === "todo"
+                            anchors.centerIn: parent
+                            width: 15
+                            height: 15
+                            radius: FiliTheme.radiusMark
+                            color: row.model.checked ? FiliTheme.accentColor : "transparent"
+                            border.color: row.model.checked ? FiliTheme.accentColor : FiliTheme.muted
+                            border.width: 1.5
+                            Text {
+                                anchors.centerIn: parent
+                                visible: row.model.checked
+                                text: "✓"
+                                color: FiliTheme.background
+                                font.pixelSize: 12
+                                font.bold: true
+                            }
+                            TapHandler {
+                                onTapped: row.editor.setChecked(row.index, !row.model.checked)
+                            }
+                        }
+                    }
+                    // Bar of a quote
+                    Rectangle {
+                        visible: row.kind === "quote"
+                        x: -row.markerWidth + 4
+                        width: 3
+                        height: parent.height
+                        radius: 1.5
+                        color: FiliTheme.border
+                    }
+
+                    TextEdit {
+                        id: edit
+                        width: parent.width
+                        visible: row.editing || row.mono
+                        color: row.textColor
+                        font.family: row.mono ? FiliTheme.mono : FiliTheme.font
+                        font.pixelSize: row.fontSize
+                        font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+                        wrapMode: row.mono ? TextEdit.WrapAnywhere : TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        selectByMouse: true
+                        selectionColor: row.editor.blockMode ? "transparent" : FiliTheme.selectionText
+                        selectedTextColor: row.textColor
+                        persistentSelection: false
+                        tabStopDistance: metrics.averageCharacterWidth * 4
+                        property bool ready: false
+                        onTextChanged: if (ready && text !== row.model.text) row.editor.typed(row.index, text, edit)
+                        onActiveFocusChanged: if (activeFocus) { row.editor.current = row.index; row.editor.clearSelection(); }
+                        onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
+                        Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
+                        Component.onCompleted: { text = row.model.text; ready = true; }
+
+                        // The hint of an empty block being edited
+                        Text {
+                            visible: row.editing && edit.length === 0 && !edit.preeditText
+                            text: row.kind === "para" ? FiliHost.tr("Type / for blocks") : row.kind === "heading" ? FiliHost.tr("Heading") : ""
+                            color: FiliTheme.alpha(FiliTheme.muted, 0.7)
+                            font: edit.font
+                        }
+                    }
+                    Text {
+                        id: preview
+                        width: parent.width
+                        visible: !row.editing && !row.mono
+                        text: row.mono ? "" : Note.html(row.model.text, FiliTheme.accentColor.toString())
+                        textFormat: Text.RichText
+                        wrapMode: Text.Wrap
+                        color: row.textColor
+                        linkColor: FiliTheme.accentColor
+                        font.family: FiliTheme.font
+                        font.pixelSize: row.fontSize
+                        font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
+                        font.strikeout: row.kind === "todo" && row.model.checked
+                    }
+                    // A press on the rich text starts editing at that place; the drag that follows selects
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !row.mono
+                        z: row.editing ? -1 : 1
+                        cursorShape: Qt.IBeamCursor
+                        property int from: 0
+                        onPressed: mouse => {
+                            // A click on a link of the rich text opens it (web and mail links for now)
+                            const link = row.editing ? "" : preview.linkAt(mouse.x, mouse.y);
+                            if (/^(https?|mailto):/.test(link)) {
+                                Qt.openUrlExternally(link);
+                                return;
+                            }
+                            row.editor.clearSelection();
+                            edit.forceActiveFocus();
+                            from = edit.positionAt(mouse.x, mouse.y);
+                            edit.cursorPosition = from;
+                        }
+                        onPositionChanged: mouse => { if (pressed) edit.select(from, edit.positionAt(mouse.x, mouse.y)); }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Used by the editor --------------------------------------------------------------------------------
+    // Edit at a character position (-1: the end); a divider has no text: it is selected instead
+    function focusAt(pos) {
+        if (kind === "rule") {
+            editor.selectBlocks(index, index);
+            return;
+        }
+        edit.forceActiveFocus();
+        edit.cursorPosition = pos < 0 ? edit.length : Math.min(pos, edit.length);
+    }
+    // Edit at the horizontal place `x` (editor coordinates), on the first or the last line
+    function focusAtX(x, last) {
+        if (kind === "rule") {
+            editor.selectBlocks(index, index);
+            return;
+        }
+        edit.forceActiveFocus();
+        const p = edit.mapFromItem(editor, x, 0);
+        edit.cursorPosition = edit.positionAt(p.x, last ? edit.contentHeight - 2 : 1);
+    }
+    function cursorX() {
+        return edit.mapToItem(editor, edit.cursorRectangle.x, 0).x;
+    }
+    function cursor() {
+        return edit.cursorPosition;
+    }
+}

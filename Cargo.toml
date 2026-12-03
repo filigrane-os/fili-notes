@@ -1,0 +1,36 @@
+[package]
+name = "fili-notes"
+version = "0.0.1"
+edition = "2024"
+description = "Carnet (fili-notes): the notes of Filigrane, Markdown files edited as blocks"
+license = "GPL-3.0-or-later"
+build = "build.rs"
+
+[dependencies]
+comrak = { version = "1.3.0", default-features = false }
+cxx = "1.0.205"
+cxx-qt = "0.10.0"
+cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
+fili-ui = { git = "https://github.com/filigrane-os/fili-ui", tag = "v0.18.0" }
+libc = "0.2.191"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# `make dev`: no link-time optimisation, incremental, so that a change rebuilds quickly
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
+debug = 0
+
+[build-dependencies]
+cxx-qt-build = "0.10.0"
