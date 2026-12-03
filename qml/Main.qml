@@ -98,6 +98,7 @@ ApplicationWindow {
         if (filter !== "" && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
             filter = "";
         notes = JSON.parse(vault.view(query, filter));
+        allPinned = JSON.parse(vault.view("", "")).filter(n => n.pinned).map(n => n.path);
         editor.titles = JSON.parse(vault.titles());
         editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
@@ -209,6 +210,17 @@ ApplicationWindow {
         ahead = ahead.map(x => x === old ? r.path : x);
         note = r.path;
         editor.moved(r.path);
+        // Links of the note to itself were rewritten in its file
+        if (r.own) {
+            if (view === "source")
+                source.open();
+            else
+                editor.reload();
+        }
+        if (r.failed > 0)
+            problem = Fili.tr("Links not updated in %1 notes").replace("%1", r.failed);
+        else if (r.updated > 0)
+            notice = r.updated === 1 ? Fili.tr("Links updated in 1 note") : Fili.tr("Links updated in %1 notes").replace("%1", r.updated);
         Fili.setUiState("note", note);
         reread();
         Qt.callLater(publishContext);
@@ -238,6 +250,62 @@ ApplicationWindow {
         else
             Qt.callLater(publishContext);
     }
+    // The note shown is pinned: from the folder, so that the menu says what it would do
+    readonly property bool pinned: notes.some(n => n.path === note && n.pinned) || allPinned.indexOf(note) >= 0
+    property var allPinned: []
+    function togglePin() {
+        const was = pinned;
+        current.saveNow();
+        if (current.pending)
+            return;
+        const error = vault.setPinned(note, !was);
+        if (error !== "") {
+            problem = error;
+            return;
+        }
+        current.checkDisk();
+        reread();
+    }
+    function chooseTemplate(rest) {
+        vault.refresh();
+        const found = JSON.parse(vault.templates());
+        const asked = found.find(t => t.title.toLowerCase() === rest.toLowerCase());
+        if (asked) {
+            fromTemplate(asked.path);
+            return;
+        }
+        if (found.length === 0) {
+            notice = Fili.tr("No template yet: put notes in the %1 folder").replace("%1", vault.templatesFolder());
+            return;
+        }
+        const p = newButton.mapToItem(scene, 0, newButton.height + 2);
+        templateMenu.open(p.x, headerShown ? p.y : FiliTheme.space3, found.map(t => ({ id: t.path, label: t.title })));
+    }
+    function fromTemplate(template) {
+        current.saveNow();
+        search.text = "";
+        listFilter = "";
+        if (filter.startsWith("tag:"))
+            setFilter("");
+        if (openAnswer(vault.fromTemplate(template, filter.startsWith("folder:") ? filter.slice(7) : ""))) {
+            showView("blocks");
+            Qt.callLater(editor.focusTitle);
+        }
+    }
+    // A thought from `fili-notes capture`: what is on screen is written first, then read back with it
+    function capture(thought) {
+        current.saveNow();
+        if (current.pending)
+            return { ok: false, error: current.error };
+        const r = JSON.parse(vault.capture(thought));
+        if (r.error)
+            return { ok: false, error: r.error };
+        current.checkDisk();
+        reread();
+        notice = Fili.tr("Added to today's note");
+        return { ok: true };
+    }
+
     function step(n) {
         if (listed.length === 0)
             return;
@@ -304,6 +372,9 @@ ApplicationWindow {
         "new-note": { on: () => true, run: () => win.newNote() },
         "today": { on: () => true, run: () => win.openToday() },
         "rename-note": { on: () => win.note !== "", run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
+        "toggle-pin": { on: () => win.note !== "", run: () => win.togglePin() },
+        "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },
+        "capture": { on: () => true, run: () => Fili.openCapture() },
         "trash-note": { on: () => win.note !== "", run: () => win.trash() },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
         "filter": { on: () => win.listShown, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
@@ -354,7 +425,12 @@ ApplicationWindow {
                 answer = { ok: true, actions: Object.keys(win.actions).map(n => ({ name: n, enabled: win.actions[n].on() })) };
             else if (verb === "state")
                 answer = { ok: true, vault: vault.root(), note: win.note, filter: win.filter, query: win.query, listFilter: win.listFilter, view: win.view, shown: win.listed.length, total: win.total };
-            else if (verb === "open") {
+            else if (verb === "capture") {
+                // JSON from `fili-notes capture` (it keeps the lines), plain words from `ctl capture`
+                let thought = arg;
+                try { const t = JSON.parse(arg); if (typeof t === "string") thought = t; } catch (e) {}
+                answer = win.capture(thought);
+            } else if (verb === "open") {
                 win.current.saveNow();
                 win.rescan();
                 answer = arg.endsWith(".md") && Note.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
@@ -371,6 +447,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.runAction("close") }
     Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
+    Shortcut { sequence: "Ctrl+Shift+N"; onActivated: win.runAction("new-from-template") }
+    Shortcut { sequence: "Ctrl+Shift+P"; onActivated: win.runAction("toggle-pin") }
     Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }
     Shortcut { sequence: "Delete"; enabled: list.activeFocus; onActivated: win.runAction("trash-note") }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
@@ -614,7 +692,7 @@ ApplicationWindow {
                     height: 62
                     color: chosen ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse ? FiliTheme.hoverFill : "transparent"
                     Text {
-                        anchors { left: parent.left; leftMargin: FiliTheme.space3; right: date.left; rightMargin: FiliTheme.space2; top: parent.top; topMargin: 7 }
+                        anchors { left: star.visible ? star.right : parent.left; leftMargin: star.visible ? FiliTheme.space1 : FiliTheme.space3; right: date.left; rightMargin: FiliTheme.space2; top: parent.top; topMargin: 7 }
                         text: row.modelData.title
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
@@ -622,6 +700,14 @@ ApplicationWindow {
                         font.pixelSize: FiliTheme.size
                         font.weight: FiliTheme.weightAccent
                         color: FiliTheme.text
+                    }
+                    FiliIcon {
+                        id: star
+                        visible: row.modelData.pinned
+                        anchors { left: parent.left; leftMargin: FiliTheme.space3; top: parent.top; topMargin: 10 }
+                        name: "star"
+                        size: 12
+                        color: FiliTheme.accentColor
                     }
                     Text {
                         id: date
@@ -653,6 +739,7 @@ ApplicationWindow {
                             list.forceActiveFocus();
                             if (win.openNote(row.modelData.path) && mouse.button === Qt.RightButton)
                                 noteMenu.open(p.x, p.y, [
+                                    { id: "toggle-pin", label: row.modelData.pinned ? Fili.tr("Unpin") : Fili.tr("Pin"), hint: "Ctrl+Shift+P" },
                                     { id: "rename-note", label: Fili.tr("Rename"), hint: "F2" },
                                     { separator: true },
                                     { id: "trash-note", label: Fili.tr("Move to Trash"), hint: Fili.tr("Del"), danger: true }
@@ -767,6 +854,10 @@ ApplicationWindow {
         FiliMenu {
             id: noteMenu
             onActivated: id => win.runAction(id)
+        }
+        FiliMenu {
+            id: templateMenu
+            onActivated: id => win.fromTemplate(id)
         }
         FiliWindowPanel {
             id: windowPanel

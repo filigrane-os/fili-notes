@@ -26,6 +26,12 @@
       "args": "FILE",
       "summary": "Show one note (a path to a .md file)",
       "reads": false
+    },
+    {
+      "verb": "capture",
+      "args": "TEXT",
+      "summary": "Add a thought to the note of the day",
+      "reads": false
     }
   ],
   "actions": [
@@ -51,6 +57,20 @@
       "name": "rename-note",
       "label": "Rename Note",
       "keys": "F2"
+    },
+    {
+      "name": "toggle-pin",
+      "label": "Pin or Unpin Note",
+      "keys": "Ctrl+Shift+P"
+    },
+    {
+      "name": "new-from-template",
+      "label": "New from Template…",
+      "keys": "Ctrl+Shift+N"
+    },
+    {
+      "name": "capture",
+      "label": "Capture a Thought…"
     },
     {
       "name": "trash-note",

@@ -39,12 +39,26 @@
      "keys": "Ctrl+N"
     },
     {
+     "label": "New from Template\u2026",
+     "exec": "fili-notes ctl --pid %pid action new-from-template",
+     "keys": "Ctrl+Shift+N"
+    },
+    {
      "label": "Today's Note",
      "exec": "fili-notes ctl --pid %pid action today",
      "keys": "Ctrl+T"
     },
     {
+     "label": "Capture a Thought\u2026",
+     "exec": "fili-notes ctl --pid %pid action capture"
+    },
+    {
      "sep": true
+    },
+    {
+     "label": "Pin or Unpin Note",
+     "exec": "fili-notes ctl --pid %pid action toggle-pin",
+     "keys": "Ctrl+Shift+P"
     },
     {
      "label": "Rename Note",

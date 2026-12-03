@@ -22,6 +22,8 @@ pub struct Meta {
     pub tags: Vec<String>,
     pub links: Vec<String>,
     pub excerpt: String,
+    /// `pinned: true` in the front matter: at the top of every list
+    pub pinned: bool,
     #[serde(skip)]
     size: u64,
     #[serde(skip)]
@@ -105,6 +107,142 @@ fn front_tags(front: &[&str], tags: &mut Vec<String>) {
             }
         }
     }
+}
+
+fn front_pinned(front: &[&str]) -> bool {
+    front.iter().any(|l| {
+        l.strip_prefix("pinned:")
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("true"))
+    })
+}
+
+/// The text with `pinned: true` put in or taken out of its front matter; the rest is left byte for byte
+pub fn with_pin(text: &str, pinned: bool) -> String {
+    let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let bare = |l: &str| l.trim_end_matches(['\n', '\r']).to_string();
+    let end = if lines.first().is_some_and(|l| bare(l) == "---") {
+        lines
+            .iter()
+            .skip(1)
+            .position(|l| matches!(bare(l).as_str(), "---" | "..."))
+            .map(|i| i + 1)
+    } else {
+        None
+    };
+    let Some(end) = end else {
+        return if pinned {
+            format!("---{nl}pinned: true{nl}---{nl}{text}")
+        } else {
+            text.to_string()
+        };
+    };
+    let mut front: Vec<String> = lines[1..end]
+        .iter()
+        .filter(|l| !l.starts_with("pinned:"))
+        .map(|l| l.to_string())
+        .collect();
+    if pinned {
+        front.push(format!("pinned: true{nl}"));
+    }
+    let rest = lines[end + 1..].concat();
+    if front.is_empty() {
+        return rest;
+    }
+    format!("{}{}{}{rest}", lines[0], front.concat(), lines[end])
+}
+
+/// The text with each `[[link]]` that `of` knows renamed: `of(target)` gives the new target. The alias, the heading
+/// and `![[embeds]]` stay; code is left alone. None when nothing changed.
+pub fn relink_text(text: &str, of: &dyn Fn(&str) -> Option<String>) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut fence: Option<&str> = None;
+    let mut changed = false;
+    for line in text.split_inclusive('\n') {
+        let t = line.trim_start();
+        if let Some(f) = fence {
+            if t.starts_with(f) {
+                fence = None;
+            }
+            out.push_str(line);
+            continue;
+        }
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fence = Some(&t[..3]);
+            out.push_str(line);
+            continue;
+        }
+        let mut code = false;
+        let mut rest = line;
+        while let Some(c) = rest.chars().next() {
+            if c == '`' {
+                code = !code;
+            }
+            if !code
+                && let Some(after) = rest.strip_prefix("[[")
+                && let Some(end) = after.find("]]")
+            {
+                let inside = &after[..end];
+                let cut = inside.find(['|', '#']).unwrap_or(inside.len());
+                // The `\` that escapes the `|` of a link in a table stays with what follows
+                let target = inside[..cut].trim_end_matches('\\');
+                out.push_str("[[");
+                match of(target.trim()).filter(|new| new != target.trim()) {
+                    Some(new) => {
+                        changed = true;
+                        out.push_str(&new);
+                    }
+                    None => out.push_str(target),
+                }
+                out.push_str(&inside[target.len()..]);
+                out.push_str("]]");
+                rest = &after[end + 2..];
+                continue;
+            }
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    changed.then_some(out)
+}
+
+/// `{{title}}`, `{{date}}` and `{{time}}` of a template (the names of Obsidian's Templates)
+pub fn fill_template(text: &str, title: &str, day: &str, time: &str) -> String {
+    text.replace("{{date}}", day)
+        .replace("{{time}}", time)
+        .replace("{{title}}", title)
+}
+
+/// The text with a thought added at its end as a list item "- 14:05 text", its other lines under it
+pub fn with_capture(text: &str, time: &str, thought: &str) -> String {
+    let mut lines = thought.trim().lines();
+    let mut item = format!("- {time} {}\n", lines.next().unwrap_or("").trim_end());
+    for l in lines {
+        if !l.trim().is_empty() {
+            item.push_str(&format!("  {}\n", l.trim_end()));
+        }
+    }
+    let body = text.trim_end();
+    if body.is_empty() {
+        return item;
+    }
+    // The item the last line belongs to: its other lines are indented
+    let last = body
+        .lines()
+        .rev()
+        .find(|l| !l.starts_with([' ', '\t']))
+        .unwrap_or("");
+    let listy = last.starts_with("- ");
+    let gap = if listy { "\n" } else { "\n\n" };
+    format!("{body}{gap}{item}")
+}
+
+/// Written beside, then renamed: a crash never leaves half a note. A note that is a link to a file stays one.
+pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let tmp = path.with_extension("md.tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
 /// The line without its inline code: neither a tag nor a link is read inside backticks
@@ -351,6 +489,7 @@ impl Vault {
                     .map(|b| String::from_utf8_lossy(&b).into_owned())
                     .unwrap_or_default();
                 let (tags, links, excerpt) = scan_text(title, &text);
+                let pinned = front_pinned(&split_front(&text).0);
                 self.notes.push(Meta {
                     path: path.to_string_lossy().into_owned(),
                     folder: rel
@@ -362,6 +501,7 @@ impl Vault {
                     tags,
                     links,
                     excerpt,
+                    pinned,
                     size: info.len(),
                     nanos: since.as_nanos(),
                 });
@@ -379,7 +519,8 @@ impl Vault {
             let (v, w) = (value.to_lowercase(), wanted.to_lowercase());
             v == w || v.strip_prefix(&w).is_some_and(|r| r.starts_with('/'))
         };
-        self.notes
+        let mut found: Vec<&Meta> = self
+            .notes
             .iter()
             .filter(|m| match filter.split_once(':') {
                 Some(("folder", f)) => under(&m.folder, f),
@@ -403,7 +544,9 @@ impl Vault {
                     .to_lowercase();
                 missing.iter().all(|w| text.contains(w.as_str()))
             })
-            .collect()
+            .collect();
+        found.sort_by_key(|m| !m.pinned);
+        found
     }
 
     /// Folders of the vault that hold notes, their parents included, with the notes below each
@@ -474,6 +617,115 @@ impl Vault {
             .collect()
     }
 
+    /// Renames the note at `path` and every `[[link]]` that led to it: the new path, the other notes rewritten and
+    /// the ones that could not be. Never over another file.
+    pub fn rename_note(&mut self, path: &str, name: &str) -> Result<Renamed, String> {
+        self.scan();
+        // What led to the note, read before it moves
+        let leads: Vec<(String, Vec<String>)> = self
+            .notes
+            .iter()
+            .filter_map(|m| {
+                let targets: Vec<String> = m
+                    .links
+                    .iter()
+                    .filter(|l| self.find(l).is_some_and(|f| f.path == path))
+                    .map(|l| l.to_lowercase())
+                    .collect();
+                (!targets.is_empty()).then(|| (m.path.clone(), targets))
+            })
+            .collect();
+        let to = rename(Path::new(path), name)?;
+        let mut done = Renamed {
+            path: to.clone(),
+            ..Default::default()
+        };
+        if to == Path::new(path) {
+            return Ok(done);
+        }
+        self.scan();
+        let new = to.to_string_lossy().into_owned();
+        let Some((title, rel)) = self
+            .notes
+            .iter()
+            .find(|m| m.path == new)
+            .map(|m| (m.title.clone(), m.rel.trim_end_matches(".md").to_string()))
+        else {
+            return Ok(done);
+        };
+        // The bare name when it still leads here, else the path in the vault
+        let short = self.find(&title).is_some_and(|m| m.path == new);
+        for (source, targets) in leads {
+            let own = source == path;
+            let file = if own { new.clone() } else { source };
+            let of = |target: &str| {
+                if !targets.contains(&target.to_lowercase()) {
+                    return None;
+                }
+                let md = target.to_lowercase().ends_with(".md");
+                let name = if target.contains('/') || !short {
+                    &rel
+                } else {
+                    &title
+                };
+                Some(if md {
+                    format!("{name}.md")
+                } else {
+                    name.clone()
+                })
+            };
+            let result = std::fs::read_to_string(&file)
+                .map_err(|e| e.to_string())
+                .and_then(|text| match relink_text(&text, &of) {
+                    Some(t) => write_atomic(Path::new(&file), &t).map(|()| true),
+                    None => Ok(false),
+                });
+            match result {
+                Ok(true) if own => done.own = true,
+                Ok(true) => done.updated += 1,
+                Ok(false) => {}
+                Err(_) => done.failed += 1,
+            }
+        }
+        self.scan();
+        Ok(done)
+    }
+
+    /// The notes of the templates folder, by name
+    pub fn templates(&self, folder: &str) -> Vec<&Meta> {
+        let mut found: Vec<&Meta> = self
+            .notes
+            .iter()
+            .filter(|m| m.folder.eq_ignore_ascii_case(folder))
+            .collect();
+        found.sort_by_key(|m| m.title.to_lowercase());
+        found
+    }
+
+    /// A new note "<template> <day>" in `folder` with the text of the template filled in
+    pub fn from_template(
+        &self,
+        template: &str,
+        folder: &str,
+        day: &str,
+        time: &str,
+    ) -> Result<PathBuf, String> {
+        let m = self
+            .notes
+            .iter()
+            .find(|m| m.path == template)
+            .ok_or("not a note")?;
+        let text = std::fs::read_to_string(&m.path).map_err(|e| e.to_string())?;
+        let dir = self
+            .root
+            .join(safe_rel(folder).ok_or("not a folder of the vault")?);
+        let name = clean_name(&format!("{} {day}", m.title)).ok_or("not a name for a note")?;
+        let path = free_path(&dir, &name);
+        let title = path.file_stem().unwrap_or_default().to_string_lossy();
+        create_new(&path, &fill_template(&text, &title, day, time))?;
+        Ok(path)
+    }
+
     /// A new empty note "Untitled" in a folder of the vault: its path
     pub fn create(&self, folder: &str, name: &str) -> Result<PathBuf, String> {
         let folder = safe_rel(folder).ok_or("not a folder of the vault")?;
@@ -484,14 +736,42 @@ impl Vault {
         Ok(path)
     }
 
-    /// The note of a day ("2026-12-03"), made when missing, in `folder`
-    pub fn daily(&self, folder: &str, day: &str) -> Result<PathBuf, String> {
+    /// The note of a day ("2026-12-03"), made when missing, in `folder`; a new one gets `template` (a link target)
+    pub fn daily(
+        &self,
+        folder: &str,
+        day: &str,
+        template: &str,
+        time: &str,
+    ) -> Result<PathBuf, String> {
         let folder = safe_rel(folder).ok_or("not a folder of the vault")?;
         let name = clean_name(day).ok_or("not a day")?;
         let path = self.root.join(folder).join(format!("{name}.md"));
         if !path.exists() {
-            create_new(&path, "")?;
+            let text = self
+                .find(template)
+                .and_then(|m| std::fs::read_to_string(&m.path).ok())
+                .map_or(String::new(), |t| fill_template(&t, &name, day, time));
+            create_new(&path, &text)?;
         }
+        Ok(path)
+    }
+
+    /// Adds a thought to the note of the day, made when missing
+    pub fn capture(
+        &self,
+        folder: &str,
+        day: &str,
+        template: &str,
+        time: &str,
+        thought: &str,
+    ) -> Result<PathBuf, String> {
+        if thought.trim().is_empty() {
+            return Err("nothing to capture".into());
+        }
+        let path = self.daily(folder, day, template, time)?;
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        write_atomic(&path, &with_capture(&text, time, thought))?;
         Ok(path)
     }
 
@@ -525,6 +805,16 @@ impl Vault {
     }
 }
 
+#[derive(Debug, Default)]
+pub struct Renamed {
+    pub path: PathBuf,
+    /// Other notes whose links were rewritten
+    pub updated: usize,
+    /// The note itself held links to itself, rewritten too
+    pub own: bool,
+    pub failed: usize,
+}
+
 /// Renames a note in its folder: the new path. Never over another file.
 pub fn rename(path: &Path, name: &str) -> Result<PathBuf, String> {
     let name = clean_name(name).ok_or("not a name for a note")?;
@@ -542,20 +832,31 @@ pub fn rename(path: &Path, name: &str) -> Result<PathBuf, String> {
     Ok(to)
 }
 
-/// The day of today, local time, as "YYYY-MM-DD"
-pub fn today() -> String {
+/// The time of day, local, as "HH:MM"
+pub fn clock() -> String {
+    let tm = local();
+    format!("{:02}:{:02}", tm.tm_hour, tm.tm_min)
+}
+
+fn local() -> libc::tm {
     // SAFETY: time and localtime_r only write the values given to them
     unsafe {
         let now = libc::time(std::ptr::null_mut());
         let mut tm: libc::tm = std::mem::zeroed();
         libc::localtime_r(&now, &mut tm);
-        format!(
-            "{:04}-{:02}-{:02}",
-            tm.tm_year + 1900,
-            tm.tm_mon + 1,
-            tm.tm_mday
-        )
+        tm
     }
+}
+
+/// The day of today, local time, as "YYYY-MM-DD"
+pub fn today() -> String {
+    let tm = local();
+    format!(
+        "{:04}-{:02}-{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday
+    )
 }
 
 #[cfg(test)]
@@ -663,11 +964,104 @@ mod tests {
         assert_eq!(made, v.root.join("Ideas/New one.md"));
         v.scan();
         assert_eq!(v.resolve("new ONE").unwrap(), made);
-        let day = v.daily("daily", "2026-12-03").unwrap();
+        let day = v.daily("daily", "2026-12-03", "Daily", "09:00").unwrap();
         std::fs::write(&day, "written").unwrap();
-        assert_eq!(v.daily("daily", "2026-12-03").unwrap(), day);
+        assert_eq!(
+            v.daily("daily", "2026-12-03", "Daily", "09:00").unwrap(),
+            day
+        );
         assert_eq!(std::fs::read_to_string(&day).unwrap(), "written");
         assert_eq!(today().len(), 10);
         std::fs::remove_dir_all(&v.root).unwrap();
+    }
+
+    #[test]
+    fn renaming_a_note_takes_its_links_with_it() {
+        let mut v = vault(
+            "relink",
+            &[
+                ("Old.md", "me: [[old#part]]\n"),
+                (
+                    "a.md",
+                    "[[Old]] ![[old|x]] [[Old.md]] `[[Old]]` [[Older]]\r\n```\n[[Old]]\n```\n| [[Old\\|y]] |",
+                ),
+                ("sub/Old.md", "another"),
+                ("b.md", "[[sub/Old]] stays"),
+            ],
+        );
+        let old = v.root.join("Old.md").to_string_lossy().into_owned();
+        let done = v.rename_note(&old, "New").unwrap();
+        assert_eq!((done.updated, done.own, done.failed), (1, true, 0));
+        let read = |n: &str| std::fs::read_to_string(v.root.join(n)).unwrap();
+        assert_eq!(
+            read("a.md"),
+            "[[New]] ![[New|x]] [[New.md]] `[[Old]]` [[Older]]\r\n```\n[[Old]]\n```\n| [[New\\|y]] |"
+        );
+        assert_eq!(read("New.md"), "me: [[New#part]]\n");
+        assert_eq!(read("b.md"), "[[sub/Old]] stays");
+        // A name taken nearer the root: the link says the folder
+        let sub = v.root.join("sub/Old.md").to_string_lossy().into_owned();
+        v.rename_note(&sub, "New").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(v.root.join("b.md")).unwrap(),
+            "[[sub/New]] stays"
+        );
+        std::fs::remove_dir_all(&v.root).unwrap();
+    }
+
+    #[test]
+    fn pins_live_in_the_front_matter_and_lead_the_list() {
+        for text in ["", "body\n", "---\ntags: [a]\n---\n\nbody\n"] {
+            let pinned = with_pin(text, true);
+            assert!(front_pinned(&split_front(&pinned).0), "{pinned:?}");
+            assert_eq!(with_pin(&pinned, true), pinned);
+            assert_eq!(with_pin(&pinned, false), text);
+        }
+        let v = vault(
+            "pin",
+            &[("a.md", "x"), ("z.md", "---\npinned: true\n---\n")],
+        );
+        assert_eq!(v.view("", "")[0].title, "z");
+        std::fs::remove_dir_all(&v.root).unwrap();
+    }
+
+    #[test]
+    fn templates_fill_new_and_daily_notes() {
+        let mut v = vault(
+            "tpl",
+            &[
+                ("Templates/Meeting.md", "# {{title}}\n{{date}} {{time}}\n"),
+                ("Templates/Daily.md", "day {{title}}\n"),
+            ],
+        );
+        assert_eq!(v.templates("templates").len(), 2);
+        let t = v.templates("Templates")[1].path.clone();
+        let made = v.from_template(&t, "", "2026-12-03", "09:00").unwrap();
+        assert_eq!(made, v.root.join("Meeting 2026-12-03.md"));
+        assert_eq!(
+            std::fs::read_to_string(&made).unwrap(),
+            "# Meeting 2026-12-03\n2026-12-03 09:00\n"
+        );
+        v.scan();
+        let day = v
+            .daily("", "2026-12-04", "Templates/Daily", "08:00")
+            .unwrap();
+        assert_eq!(std::fs::read_to_string(day).unwrap(), "day 2026-12-04\n");
+        std::fs::remove_dir_all(&v.root).unwrap();
+    }
+
+    #[test]
+    fn captured_thoughts_are_added_as_list_items() {
+        assert_eq!(with_capture("", "9:00", " a\nb \n"), "- 9:00 a\n  b\n");
+        assert_eq!(with_capture("- x\n", "9:00", "a"), "- x\n- 9:00 a\n");
+        assert_eq!(
+            with_capture("- x\n  more\n", "9:00", "a"),
+            "- x\n  more\n- 9:00 a\n"
+        );
+        assert_eq!(
+            with_capture("text\n\n\n", "9:00", "a"),
+            "text\n\n- 9:00 a\n"
+        );
+        assert_eq!(with_capture("text", "9:00", "a"), "text\n\n- 9:00 a\n");
     }
 }

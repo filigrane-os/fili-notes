@@ -23,7 +23,7 @@ fn main() {
         }
         Some("-h" | "--help") => {
             println!(
-                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE",
+                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
                 env!("CARGO_PKG_VERSION")
             );
             return;
@@ -42,10 +42,19 @@ fn main() {
             }
             return;
         }
+        // A thought given on the command line is added at once; without one, the small window asks for it
+        Some("capture") if args.len() > 2 => {
+            if let Err(e) = bridge::deliver_capture(&args[2..].join(" ")) {
+                eprintln!("fili-notes capture: {e}");
+                std::process::exit(1);
+            }
+            return;
+        }
         _ => {}
     }
+    let capture = args.get(1).is_some_and(|a| a == "capture");
     // One window: a second launch brings it to the front (on the note given)
-    if let Some(pid) = ctl::windows().first() {
+    if let Some(pid) = ctl::windows().first().filter(|_| !capture) {
         let file = bridge::start_file_of(&args[1..]);
         if !file.is_empty() {
             let _ = ctl::client(&["--pid".into(), pid.to_string(), "open".into(), file]);
@@ -74,15 +83,24 @@ fn main() {
     logs::capture_qt();
     let mut app = QGuiApplication::new();
     // Wayland app-id (niri rules, fili-notes.desktop)
-    QGuiApplication::set_desktop_file_name(&QString::from("fili-notes"));
+    // The capture window has its own app-id: the bar does not give it the menu of the window of notes
+    let app_id = if capture {
+        "fili-notes-capture"
+    } else {
+        "fili-notes"
+    };
+    QGuiApplication::set_desktop_file_name(&QString::from(app_id));
+    let main_qml = if capture { "Capture.qml" } else { "Main.qml" };
     let mut engine = QQmlApplicationEngine::new();
     if let Some(mut engine) = engine.as_mut() {
         if let Some(dir) = ui_dir {
             engine.as_mut().add_import_path(&QString::from(&dir));
         }
         match qml_dir {
-            Some(dir) => engine.load(&QUrl::from(&format!("file://{dir}/Main.qml"))),
-            None => engine.load(&QUrl::from("qrc:/qt/qml/Fili/Carnet/qml/Main.qml")),
+            Some(dir) => engine.load(&QUrl::from(&format!("file://{dir}/{main_qml}"))),
+            None => engine.load(&QUrl::from(&format!(
+                "qrc:/qt/qml/Fili/Carnet/qml/{main_qml}"
+            ))),
         }
     }
     if let Some(app) = app.as_mut() {

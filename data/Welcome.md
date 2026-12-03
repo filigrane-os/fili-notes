@@ -57,6 +57,14 @@ Tables are kept and edited as Markdown:
 
 Type two opening brackets to link a note: its name is suggested. A link to a note that does not exist yet creates it: try [[My first note]]. At the bottom of a note, **Mentioned in** lists the notes that link to it.
 
+Renaming a note updates the links that lead to it.
+
+## Pins, templates, capture
+
+- Pin a note (Ctrl+Shift+P) to keep it at the top of the lists: it is `pinned: true` in its properties
+- Put notes in a `Templates` folder, then *New from Template* (Ctrl+Shift+N). In a template, `{{title}}`, `{{date}}` and `{{time}}` are filled in. A note named `Daily` there starts each daily note
+- *Capture a Thought* opens a small field whose text is added to today's note. From a terminal or a keyboard shortcut: `fili-notes capture`, or `fili-notes capture buy bread`
+
 ## Finding your way
 
 - The sidebar shows all notes, today's note, your folders and your tags
@@ -72,6 +80,8 @@ Notes
 
 - Ctrl+N: new note
 - Ctrl+T: today's note
+- Ctrl+Shift+N: new note from a template
+- Ctrl+Shift+P: pin or unpin the note
 - F2: rename the note
 - Delete: move to the trash, when the list has the focus
 - Ctrl+W: close the window

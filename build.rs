@@ -26,6 +26,7 @@ fn main() {
                 "qml/SlashMenu.qml",
                 "qml/SourceView.qml",
                 "qml/ListFilter.qml",
+                "qml/Capture.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")

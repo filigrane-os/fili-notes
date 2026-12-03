@@ -60,8 +60,14 @@ Item {
         () => { w.runAction("back"); check("back", rel(), "Later.md"); w.runAction("back"); check("back again", rel(), "a.md"); check("nothing further", w.past.length, 0); },
         () => { w.runAction("forward"); check("forward", rel(), "Later.md"); w.rename("Moved"); w.runAction("back"); w.runAction("forward"); check("the history follows a rename", rel(), "Moved.md"); },
         () => { w.openNote(root + "/a.md"); check("a new visit forgets what was ahead", w.ahead.length, 0); },
-        () => { const all = w.notes.length; w.listFilter = "zzz-nothing"; check("the list filter hides", w.listed.length, 0); w.listFilter = "MOVÉD"; check("whatever the case and accents", w.listed.map(n => n.title).join(","), "Moved"); check("the folder is untouched", w.notes.length, all); w.setFilter(""); check("cleared by the sidebar", w.listFilter, ""); },
+        () => { const all = w.notes.length; w.listFilter = "zzz-nothing"; check("the list filter hides", w.listed.length, 0); w.listFilter = "MOVÉD"; check("whatever the case and accents", w.listed.map(n => n.title).sort().join(","), "Moved,a"); check("a follows the rename", file("a.md"), "see [[Moved]]\n"); check("the folder is untouched", w.notes.length, all); w.setFilter(""); check("cleared by the sidebar", w.listFilter, ""); },
         () => { w.runAction("tour"); check("the tour", rel(), "Welcome.md"); check("with its content", file("Welcome.md").indexOf("# Welcome to Carnet") > 0, true); Note.writeText(w.note, "my own\n"); w.openNote(root + "/a.md"); w.runAction("tour"); check("never written over", file("Welcome.md"), "my own\n"); },
+        () => { Note.writeText(root + "/Target.md", "target\n"); Note.writeText(root + "/Linker.md", "to [[Target|it]]\n"); w.rescan(); w.openNote(root + "/Target.md"); type("\u00a0more"); w.rename("Goal"); },
+        () => { check("links follow a rename", file("Linker.md"), "to [[Goal|it]]\n"); check("and says so", w.notice !== "", true); check("what was typed went along", file("Goal.md"), "target more\n"); type("\u00a0again"); w.runAction("toggle-pin"); },
+        () => { check("pinned, with what was typed", file("Goal.md"), "---\npinned: true\n---\ntarget more again\n"); check("first of the list", w.listed[0].title, "Goal"); check("known as pinned", w.pinned, true); w.runAction("toggle-pin"); },
+        () => { check("unpinned", file("Goal.md"), "target more again\n"); w.runAction("new-from-template"); check("no template: says so", w.notice !== "", true); Note.writeText(root + "/Meeting tpl.md", ""); check("capture", w.capture("a thought\nsecond line").ok, true); },
+        () => { w.openToday(); check("in today's note", /- \d\d:\d\d a thought\n  second line\n$/.test(file(rel())), true); type("\u00a0typed"); w.capture("later"); },
+        () => { check("capture keeps what was being typed", /typed/.test(file(rel())) && /later\n$/.test(file(rel())), true); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]
     Timer {

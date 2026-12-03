@@ -33,6 +33,14 @@ pub mod qobject {
         fn command(self: Pin<&mut Fili>, id: i32, verb: &QString, arg: &QString);
         #[qinvokable]
         fn reply(self: &Fili, id: i32, answer: &QString);
+        // The capture window: the thought goes to the open window of Carnet, or to the file; the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "sendCapture"]
+        fn send_capture(self: &Fili, thought: &QString) -> QString;
+        // The capture window, a process of its own
+        #[qinvokable]
+        #[cxx_name = "openCapture"]
+        fn open_capture(self: &Fili);
 
         #[qinvokable]
         #[cxx_name = "windowControl"]
@@ -144,6 +152,23 @@ pub mod qobject {
         // The tour of Carnet (Welcome.md), written again if it is gone; never over a note of the user
         #[qinvokable]
         fn tour(self: Pin<&mut Vault>) -> QString;
+        // `pinned: true` of the front matter; the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "setPinned"]
+        fn set_pinned(self: Pin<&mut Vault>, path: &QString, pinned: bool) -> QString;
+        // The notes of the templates folder, JSON [{path, title}]
+        #[qinvokable]
+        fn templates(self: &Vault) -> QString;
+        // The templates folder, as the user named it
+        #[qinvokable]
+        #[cxx_name = "templatesFolder"]
+        fn templates_folder(self: &Vault) -> QString;
+        #[qinvokable]
+        #[cxx_name = "fromTemplate"]
+        fn from_template(self: Pin<&mut Vault>, source: &QString, folder: &QString) -> QString;
+        // A thought added to the note of the day
+        #[qinvokable]
+        fn capture(self: Pin<&mut Vault>, thought: &QString) -> QString;
         #[qinvokable]
         fn resolve(self: Pin<&mut Vault>, target: &QString) -> QString;
         #[qinvokable]
@@ -340,7 +365,10 @@ impl cxx_qt::Initialize for qobject::Fili {
             })
             .is_ok()
         });
-        // Commands from `fili-notes ctl`
+        // Commands from `fili-notes ctl`; the capture window is not a window of notes and takes none
+        if args().get(1).is_some_and(|a| a == "capture") {
+            return;
+        }
         let qt = self.qt_thread();
         crate::ctl::serve(move |id, verb, arg| {
             let _ = qt.queue(move |mut f| {
@@ -379,6 +407,20 @@ impl qobject::Fili {
 
     pub fn tr(&self, text: &QString) -> QString {
         QString::from(i18n::tr(&text.to_string()))
+    }
+
+    pub fn send_capture(&self, thought: &QString) -> QString {
+        QString::from(
+            &deliver_capture(&thought.to_string())
+                .err()
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn open_capture(&self) {
+        if let Ok(exe) = std::env::current_exe() {
+            spawn_and_wait(Command::new(exe).arg("capture"));
+        }
     }
 
     pub fn reply(&self, id: i32, answer: &QString) {
@@ -546,6 +588,52 @@ impl qobject::Fili {
     }
 }
 
+fn templates_folder() -> String {
+    theme::setting("templates_folder").unwrap_or_else(|| "Templates".into())
+}
+
+/// (daily_folder, the template of a new daily note)
+fn daily_settings() -> (String, String) {
+    (
+        theme::setting("daily_folder").unwrap_or_default(),
+        theme::setting("daily_template").unwrap_or_else(|| format!("{}/Daily", templates_folder())),
+    )
+}
+
+fn capture_into(vault: &vault::Vault, thought: &str) -> Result<PathBuf, String> {
+    let (folder, template) = daily_settings();
+    vault.capture(
+        &folder,
+        &vault::today(),
+        &template,
+        &vault::clock(),
+        thought,
+    )
+}
+
+/// A thought from outside a window (`fili-notes capture`): to the open window of Carnet, which writes what it holds
+/// first, or straight to the note of the day
+pub fn deliver_capture(thought: &str) -> Result<(), String> {
+    if thought.trim().is_empty() {
+        return Err(i18n::tr("nothing to capture").to_string());
+    }
+    if let Some(pid) = crate::ctl::windows().first() {
+        let line = serde_json::to_string(thought).map_err(|e| e.to_string())?;
+        let answer =
+            crate::ctl::client(&["--pid".into(), pid.to_string(), "capture".into(), line])?;
+        let v: serde_json::Value = serde_json::from_str(&answer).map_err(|e| e.to_string())?;
+        return match v["ok"].as_bool() {
+            Some(true) => Ok(()),
+            _ => Err(v["error"].as_str().unwrap_or(&answer).to_string()),
+        };
+    }
+    let mut vault = vault::Vault::new(vault_root());
+    vault.scan();
+    capture_into(&vault, thought)
+        .map(|_| ())
+        .map_err(|e| i18n::tr(&e).to_string())
+}
+
 /// A program started and left to itself, reaped when it ends
 fn spawn_and_wait(c: &mut Command) {
     if let Ok(mut child) = quiet(c).spawn() {
@@ -644,9 +732,49 @@ impl qobject::Vault {
     }
 
     pub fn daily(self: Pin<&mut Self>) -> QString {
-        let folder = theme::setting("daily_folder").unwrap_or_default();
-        let result = self.vault.daily(&folder, &vault::today());
+        let (folder, template) = daily_settings();
+        let result = self
+            .vault
+            .daily(&folder, &vault::today(), &template, &vault::clock());
         self.changed(result)
+    }
+
+    pub fn templates(&self) -> QString {
+        let list: Vec<serde_json::Value> = self
+            .vault
+            .templates(&templates_folder())
+            .into_iter()
+            .map(|m| serde_json::json!({ "path": m.path, "title": m.title }))
+            .collect();
+        QString::from(&serde_json::Value::from(list).to_string())
+    }
+
+    pub fn templates_folder(&self) -> QString {
+        QString::from(&templates_folder())
+    }
+
+    pub fn from_template(self: Pin<&mut Self>, source: &QString, folder: &QString) -> QString {
+        let result = self.vault.from_template(
+            &source.to_string(),
+            &folder.to_string(),
+            &vault::today(),
+            &vault::clock(),
+        );
+        self.changed(result)
+    }
+
+    pub fn capture(self: Pin<&mut Self>, thought: &QString) -> QString {
+        let result = capture_into(&self.vault, &thought.to_string());
+        self.changed(result)
+    }
+
+    pub fn set_pinned(mut self: Pin<&mut Self>, path: &QString, pinned: bool) -> QString {
+        let path = PathBuf::from(path.to_string());
+        let result = std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| vault::write_atomic(&path, &vault::with_pin(&t, pinned)));
+        self.as_mut().rust_mut().vault.scan();
+        QString::from(&result.err().unwrap_or_default())
     }
 
     pub fn tour(self: Pin<&mut Self>) -> QString {
@@ -660,9 +788,21 @@ impl qobject::Vault {
         self.changed(result)
     }
 
-    pub fn rename_note(self: Pin<&mut Self>, path: &QString, name: &QString) -> QString {
-        let result = vault::rename(&PathBuf::from(path.to_string()), &name.to_string());
-        self.changed(result)
+    pub fn rename_note(mut self: Pin<&mut Self>, path: &QString, name: &QString) -> QString {
+        let (path, name) = (path.to_string(), name.to_string());
+        let result = self.as_mut().rust_mut().vault.rename_note(&path, &name);
+        match result {
+            Ok(r) => QString::from(
+                &serde_json::json!({
+                    "path": r.path.to_string_lossy(),
+                    "updated": r.updated,
+                    "own": r.own,
+                    "failed": r.failed,
+                })
+                .to_string(),
+            ),
+            Err(e) => path_answer(Err(e)),
+        }
     }
 
     pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {
@@ -687,13 +827,6 @@ fn doc_of(json: &QString) -> Result<doc::Doc, String> {
     serde_json::from_str(&json.to_string()).map_err(|e| e.to_string())
 }
 
-/// Written beside, then renamed: a crash never leaves half a note
-fn write_atomic(path: &std::path::Path, text: &str) -> Result<(), String> {
-    let tmp = path.with_extension("md.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
-}
-
 impl qobject::Note {
     pub fn load(&self, path: &QString) -> QString {
         let out = match std::fs::read_to_string(path.to_string()) {
@@ -705,7 +838,7 @@ impl qobject::Note {
 
     pub fn save(&self, path: &QString, json: &QString) -> QString {
         let result = doc_of(json)
-            .and_then(|d| write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
+            .and_then(|d| vault::write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
         QString::from(&result.err().unwrap_or_default())
     }
 
@@ -745,7 +878,7 @@ impl qobject::Note {
 
     pub fn write_text(&self, path: &QString, text: &QString) -> QString {
         QString::from(
-            &write_atomic(&PathBuf::from(path.to_string()), &text.to_string())
+            &vault::write_atomic(&PathBuf::from(path.to_string()), &text.to_string())
                 .err()
                 .unwrap_or_default(),
         )

@@ -5,6 +5,9 @@ of every Filigrane window. No database, no daemon, no web engine.
 
 - The folder is `~/Notes` (`vault = "..."` in `~/.config/filigrane/fili-notes.toml`); an Obsidian vault works, and the notes
   written here open in Obsidian (`[[links]]`, `#tags`, front matter, callouts, tasks).
+- Settings of `fili-notes.toml`, all optional: `vault`, `daily_folder`, `templates_folder` (`Templates`), `daily_template`
+  (`Templates/Daily`).
+- `fili-notes capture [TEXT]` adds a thought to today's note (a small floating window without TEXT).
 - A block the user did not change is written back byte for byte.
 - A file changed by another program is never overwritten: unsaved edits go to a "(conflict)" copy beside it.
 

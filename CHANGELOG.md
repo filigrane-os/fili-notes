@@ -7,6 +7,9 @@ First version: the notes of Filigrane.
 - Notes are Markdown files in a folder (`~/Notes`, or an Obsidian vault), edited as blocks: handle and `+` beside the
   block, `/` menu, Markdown shortcuts, block selection, drag to move, undo over the whole note, Markdown source view.
 - Sidebar (all notes, today's note, folders, tags), list, search, back and forward through the notes visited, `[[links]]` with completion, "Mentioned in".
+- Renaming a note updates the `[[links]]` that led to it.
+- Pinned notes (`pinned: true`), templates (`Templates` folder, one for the daily note), capture of a thought into today's
+  note (`fili-notes capture`).
 - A filter above the list; Help > Carnet Tour, a note that shows every feature, written into an empty folder.
 - Follows the theme of Filigrane live, the named themes included.
 - A file changed by another program is never overwritten: the unsaved edits go to a "(conflict)" copy.

@@ -11,3 +11,9 @@ Keywords=carnet;notes;markdown;obsidian;memo;journal;
 Categories=Office;TextEditor;
 MimeType=text/markdown;
 Terminal=false
+Actions=capture;
+
+[Desktop Action capture]
+Name=Capture a Thought
+Name[fr]=Noter une idée
+Exec=fili-notes capture
