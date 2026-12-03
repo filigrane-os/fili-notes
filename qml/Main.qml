@@ -1,6 +1,7 @@
-// Window of Carnet (fili-notes), prototype: one note edited as blocks. A thin bar with the name of the note and whether
-// it is saved, then the block editor. The full window anatomy (sidebar, footer, menu of the fili-bar) comes with the
-// application (docs/plan-fili-notes.md of Filigrane, P1).
+// Window of Carnet (fili-notes): the notes of the user as Markdown files in a folder. Header (the list shown and its count,
+// New, blocks or source, search, Lia and the window buttons), sidebar (all notes, today's, folders, tags), the list of
+// notes, the note, a footer: the anatomy of every fili-* window (app-window.md of the filigrane-ui skill). Every command
+// is in `actions` below: the menu of the fili-bar (shell/appmenu/fili-notes.json) and `fili-notes ctl` run them by name.
 import QtQuick
 import QtQuick.Controls.Basic
 import Fili.Carnet
@@ -8,102 +9,697 @@ import Fili.UI
 
 ApplicationWindow {
     id: win
+    // The kit reads the theme through the application's object. Evaluated first: the tokens must be right from the first binding
     readonly property bool kitReady: { FiliHost.backend = Fili; return true; }
     FontLoader { source: "qrc:/qt/qml/Fili/Carnet/fonts/Jost-Variable.ttf" }
     FontLoader { source: "qrc:/qt/qml/Fili/Carnet/fonts/JetBrainsMono-Variable.ttf" }
     FontLoader { source: "qrc:/qt/qml/Fili/Carnet/fonts/FiliIcons.ttf" }
-    width: 900
-    height: 760
-    minimumWidth: 420
-    minimumHeight: 320
+    width: 1120
+    height: 740
+    minimumWidth: 520
+    minimumHeight: 360
     visible: true
     color: FiliTheme.background
-    title: editor.name + " — Carnet"
+    title: noteName !== "" ? noteName + " — Carnet" : "Carnet"
 
-    // "blocks": the block editor; "source": the Markdown as plain text
+    Vault { id: vault }
+
+    // ---- State ---------------------------------------------------------------------------------------------------
+    property bool showHeader: Fili.header()
+    property bool showFooter: Fili.footer()
+    property bool windowButtons: Fili.windowButtons()
+    property bool attentionOn: Fili.attention()
+    property string attentionText: ""
+    readonly property bool attending: attentionOn && attentionText !== ""
+    readonly property color onAccent: (0.299 * FiliTheme.accentColor.r + 0.587 * FiliTheme.accentColor.g + 0.114 * FiliTheme.accentColor.b) > 0.55 ? "#14181f" : "#ffffff"
+    readonly property color tintHover: FiliTheme.alpha(onAccent, 0.2)
+    function attend(text) { attentionText = text || Fili.tr("Needs your attention"); }
+    onActiveChanged: {
+        if (active) {
+            attentionText = "";
+            // Another program (Obsidian, a synchronisation) may have changed the folder
+            current.checkDisk();
+            rescan();
+        } else {
+            current.saveNow();
+        }
+    }
+    // The search shows the header while it is used, even when the header is off
+    property bool searching: false
+    readonly property bool headerShown: showHeader || searching
+    readonly property bool footerShown: showFooter || notice !== "" || problem !== "" || attending
+
+    FiliSidebarState { id: sideState; windowWidth: win.width }
+    // Narrow: the list of notes leaves the room to the note
+    readonly property bool listShown: width >= 700
+
+    // The list of the sidebar ("" all, "folder:x", "tag:x") and the search
+    property string filter: Fili.uiState("filter")
+    property string query: ""
+    property var notes: []
+    property var folders: []
+    property var tags: []
+    property int total: 0
+    // The note shown, "" when none; "blocks" or "source"
+    property string note: ""
     property string view: "blocks"
+    readonly property string noteName: note === "" ? "" : note.split("/").pop().replace(/\.md$/, "")
+    // A block is being written
+    readonly property bool writing: note !== "" && view === "blocks" && typing
+    // The one of the two views that holds the file
+    readonly property var current: view === "blocks" ? editor : source
+    property string notice: ""
+    property string problem: ""
+    Timer { interval: 4000; running: win.notice !== ""; onTriggered: win.notice = "" }
+
+    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
+    function countText(n) { return n === 1 ? Fili.tr("1 note") : Fili.tr("%1 notes").replace("%1", n); }
+
+    // The folder again, then everything shown from it
+    function rescan() {
+        vault.refresh();
+        reread();
+    }
+    function reread() {
+        const y = list.contentY - list.originY;
+        folders = JSON.parse(vault.folders());
+        tags = JSON.parse(vault.tags());
+        total = vault.total();
+        // A folder or a tag that is gone
+        if (filter !== "" && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
+            filter = "";
+        notes = JSON.parse(vault.view(query, filter));
+        editor.titles = JSON.parse(vault.titles());
+        editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
+        list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
+    }
+    onQueryChanged: notes = JSON.parse(vault.view(query, filter))
+    function setFilter(f) {
+        filter = f;
+        Fili.setUiState("filter", f);
+        notes = JSON.parse(vault.view(query, filter));
+        list.positionViewAtBeginning();
+    }
+
+    // Shows a note; false when the one shown could not be written and stays
+    function openNote(path) {
+        if (path === note)
+            return true;
+        current.saveNow();
+        if (current.pending || !editor.open(path)) {
+            problem = Fili.tr("This note could not be saved: %1").replace("%1", current.error);
+            return false;
+        }
+        problem = "";
+        note = path;
+        Fili.setUiState("note", path);
+        if (view === "source")
+            source.open();
+        editor.backlinks = path !== "" ? JSON.parse(vault.backlinks(path)) : [];
+        const i = notes.findIndex(n => n.path === path);
+        if (i >= 0)
+            list.positionViewAtIndex(i, ListView.Contain);
+        Qt.callLater(publishContext);
+        return true;
+    }
+    // The answer of the vault to a note made or found: shows it
+    function openAnswer(json) {
+        const r = JSON.parse(json);
+        if (r.error) {
+            problem = r.error;
+            return false;
+        }
+        reread();
+        return openNote(r.path);
+    }
+    function newNote() {
+        current.saveNow();
+        if (query !== "") {
+            search.text = "";
+        }
+        if (filter.startsWith("tag:"))
+            setFilter("");
+        const folder = filter.startsWith("folder:") ? filter.slice(7) : "";
+        if (openAnswer(vault.create(folder))) {
+            showView("blocks");
+            Qt.callLater(editor.focusTitle);
+        }
+    }
+    function openToday() {
+        if (openAnswer(vault.daily()))
+            Qt.callLater(() => current === editor && editor.focusBlock(editor.model.count - 1, -1));
+    }
+    function rename(name) {
+        if (note === "")
+            return;
+        current.saveNow();
+        if (current.pending)
+            return;
+        const r = JSON.parse(vault.renameNote(note, name));
+        if (r.error) {
+            problem = r.error;
+            return;
+        }
+        problem = "";
+        note = r.path;
+        editor.moved(r.path);
+        Fili.setUiState("note", note);
+        reread();
+        Qt.callLater(publishContext);
+    }
+    function trash() {
+        const path = note, name = noteName;
+        const at = notes.findIndex(n => n.path === path);
+        // Written first, so that the trash holds what is on screen
+        current.saveNow();
+        if (current.pending)
+            return;
+        source.discard();
+        editor.discard();
+        note = "";
+        const error = vault.trashNote(path);
+        reread();
+        if (error !== "") {
+            problem = error;
+            openNote(path);
+            return;
+        }
+        notice = Fili.tr("Moved to the trash: %1").replace("%1", name);
+        if (notes.length > 0)
+            openNote(notes[Math.max(0, Math.min(at, notes.length - 1))].path);
+        else
+            Qt.callLater(publishContext);
+    }
+    function step(n) {
+        if (notes.length === 0)
+            return;
+        const at = notes.findIndex(x => x.path === note);
+        openNote(notes[Math.max(0, Math.min(notes.length - 1, at < 0 ? 0 : at + n))].path);
+    }
     function showView(v) {
         if (v === view)
             return;
-        if (v === "source") {
-            editor.saveNow();
-            view = v;
+        current.saveNow();
+        if (current.pending)
+            return;
+        view = v;
+        if (v === "source")
             source.open();
-        } else {
-            source.saveNow();
-            view = v;
+        else
             editor.reload();
-        }
     }
-    Shortcut {
-        sequence: "Ctrl+Shift+E"
-        onActivated: win.showView(win.view === "blocks" ? "source" : "blocks")
+    function when(seconds) {
+        const d = new Date(seconds * 1000), now = new Date();
+        if (d.toDateString() === now.toDateString())
+            return Qt.formatTime(d, "HH:mm");
+        return Qt.formatDate(d, d.getFullYear() === now.getFullYear() ? "d MMM" : "d MMM yyyy");
     }
 
-    Rectangle {
-        id: bar
-        width: parent.width
-        height: FiliTheme.toolbarHeight
-        color: FiliTheme.background
-        Text {
-            anchors.left: parent.left
-            anchors.leftMargin: FiliTheme.margin
-            anchors.verticalCenter: parent.verticalCenter
-            text: editor.name
-            color: FiliTheme.text
-            font.family: FiliTheme.font
-            font.pixelSize: FiliTheme.size
-            font.weight: FiliTheme.weightAccent
+    function publishContext() {
+        Fili.publishContext(JSON.stringify({ note: note, title: noteName, filter: filter, query: query }));
+    }
+    Component.onDestruction: Fili.publishContext("")
+    Component.onCompleted: {
+        rescan();
+        const asked = Fili.startFile(), last = Fili.uiState("note");
+        if (asked !== "")
+            openNote(asked);
+        else if (notes.some(n => n.path === last))
+            openNote(last);
+        else if (notes.length > 0)
+            openNote(notes[0].path);
+        publishContext();
+    }
+
+    // `fili-notes --shot FILE`: draws the window into a PNG and quits (documentation, tests without a screen)
+    Timer {
+        readonly property var args: Qt.application.arguments
+        readonly property int at: args.indexOf("--shot")
+        interval: 2000
+        running: at >= 0 && at + 1 < args.length
+        onTriggered: scene.grabToImage(r => { r.saveToFile(args[at + 1]); Qt.quit(); })
+    }
+
+    Connections {
+        target: Fili
+        function onThemeChanged() {
+            win.showHeader = Fili.header();
+            win.showFooter = Fili.footer();
+            win.attentionOn = Fili.attention();
         }
-        FiliViewSwitch {
-            id: switcher
-            anchors.right: status.left
-            anchors.rightMargin: FiliTheme.space3
-            anchors.verticalCenter: parent.verticalCenter
-            mode: win.view
-            modes: [
-                { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
-                { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
-            ]
-            onChose: m => win.showView(m)
+    }
+
+    // ---- Commands: the menu of the fili-bar and the assistant (fili-notes ctl) ------------------------------------
+    readonly property var actions: ({
+        "about": { on: () => true, run: () => aboutCard.show() },
+        "settings": { on: () => true, run: () => Fili.openSettings() },
+        "new-note": { on: () => true, run: () => win.newNote() },
+        "today": { on: () => true, run: () => win.openToday() },
+        "rename-note": { on: () => win.note !== "", run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
+        "trash-note": { on: () => win.note !== "", run: () => win.trash() },
+        "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
+        "refresh": { on: () => true, run: () => { current.checkDisk(); win.rescan(); } },
+        "show-all": { on: () => true, run: () => win.setFilter("") },
+        "next-note": { on: () => win.notes.length > 0, run: () => win.step(1) },
+        "previous-note": { on: () => win.notes.length > 0, run: () => win.step(-1) },
+        "toggle-source": { on: () => win.note !== "", run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
+        "undo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.undo() },
+        "redo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.redo() },
+        "bold": { on: () => win.writing, run: () => editor.format("**") },
+        "italic": { on: () => win.writing, run: () => editor.format("_") },
+        "code": { on: () => win.writing, run: () => editor.format("`") },
+        "move-up": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.moveCurrent(-1) },
+        "move-down": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.moveCurrent(1) },
+        "duplicate-block": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.duplicateCurrent() },
+        "toggle-sidebar": { on: () => true, run: () => sideState.toggle() },
+        "toggle-header": { on: () => true, run: () => win.showHeader = !win.showHeader },
+        "toggle-footer": { on: () => true, run: () => win.showFooter = !win.showFooter },
+        "attention": { on: () => true, run: () => win.attend("") },
+        "attention-clear": { on: () => win.attentionText !== "", run: () => win.attentionText = "" },
+        "debug": { on: () => true, run: () => debug.open = !debug.open },
+        "toggle-window-buttons": { on: () => true, run: () => { win.windowButtons = !win.windowButtons; Fili.setWindowButtons(win.windowButtons); } },
+        "window-actions": { on: () => win.windowButtons, run: () => windowPanel.visible ? windowPanel.close() : windowPanel.open() },
+        "close": { on: () => true, run: () => win.close() }
+    })
+    function runAction(name, rest) {
+        const a = actions[name];
+        if (!a)
+            return { ok: false, error: "unknown action: " + name + " (fili-notes ctl actions lists them)" };
+        if (aboutCard.visible && !["about", "debug", "close"].includes(name))
+            return { ok: false, error: "a dialog is open: " + name };
+        if (!a.on())
+            return { ok: false, error: "action disabled now: " + name };
+        a.run(rest || "");
+        return { ok: true };
+    }
+    Connections {
+        target: Fili
+        function onCommand(id, verb, arg) {
+            let answer;
+            if (verb === "action")
+                answer = win.runAction(arg.split(" ")[0], arg.split(" ").slice(1).join(" "));
+            else if (verb === "actions")
+                answer = { ok: true, actions: Object.keys(win.actions).map(n => ({ name: n, enabled: win.actions[n].on() })) };
+            else if (verb === "state")
+                answer = { ok: true, vault: vault.root(), note: win.note, filter: win.filter, query: win.query, view: win.view, shown: win.notes.length, total: win.total };
+            else if (verb === "open") {
+                win.current.saveNow();
+                win.rescan();
+                answer = arg.endsWith(".md") && Note.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
+            } else
+                answer = { ok: false, error: "unknown command: " + verb };
+            Fili.reply(id, JSON.stringify(answer));
         }
-        Text {
-            id: status
-            readonly property var current: win.view === "blocks" ? editor : source
-            anchors.right: parent.right
-            anchors.rightMargin: FiliTheme.margin
-            anchors.verticalCenter: parent.verticalCenter
-            text: current.error !== "" ? current.error : current.pending ? Fili.tr("Edited") : Fili.tr("Saved")
-            color: current.error !== "" ? FiliTheme.danger : FiliTheme.muted
-            font.family: FiliTheme.font
-            font.pixelSize: FiliTheme.sizeSmall
-        }
+    }
+
+    // ---- Shortcuts -------------------------------------------------------------------------------------------------
+    // Text is being written somewhere: its own keys come first (Ctrl+B is bold in a block)
+    readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
+    Shortcut { sequence: "Ctrl+W"; onActivated: win.runAction("close") }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.runAction("close") }
+    Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
+    Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
+    Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }
+    Shortcut { sequence: "Delete"; enabled: list.activeFocus; onActivated: win.runAction("trash-note") }
+    Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
+    Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
+    Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("show-all") }
+    Shortcut { sequence: "Alt+Down"; onActivated: win.runAction("next-note") }
+    Shortcut { sequence: "Alt+Up"; onActivated: win.runAction("previous-note") }
+    Shortcut { sequence: "Ctrl+Shift+E"; onActivated: win.runAction("toggle-source") }
+    Shortcut { sequence: "Ctrl+B"; enabled: !win.typing; onActivated: win.runAction("toggle-sidebar") }
+    Shortcut { sequence: "Ctrl+Shift+L"; onActivated: win.runAction("debug") }
+    Shortcut { sequence: "Ctrl+Shift+W"; enabled: win.windowButtons; onActivated: win.runAction("window-actions") }
+
+    function showTip(owner, text) { tooltip.show(owner, { text: text }); }
+    function hideTip(owner) { tooltip.hide(owner); }
+
+    // Everything that is drawn sits in one item, so that a picture of the window can be taken (--shot)
+    Item {
+        id: scene
+        anchors.fill: parent
+        Rectangle { anchors.fill: parent; color: FiliTheme.background; z: -1 }
+
+        // ---- Header ---------------------------------------------------------------------------------------------------
         Rectangle {
+            id: toolbar
+            z: 2
+            width: parent.width
+            height: win.headerShown ? FiliTheme.toolbarHeight : 0
+            visible: win.headerShown
+            color: win.attending ? FiliTheme.accentColor : FiliTheme.background
+            MouseArea { anchors.fill: parent; z: -1; enabled: win.attending; onClicked: win.attentionText = "" }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.divider }
+            FiliSidebarToggle {
+                id: sidebarButton
+                side: sideState
+                accented: win.attending
+                ink: win.onAccent
+                anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+            }
+            Column {
+                anchors { left: sidebarButton.right; leftMargin: FiliTheme.space3; right: newButton.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                Text {
+                    width: parent.width
+                    text: win.filterLabel
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.sizeList
+                    font.weight: FiliTheme.weightAccent
+                    color: win.attending ? win.onAccent : FiliTheme.text
+                }
+                Text {
+                    width: parent.width
+                    text: win.query !== "" ? Fili.tr("%1 of %2").replace("%1", win.notes.length).replace("%2", win.total) : win.countText(win.notes.length)
+                    elide: Text.ElideRight
+                    font.family: FiliTheme.mono
+                    font.pixelSize: FiliTheme.sizeSmall
+                    color: win.attending ? win.onAccent : FiliTheme.textSecondary
+                }
+            }
+            Rectangle {
+                id: closeButton
+                visible: win.windowButtons
+                anchors { right: parent.right; rightMargin: (toolbar.height - height) / 2; verticalCenter: parent.verticalCenter }
+                width: 28
+                height: 24
+                radius: FiliTheme.radiusControl
+                color: closeArea.pressed ? FiliTheme.danger : closeArea.containsMouse ? FiliTheme.alpha(FiliTheme.danger, 0.75) : "transparent"
+                WindowGlyph { anchors.centerIn: parent; kind: "close"; width: 16; height: 16; color: closeArea.containsMouse ? "#ffffff" : win.attending ? win.onAccent : FiliTheme.text }
+                MouseArea { id: closeArea; anchors.fill: parent; hoverEnabled: true; onClicked: win.close() }
+                Accessible.role: Accessible.Button
+                Accessible.name: Fili.tr("Close window")
+            }
+            FiliWindowButton {
+                id: windowButton
+                visible: win.windowButtons
+                panel: windowPanel
+                anchors { right: closeButton.left; rightMargin: FiliTheme.space1; verticalCenter: parent.verticalCenter }
+                ink: win.attending ? win.onAccent : FiliTheme.text
+                hoverColor: win.attending ? win.tintHover : FiliTheme.hoverFill
+            }
+            FiliLiaButton {
+                id: liaButton
+                visible: Fili.liaAvailable()
+                anchors { right: windowButton.visible ? windowButton.left : parent.right; rightMargin: windowButton.visible ? FiliTheme.space1 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
+                ink: win.attending ? win.onAccent : FiliTheme.text
+            }
+            FiliTextField {
+                id: search
+                search: true
+                active: win.query !== ""
+                accented: win.attending
+                ink: win.onAccent
+                width: win.width < 900 ? Math.min(180, toolbar.width * 0.28) : Math.min(260, toolbar.width / 3)
+                anchors { right: liaButton.visible ? liaButton.left : windowButton.visible ? windowButton.left : parent.right; rightMargin: liaButton.visible || windowButton.visible ? FiliTheme.space3 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
+                placeholder: Fili.tr("Search")
+                onTextChanged: win.query = text
+                onAccepted: if (win.notes.length > 0) win.openNote(win.notes[0].path)
+                onActiveFocusChanged: if (!activeFocus && text === "") win.searching = false
+            }
+            FiliViewSwitch {
+                id: switcher
+                anchors { right: search.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                compact: win.width < 800
+                accented: win.attending
+                ink: win.onAccent
+                mode: win.view
+                modes: [
+                    { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
+                    { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
+                ]
+                onChose: m => win.showView(m)
+            }
+            FiliButton {
+                id: newButton
+                label: win.width < 800 ? "" : Fili.tr("New")
+                iconName: "plus"
+                filled: !win.attending
+                anchors { right: switcher.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                onClicked: win.runAction("new-note")
+            }
+        }
+
+        // ---- Sidebar --------------------------------------------------------------------------------------------------
+        FiliSidebar {
+            id: side
+            anchors { top: toolbar.bottom; bottom: debug.top; left: parent.left }
+            folded: sideState.folded
+            FiliSidebarRow {
+                width: parent.width
+                label: Fili.tr("All Notes")
+                railLabel: Fili.tr("All")
+                iconName: "inbox"
+                count: win.total > 0 ? String(win.total) : ""
+                selected: win.filter === ""
+                onClicked: win.setFilter("")
+            }
+            FiliSidebarRow {
+                width: parent.width
+                label: Fili.tr("Today")
+                iconName: "calendar"
+                onClicked: win.openToday()
+            }
+            FiliSidebarSection {
+                id: folderSection
+                width: parent.width
+                title: Fili.tr("Folders")
+                visible: win.folders.length > 0 && !side.folded
+                Repeater {
+                    model: win.folders
+                    FiliSidebarRow {
+                        required property var modelData
+                        width: parent.width
+                        indent: (modelData.name.split("/").length - 1) * 12
+                        label: modelData.name.split("/").pop()
+                        iconName: "folder"
+                        count: String(modelData.count)
+                        selected: win.filter === "folder:" + modelData.name
+                        onClicked: win.setFilter("folder:" + modelData.name)
+                    }
+                }
+            }
+            FiliSidebarSection {
+                width: parent.width
+                title: Fili.tr("Tags")
+                visible: win.tags.length > 0 && !side.folded
+                Repeater {
+                    model: win.tags
+                    FiliSidebarRow {
+                        required property var modelData
+                        width: parent.width
+                        label: modelData.name
+                        iconName: "tag"
+                        count: String(modelData.count)
+                        selected: win.filter === "tag:" + modelData.name
+                        onClicked: win.setFilter("tag:" + modelData.name)
+                    }
+                }
+            }
+        }
+
+        // ---- The list of notes ----------------------------------------------------------------------------------------
+        Item {
+            id: listPane
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
+            visible: win.listShown
+            width: win.listShown ? Math.max(200, Math.min(300, (win.width - side.width) * 0.3)) : 0
+            Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: FiliTheme.borderWidth; color: FiliTheme.divider }
+            ListView {
+                id: list
+                anchors { fill: parent; rightMargin: FiliTheme.borderWidth }
+                clip: true
+                model: win.notes
+                boundsBehavior: Flickable.StopAtBounds
+                activeFocusOnTab: true
+                KineticScroll {}
+                Keys.onUpPressed: win.step(-1)
+                Keys.onDownPressed: win.step(1)
+                delegate: Rectangle {
+                    id: row
+                    required property var modelData
+                    readonly property bool chosen: modelData.path === win.note
+                    width: list.width
+                    height: 62
+                    color: chosen ? (area.containsMouse ? FiliTheme.selectionHover : FiliTheme.selection) : area.containsMouse ? FiliTheme.hoverFill : "transparent"
+                    Text {
+                        anchors { left: parent.left; leftMargin: FiliTheme.space3; right: date.left; rightMargin: FiliTheme.space2; top: parent.top; topMargin: 7 }
+                        text: row.modelData.title
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        font.family: FiliTheme.font
+                        font.pixelSize: FiliTheme.size
+                        font.weight: FiliTheme.weightAccent
+                        color: FiliTheme.text
+                    }
+                    Text {
+                        id: date
+                        anchors { right: parent.right; rightMargin: FiliTheme.space3; top: parent.top; topMargin: 10 }
+                        text: win.when(row.modelData.modified)
+                        font.family: FiliTheme.mono
+                        font.pixelSize: FiliTheme.sizeSmall
+                        color: FiliTheme.muted
+                    }
+                    Text {
+                        anchors { left: parent.left; leftMargin: FiliTheme.space3; right: parent.right; rightMargin: FiliTheme.space3; top: parent.top; topMargin: 28; bottom: parent.bottom; bottomMargin: 4 }
+                        text: row.modelData.excerpt !== "" ? row.modelData.excerpt : Fili.tr("Empty note")
+                        wrapMode: Text.Wrap
+                        elide: Text.ElideRight
+                        maximumLineCount: 2
+                        clip: true
+                        textFormat: Text.PlainText
+                        font.family: FiliTheme.font
+                        font.pixelSize: FiliTheme.sizeSmall
+                        color: FiliTheme.textSecondary
+                    }
+                    MouseArea {
+                        id: area
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        onClicked: mouse => {
+                            const p = mapToItem(scene, mouse.x, mouse.y);
+                            list.forceActiveFocus();
+                            if (win.openNote(row.modelData.path) && mouse.button === Qt.RightButton)
+                                noteMenu.open(p.x, p.y, [
+                                    { id: "rename-note", label: Fili.tr("Rename"), hint: "F2" },
+                                    { separator: true },
+                                    { id: "trash-note", label: Fili.tr("Move to Trash"), hint: Fili.tr("Del"), danger: true }
+                                ]);
+                        }
+                    }
+                    Accessible.role: Accessible.ListItem
+                    Accessible.name: row.modelData.title
+                }
+            }
+            FiliScrollBar { flick: list; anchors { top: list.top; bottom: list.bottom; right: list.right } }
+            FiliEmptyState {
+                anchors.fill: parent
+                visible: win.notes.length === 0
+                markWidth: 0
+                text: win.query !== "" ? Fili.tr("No note matches this search") : Fili.tr("No note here")
+            }
+        }
+
+        // ---- The note -----------------------------------------------------------------------------------------------
+        Item {
+            id: page
+            anchors { top: toolbar.bottom; bottom: debug.top; left: listPane.right; right: parent.right }
+            BlockEditor {
+                id: editor
+                anchors.fill: parent
+                visible: win.note !== "" && win.view === "blocks"
+                onRenameRequested: name => win.rename(name)
+                onOpenLink: target => { win.current.saveNow(); win.openAnswer(vault.resolve(target)); }
+                onOpenNote: path => win.openNote(path)
+                onSaved: reload_.restart()
+                onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); }
+            }
+            SourceView {
+                id: source
+                anchors.fill: parent
+                path: win.note
+                visible: win.note !== "" && win.view === "source"
+                onSaved: reload_.restart()
+                onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); }
+            }
+            FiliEmptyState {
+                anchors.fill: parent
+                visible: win.note === ""
+                text: Fili.tr("No note shown: Ctrl+N makes one")
+            }
+            // The list follows what was written, once the typing pauses
+            Timer {
+                id: reload_
+                interval: 1200
+                onTriggered: win.rescan()
+            }
+        }
+
+        // Debug panel (View > Debug Logs): the log of the window above the footer
+        FiliDebugPanel {
+            id: debug
+            anchors { bottom: statusbar.top; left: parent.left; right: parent.right }
+        }
+
+        // ---- Footer ---------------------------------------------------------------------------------------------------
+        Rectangle {
+            id: statusbar
             anchors.bottom: parent.bottom
             width: parent.width
-            height: 1
-            color: FiliTheme.divider
+            height: win.footerShown ? FiliTheme.statusHeight : 0
+            visible: win.footerShown
+            color: win.attending ? FiliTheme.accentColor : FiliTheme.backgroundDeep
+            MouseArea { anchors.fill: parent; z: -1; enabled: win.attending; onClicked: win.attentionText = "" }
+            Rectangle { width: parent.width; height: FiliTheme.borderWidth; color: FiliTheme.divider }
+            // A notice, an error or a call takes the whole bar
+            Text {
+                anchors { fill: parent; leftMargin: FiliTheme.space3; rightMargin: FiliTheme.space3; topMargin: 1 }
+                readonly property string said: win.attending ? win.attentionText : win.problem !== "" ? win.problem : win.current.error !== "" ? win.current.error : win.notice
+                visible: said !== ""
+                text: said
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignHCenter
+                elide: Text.ElideMiddle
+                textFormat: Text.PlainText
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: win.attending ? win.onAccent : win.problem !== "" || win.current.error !== "" ? FiliTheme.danger : FiliTheme.textSecondary
+                MouseArea { anchors.fill: parent; onClicked: { win.problem = ""; win.notice = ""; win.attentionText = ""; } }
+            }
+            readonly property bool quiet: !win.attending && win.problem === "" && win.current.error === "" && win.notice === ""
+            Text {
+                anchors { left: parent.left; leftMargin: FiliTheme.margin; right: parent.horizontalCenter; top: parent.top; topMargin: 1; bottom: parent.bottom }
+                visible: statusbar.quiet
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideMiddle
+                textFormat: Text.PlainText
+                text: win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: FiliTheme.textSecondary
+            }
+            Text {
+                anchors { right: parent.right; rightMargin: FiliTheme.margin; left: parent.horizontalCenter; top: parent.top; topMargin: 1; bottom: parent.bottom }
+                visible: statusbar.quiet && win.note !== ""
+                verticalAlignment: Text.AlignVCenter
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideMiddle
+                text: win.current.pending ? Fili.tr("Edited") : Fili.tr("Saved")
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: FiliTheme.textSecondary
+            }
+        }
+
+        // ---- Menus, panels ---------------------------------------------------------------------------------------------
+        FiliMenu {
+            id: noteMenu
+            onActivated: id => win.runAction(id)
+        }
+        FiliWindowPanel {
+            id: windowPanel
+            anchorRight: width - (toolbar.height - closeButton.height) / 2
+            anchorTop: toolbar.height + 1
+        }
+        FiliAboutCard {
+            id: aboutCard
+            appName: "Carnet"
+            tagline: Fili.tr("Your notes as Markdown files, edited as blocks")
+            iconSource: "qrc:/qt/qml/Fili/Carnet/icons/fili-notes.svg"
+        }
+        FiliTooltip { id: tooltip }
+    }
+
+    onClosing: close => {
+        current.saveNow();
+        // A note that could not be written keeps the window, once: closing again gives up
+        if (current.pending && !gaveUp) {
+            gaveUp = true;
+            close.accepted = false;
+            problem = Fili.tr("This note could not be saved: close again to lose the last changes");
         }
     }
-
-    BlockEditor {
-        id: editor
-        anchors.top: bar.bottom
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        path: Fili.startFile()
-        visible: win.view === "blocks"
-    }
-    SourceView {
-        id: source
-        anchors.fill: editor
-        path: editor.path
-        visible: win.view === "source"
-    }
-
-    onClosing: {
-        editor.saveNow();
-        source.saveNow();
-    }
+    property bool gaveUp: false
 }

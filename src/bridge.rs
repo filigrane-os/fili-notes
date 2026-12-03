@@ -1,5 +1,5 @@
-// Objects exposed to QML (module Fili.Carnet): Fili, the environment of the window (live theme, clipboard, the file given
-// on the command line), the host of the Fili.UI kit; Note, the Markdown of a note as blocks (doc.rs) and the inline text
+// Objects exposed to QML (module Fili.Carnet): Fili, the environment of the window (live theme, translations, window
+// management, the log, the context for the assistant), host of the Fili.UI kit; Vault, the folder of notes (vault.rs); Note, the Markdown of a note as blocks (doc.rs) and the inline text
 // of a block as rich text for the blocks that are not being edited.
 #[cxx_qt::bridge]
 pub mod qobject {
@@ -27,10 +27,78 @@ pub mod qobject {
         fn theme_json(self: &Fili) -> QString;
         #[qinvokable]
         fn tr(self: &Fili, text: &QString) -> QString;
-        // The note to open: the file given on the command line, else ~/Notes/Welcome.md (written the first time)
+        // Command of `fili-notes ctl` (the menu of the fili-bar, the assistant, a second launch): number to reply with, verb,
+        // argument; and the answer to it (Main.qml, onCommand)
+        #[qsignal]
+        fn command(self: Pin<&mut Fili>, id: i32, verb: &QString, arg: &QString);
+        #[qinvokable]
+        fn reply(self: &Fili, id: i32, answer: &QString);
+
+        #[qinvokable]
+        #[cxx_name = "windowControl"]
+        fn window_control(self: &Fili) -> bool;
+        #[qinvokable]
+        #[cxx_name = "windowState"]
+        fn window_state(self: &Fili) -> QString;
+        #[qinvokable]
+        #[cxx_name = "windowAction"]
+        fn window_action(self: &Fili, name: &QString) -> bool;
+        #[qinvokable]
+        fn header(self: &Fili) -> bool;
+        #[qinvokable]
+        fn footer(self: &Fili) -> bool;
+        #[qinvokable]
+        fn attention(self: &Fili) -> bool;
+        #[qinvokable]
+        #[cxx_name = "windowButtons"]
+        fn window_buttons(self: &Fili) -> bool;
+        #[qinvokable]
+        #[cxx_name = "setWindowButtons"]
+        fn set_window_buttons(self: &Fili, on: bool);
+        // Small interface state kept between two launches, value as text, empty when absent
+        #[qinvokable]
+        #[cxx_name = "uiState"]
+        fn ui_state(self: &Fili, key: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "setUiState"]
+        fn set_ui_state(self: &Fili, key: &QString, value: &QString);
+        // About card: rows [[label, value]] as JSON
+        #[qinvokable]
+        #[cxx_name = "aboutRows"]
+        fn about_rows(self: &Fili) -> QString;
+        // Debug panel (src/logs.rs) and "Ask Lia"
+        #[qinvokable]
+        fn logs(self: &Fili, since: i32) -> QString;
+        #[qinvokable]
+        #[cxx_name = "logFile"]
+        fn log_file(self: &Fili) -> QString;
+        #[qinvokable]
+        #[cxx_name = "clearLogs"]
+        fn clear_logs(self: &Fili);
+        #[qinvokable]
+        #[cxx_name = "openPath"]
+        fn open_path(self: &Fili, path: &QString);
+        #[qinvokable]
+        #[cxx_name = "askLia"]
+        fn ask_lia(self: &Fili);
+        #[qinvokable]
+        #[cxx_name = "liaAvailable"]
+        fn lia_available(self: &Fili) -> bool;
+        #[qinvokable]
+        #[cxx_name = "reportProblem"]
+        fn report_problem(self: &Fili, text: &QString) -> QString;
+        // Opens the options file in the default editor (written with its comments the first time)
+        #[qinvokable]
+        #[cxx_name = "openSettings"]
+        fn open_settings(self: &Fili);
+        // The note given on the command line, "" when none
         #[qinvokable]
         #[cxx_name = "startFile"]
         fn start_file(self: &Fili) -> QString;
+        // The context of the window for the assistant ($XDG_RUNTIME_DIR/fili/context/<pid>.json); "" removes it
+        #[qinvokable]
+        #[cxx_name = "publishContext"]
+        fn publish_context(self: &Fili, json: &QString);
         #[qinvokable]
         #[cxx_name = "copyText"]
         fn copy_text(self: &Fili, text: &QString);
@@ -38,6 +106,50 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "clipboardText"]
         fn clipboard_text(self: &Fili) -> QString;
+    }
+
+    extern "RustQt" {
+        // The vault (vault.rs) as the window shows it
+        #[qobject]
+        #[qml_element]
+        type Vault = super::VaultRust;
+
+        // Reads the folder again (the files that changed)
+        #[qinvokable]
+        fn refresh(self: Pin<&mut Vault>);
+        // The folder of the notes
+        #[qinvokable]
+        fn root(self: &Vault) -> QString;
+        // The notes of a search and a filter ("", "folder:x", "tag:x"): JSON of Meta (vault.rs)
+        #[qinvokable]
+        fn view(self: &Vault, query: &QString, filter: &QString) -> QString;
+        #[qinvokable]
+        fn total(self: &Vault) -> i32;
+        // JSON [{name, count}]
+        #[qinvokable]
+        fn folders(self: &Vault) -> QString;
+        #[qinvokable]
+        fn tags(self: &Vault) -> QString;
+        // The names of the notes, for the completion of `[[`: JSON, no doubles
+        #[qinvokable]
+        fn titles(self: &Vault) -> QString;
+        // The notes with a link to this one: JSON of Meta
+        #[qinvokable]
+        fn backlinks(self: &Vault, path: &QString) -> QString;
+        // A new note, the note of today, the note a link names (made when missing): JSON {"path"} or {"error"}
+        #[qinvokable]
+        fn create(self: Pin<&mut Vault>, folder: &QString) -> QString;
+        #[qinvokable]
+        fn daily(self: Pin<&mut Vault>) -> QString;
+        #[qinvokable]
+        fn resolve(self: Pin<&mut Vault>, target: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "renameNote"]
+        fn rename_note(self: Pin<&mut Vault>, path: &QString, name: &QString) -> QString;
+        // To the trash (`gio trash`); the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "trashNote"]
+        fn trash_note(self: Pin<&mut Vault>, path: &QString) -> QString;
     }
 
     extern "RustQt" {
@@ -52,6 +164,13 @@ pub mod qobject {
         // Writes the note (JSON as given by load, blocks edited) to `path`; the error, empty when written
         #[qinvokable]
         fn save(self: &Note, path: &QString, json: &QString) -> QString;
+        // Date and size of a file, to notice a change made by another program; "" when it is gone
+        #[qinvokable]
+        fn stamp(self: &Note, path: &QString) -> QString;
+        // A free name beside a note, for the copy kept when the file changed under the window
+        #[qinvokable]
+        #[cxx_name = "conflictPath"]
+        fn conflict_path(self: &Note, path: &QString) -> QString;
         // The file as it is, and the file written as given (the Markdown source view); the error, empty when written
         #[qinvokable]
         #[cxx_name = "readText"]
@@ -88,19 +207,29 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{doc, theme};
+use crate::{doc, i18n, logs, state, theme, vault, window};
 
-fn state_dir() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_default();
-    PathBuf::from(std::env::var("XDG_STATE_HOME").unwrap_or_else(|_| format!("{home}/.local/state"))).join("filigrane")
-}
+const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
+
+const SETTINGS_TEMPLATE: &str = "# Carnet (fili-notes): settings. The theme keys of theme.toml ([theme], [theme.dark], [theme.light]) can be set here
+# too, for Carnet only. These two keys stay above any [section].
+
+# The folder of the notes (an Obsidian vault works)
+# vault = \"~/Notes\"
+# The folder of the daily notes, in the vault (default: its root)
+# daily_folder = \"Daily\"
+
+[debug]
+# A crash or a QML error becomes an incident (a notification, then Lia): \"off\" stops it
+# incidents = \"on\"
+";
 
 fn read_light() -> bool {
-    std::fs::read_to_string(state_dir().join("theme")).is_ok_and(|t| t.trim() == "light")
+    std::fs::read_to_string(state::filigrane_dir().join("theme")).is_ok_and(|t| t.trim() == "light")
 }
 
 fn read_accent() -> String {
-    std::fs::read_to_string(state_dir().join("accent"))
+    std::fs::read_to_string(state::filigrane_dir().join("accent"))
         .map(|t| t.trim().to_string())
         .unwrap_or_else(|_| "default".into())
 }
@@ -115,7 +244,11 @@ fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
         if fd < 0
             || unsafe {
-                libc::inotify_add_watch(fd, c.as_ptr(), libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE)
+                libc::inotify_add_watch(
+                    fd,
+                    c.as_ptr(),
+                    libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE,
+                )
             } < 0
         {
             return;
@@ -127,6 +260,45 @@ fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
             }
         }
     });
+}
+
+pub fn args() -> Vec<String> {
+    std::env::args().skip(1).collect()
+}
+
+/// The note given on the command line: the first argument that is not an option, as an absolute path
+pub fn start_file_of(args: &[String]) -> String {
+    args.iter()
+        .enumerate()
+        .find(|(i, a)| !a.starts_with("--") && (*i == 0 || args[i - 1] != "--shot"))
+        .map(|(_, a)| a)
+        .map(|f| {
+            std::path::absolute(f)
+                .unwrap_or_else(|_| PathBuf::from(f))
+                .to_string_lossy()
+                .into_owned()
+        })
+        .unwrap_or_default()
+}
+
+/// The folder of the notes: `vault` of fili-notes.toml, else ~/Notes (FILI_NOTES_VAULT for the tests)
+pub fn vault_root() -> PathBuf {
+    std::env::var("FILI_NOTES_VAULT")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| theme::setting("vault"))
+        .map_or_else(|| vault::expand("~/Notes"), |v| vault::expand(&v))
+}
+
+fn quiet(c: &mut Command) -> &mut Command {
+    c.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+}
+
+fn program_exists(name: &str) -> bool {
+    std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
 
 #[derive(Default)]
@@ -153,7 +325,7 @@ impl cxx_qt::Initialize for qobject::Fili {
             });
         }
         let qt = self.qt_thread();
-        watch_dir(state_dir(), move || {
+        watch_dir(state::filigrane_dir(), move || {
             let (light, accent) = (read_light(), read_accent());
             qt.queue(move |mut f| {
                 if f.light != light || f.accent.to_string() != accent {
@@ -163,6 +335,14 @@ impl cxx_qt::Initialize for qobject::Fili {
                 }
             })
             .is_ok()
+        });
+        // Commands from `fili-notes ctl`
+        let qt = self.qt_thread();
+        crate::ctl::serve(move |id, verb, arg| {
+            let _ = qt.queue(move |mut f| {
+                f.as_mut()
+                    .command(id, &QString::from(&verb), &QString::from(&arg))
+            });
         });
     }
 }
@@ -175,25 +355,154 @@ impl qobject::Fili {
     }
 
     pub fn tr(&self, text: &QString) -> QString {
-        text.clone()
+        QString::from(i18n::tr(&text.to_string()))
+    }
+
+    pub fn reply(&self, id: i32, answer: &QString) {
+        crate::ctl::reply(id, &answer.to_string());
+    }
+
+    pub fn window_control(&self) -> bool {
+        window::available()
+    }
+
+    pub fn window_state(&self) -> QString {
+        QString::from(&window::state())
+    }
+
+    pub fn window_action(&self, name: &QString) -> bool {
+        window::run(&name.to_string())
+    }
+
+    pub fn header(&self) -> bool {
+        theme::window_part("header", &args())
+    }
+
+    pub fn footer(&self) -> bool {
+        theme::window_part("footer", &args())
+    }
+
+    pub fn attention(&self) -> bool {
+        theme::window_part("attention", &args())
+    }
+
+    pub fn window_buttons(&self) -> bool {
+        state::ui("window_buttons") != "0"
+    }
+
+    pub fn set_window_buttons(&self, on: bool) {
+        state::set_ui("window_buttons", if on { "1" } else { "0" });
+    }
+
+    pub fn ui_state(&self, key: &QString) -> QString {
+        QString::from(&state::ui(&key.to_string()))
+    }
+
+    pub fn set_ui_state(&self, key: &QString, value: &QString) {
+        state::set_ui(&key.to_string(), &value.to_string());
+    }
+
+    pub fn about_rows(&self) -> QString {
+        let version = option_env!("FILI_NOTES_GIT")
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .to_string();
+        let home = std::env::var("HOME").unwrap_or_default();
+        let rows = [
+            [i18n::tr("Also known as"), "fili-notes"],
+            [i18n::tr("Part of"), "Filigrane"],
+            [i18n::tr("Version"), &version],
+            [
+                i18n::tr("Notes"),
+                &vault_root().display().to_string().replace(&home, "~"),
+            ],
+            [i18n::tr("Settings"), "~/.config/filigrane/fili-notes.toml"],
+            [i18n::tr("License"), "GPL-3.0-or-later"],
+        ];
+        QString::from(&serde_json::to_string(&rows).unwrap_or_default())
+    }
+
+    pub fn logs(&self, since: i32) -> QString {
+        let (seq, entries) = logs::since(since.max(0) as u64);
+        QString::from(&serde_json::json!({ "seq": seq, "entries": entries }).to_string())
+    }
+
+    pub fn log_file(&self) -> QString {
+        QString::from(&logs::path().display().to_string())
+    }
+
+    pub fn clear_logs(&self) {
+        logs::clear();
+    }
+
+    pub fn open_path(&self, path: &QString) {
+        spawn_and_wait(Command::new("xdg-open").arg(path.to_string()));
+    }
+
+    pub fn ask_lia(&self) {
+        spawn_and_wait(Command::new("fili-ai").arg("here"));
+    }
+
+    pub fn lia_available(&self) -> bool {
+        program_exists("fili-ai-daemon")
+    }
+
+    pub fn report_problem(&self, text: &QString) -> QString {
+        let said = text.to_string();
+        let message = if said.trim().is_empty() {
+            "Problem reported from the Debug panel".to_string()
+        } else {
+            said
+        };
+        QString::from(&logs::incident("manual", &message, true).unwrap_or_default())
+    }
+
+    pub fn open_settings(&self) {
+        let path = theme::path();
+        if !path.exists() {
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(&path, SETTINGS_TEMPLATE);
+        }
+        spawn_and_wait(Command::new("xdg-open").arg(path));
     }
 
     pub fn start_file(&self) -> QString {
-        if let Some(f) = std::env::args().skip(1).find(|a| !a.starts_with("--")) {
-            let p = std::path::absolute(&f).unwrap_or_else(|_| PathBuf::from(&f));
-            return QString::from(&p.to_string_lossy().into_owned());
+        QString::from(&start_file_of(&args()))
+    }
+
+    pub fn publish_context(&self, json: &QString) {
+        let Some(dir) =
+            std::env::var_os("XDG_RUNTIME_DIR").map(|d| PathBuf::from(d).join("fili/context"))
+        else {
+            return;
+        };
+        let file = dir.join(format!("{}.json", std::process::id()));
+        let own = json.to_string();
+        if own.trim().is_empty() {
+            let _ = std::fs::remove_file(file);
+            return;
         }
-        let home = std::env::var("HOME").unwrap_or_default();
-        let path = PathBuf::from(home).join("Notes/Welcome.md");
-        if !path.exists() {
-            let _ = std::fs::create_dir_all(path.parent().unwrap_or(&path));
-            let _ = std::fs::write(&path, WELCOME);
+        let _ = std::fs::create_dir_all(&dir);
+        let mut v: serde_json::Value =
+            serde_json::from_str(&own).unwrap_or_else(|_| serde_json::json!({}));
+        let Some(o) = v.as_object_mut() else { return };
+        o.insert("app".into(), "Carnet".into());
+        o.insert("pid".into(), std::process::id().into());
+        o.insert("vault".into(), vault_root().display().to_string().into());
+        o.insert("about".into(), ABOUT.into());
+        let tmp = file.with_extension("json.tmp");
+        if std::fs::write(&tmp, v.to_string() + "\n").is_ok() {
+            let _ = std::fs::rename(tmp, file);
         }
-        QString::from(&path.to_string_lossy().into_owned())
     }
 
     pub fn copy_text(&self, text: &QString) {
-        if let Ok(mut child) = Command::new("wl-copy").stdin(Stdio::piped()).stdout(Stdio::null()).spawn() {
+        if let Ok(mut child) = Command::new("wl-copy")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+        {
             if let Some(mut stdin) = child.stdin.take() {
                 let _ = stdin.write_all(text.to_string().as_bytes());
             }
@@ -211,6 +520,135 @@ impl qobject::Fili {
             .filter(|o| o.status.success())
             .map(|o| QString::from(&String::from_utf8_lossy(&o.stdout).into_owned()))
             .unwrap_or_default()
+    }
+}
+
+/// A program started and left to itself, reaped when it ends
+fn spawn_and_wait(c: &mut Command) {
+    if let Ok(mut child) = quiet(c).spawn() {
+        std::thread::spawn(move || child.wait());
+    }
+}
+
+pub struct VaultRust {
+    vault: vault::Vault,
+}
+
+impl Default for VaultRust {
+    /// The folder of the notes as it is at the opening of the window; a folder without any note gets a first one
+    fn default() -> Self {
+        let mut vault = vault::Vault::new(vault_root());
+        let _ = std::fs::create_dir_all(&vault.root);
+        vault.scan();
+        if vault.notes().is_empty() {
+            let welcome = vault.root.join("Welcome.md");
+            if !welcome.exists() && std::fs::write(&welcome, WELCOME).is_ok() {
+                vault.scan();
+            }
+        }
+        VaultRust { vault }
+    }
+}
+
+fn path_answer(result: Result<PathBuf, String>) -> QString {
+    let v = match result {
+        Ok(p) => serde_json::json!({ "path": p.to_string_lossy() }),
+        Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+    };
+    QString::from(&v.to_string())
+}
+
+fn counts(map: std::collections::BTreeMap<String, usize>) -> QString {
+    let list: Vec<serde_json::Value> = map
+        .into_iter()
+        .map(|(name, count)| serde_json::json!({ "name": name, "count": count }))
+        .collect();
+    QString::from(&serde_json::Value::from(list).to_string())
+}
+
+impl qobject::Vault {
+    /// After a change made here: the folder is read again
+    fn changed(mut self: Pin<&mut Self>, result: Result<PathBuf, String>) -> QString {
+        self.as_mut().rust_mut().vault.scan();
+        path_answer(result)
+    }
+
+    pub fn refresh(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().vault.scan();
+    }
+
+    pub fn root(&self) -> QString {
+        QString::from(&self.vault.root.to_string_lossy().into_owned())
+    }
+
+    pub fn view(&self, query: &QString, filter: &QString) -> QString {
+        let list = self.vault.view(&query.to_string(), &filter.to_string());
+        QString::from(&serde_json::to_string(&list).unwrap_or_default())
+    }
+
+    pub fn total(&self) -> i32 {
+        self.vault.notes().len() as i32
+    }
+
+    pub fn folders(&self) -> QString {
+        counts(self.vault.folders())
+    }
+
+    pub fn tags(&self) -> QString {
+        counts(self.vault.tags())
+    }
+
+    pub fn titles(&self) -> QString {
+        let mut titles: Vec<&str> = self
+            .vault
+            .notes()
+            .iter()
+            .map(|m| m.title.as_str())
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        titles.retain(|t| seen.insert(t.to_lowercase()));
+        QString::from(&serde_json::to_string(&titles).unwrap_or_default())
+    }
+
+    pub fn backlinks(&self, path: &QString) -> QString {
+        let list = self.vault.backlinks(&path.to_string());
+        QString::from(&serde_json::to_string(&list).unwrap_or_default())
+    }
+
+    pub fn create(self: Pin<&mut Self>, folder: &QString) -> QString {
+        let result = self.vault.create(&folder.to_string(), i18n::tr("Untitled"));
+        self.changed(result)
+    }
+
+    pub fn daily(self: Pin<&mut Self>) -> QString {
+        let folder = theme::setting("daily_folder").unwrap_or_default();
+        let result = self.vault.daily(&folder, &vault::today());
+        self.changed(result)
+    }
+
+    pub fn resolve(mut self: Pin<&mut Self>, target: &QString) -> QString {
+        self.as_mut().rust_mut().vault.scan();
+        let result = self.vault.resolve(&target.to_string());
+        self.changed(result)
+    }
+
+    pub fn rename_note(self: Pin<&mut Self>, path: &QString, name: &QString) -> QString {
+        let result = vault::rename(&PathBuf::from(path.to_string()), &name.to_string());
+        self.changed(result)
+    }
+
+    pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {
+        let out = Command::new("gio")
+            .args(["trash", "--"])
+            .arg(path.to_string())
+            .output();
+        self.as_mut().rust_mut().vault.scan();
+        let error = match out {
+            Ok(o) if o.status.success() => String::new(),
+            Ok(o) => String::from_utf8_lossy(&o.stderr).trim().to_string(),
+            Err(e) => e.to_string(),
+        };
+        QString::from(&error)
     }
 }
 
@@ -238,8 +676,39 @@ impl qobject::Note {
     }
 
     pub fn save(&self, path: &QString, json: &QString) -> QString {
-        let result = doc_of(json).and_then(|d| write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
+        let result = doc_of(json)
+            .and_then(|d| write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
         QString::from(&result.err().unwrap_or_default())
+    }
+
+    pub fn stamp(&self, path: &QString) -> QString {
+        let stamp = std::fs::metadata(path.to_string()).ok().map(|m| {
+            let t = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .unwrap_or_default();
+            format!("{}:{}", t.as_nanos(), m.len())
+        });
+        QString::from(&stamp.unwrap_or_default())
+    }
+
+    pub fn conflict_path(&self, path: &QString) -> QString {
+        let path = PathBuf::from(path.to_string());
+        let name = path
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let dir = path.parent().unwrap_or(&path).to_path_buf();
+        let label = i18n::tr("conflict");
+        let mut copy = dir.join(format!("{name} ({label}).md"));
+        let mut n = 2;
+        while copy.symlink_metadata().is_ok() {
+            copy = dir.join(format!("{name} ({label} {n}).md"));
+            n += 1;
+        }
+        QString::from(&copy.to_string_lossy().into_owned())
     }
 
     pub fn read_text(&self, path: &QString) -> QString {
@@ -247,7 +716,11 @@ impl qobject::Note {
     }
 
     pub fn write_text(&self, path: &QString, text: &QString) -> QString {
-        QString::from(&write_atomic(&PathBuf::from(path.to_string()), &text.to_string()).err().unwrap_or_default())
+        QString::from(
+            &write_atomic(&PathBuf::from(path.to_string()), &text.to_string())
+                .err()
+                .unwrap_or_default(),
+        )
     }
 
     pub fn markdown(&self, json: &QString) -> QString {
@@ -260,7 +733,11 @@ impl qobject::Note {
     }
 
     pub fn highlight(&self, text: &QString, accent: &QString, muted: &QString) -> QString {
-        QString::from(&doc::highlight(&text.to_string(), &accent.to_string(), &muted.to_string()))
+        QString::from(&doc::highlight(
+            &text.to_string(),
+            &accent.to_string(),
+            &muted.to_string(),
+        ))
     }
 
     pub fn html(&self, text: &QString, accent: &QString) -> QString {

@@ -41,6 +41,18 @@ pub fn incidents_on() -> bool {
     !matches!(parse_sections(&text).get("debug").and_then(|s| s.get("incidents")), Some(Val::Str(v)) if v == "off")
 }
 
+/// A key of the file of Carnet outside any section (`vault`, `daily_folder`), absent or empty: None
+pub fn setting(key: &str) -> Option<String> {
+    top_level(&std::fs::read_to_string(path()).unwrap_or_default(), key)
+}
+
+fn top_level(text: &str, key: &str) -> Option<String> {
+    match parse_sections(text).get("").and_then(|s| s.get(key)) {
+        Some(Val::Str(v)) if !v.is_empty() => Some(v.clone()),
+        _ => None,
+    }
+}
+
 pub fn window_part(key: &str, args: &[String]) -> bool {
     let read = |p: PathBuf| std::fs::read_to_string(p).unwrap_or_default();
     window_layers(key, &read(global_path()), &read(path()), args)
@@ -306,6 +318,13 @@ mod tests {
             window_layers("header", "[window]\nheader = maybe\n", "", &none),
             "an invalid value is ignored"
         );
+    }
+
+    #[test]
+    fn top_level_settings_are_read() {
+        let text = "# c\nvault = \"~/My Notes\"\n[theme]\ndaily_folder = \"no\"\n";
+        assert_eq!(top_level(text, "vault").as_deref(), Some("~/My Notes"));
+        assert_eq!(top_level(text, "daily_folder"), None);
     }
 
     #[test]

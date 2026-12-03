@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""The fili-bar menu of Carnet (shell/appmenu/fili-notes.json) stays in agreement with the window (qml/Main.qml): every
+`fili-notes ctl --pid %pid action NAME` of the menu is an action of the window, every action of the window is in the menu
+(the few that have none are listed below), every announced shortcut has its `Shortcut` in the window, and the brief of Lia
+(shell/lia/fili-notes.md) exists. Usage: scripts/check-shell-menu.py (from anywhere)."""
+import json, pathlib, re, sys
+
+root = pathlib.Path(__file__).resolve().parents[1]
+menu = json.loads((root / "shell/appmenu/fili-notes.json").read_text())
+qml = (root / "qml/Main.qml").read_text()
+actions = set(re.findall(r'^\s+"([a-z-]+)": \{ on:', qml, re.M))
+shortcuts = set(re.findall(r'Shortcut \{ sequence: "([^"]+)"', qml)) | set(re.findall(r'sequence: "([^"]+)"', qml))
+# Actions for the assistant and scripts only (they take an argument): not entries of a menu
+without_menu = {"attention", "attention-clear"}
+# Keys the block being edited handles itself (qml/BlockEditor.qml), not a Shortcut of the window
+editor_keys = {"Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+B", "Ctrl+I", "Ctrl+E", "Ctrl+Shift+Up", "Ctrl+Shift+Down"}
+errors = []
+if not (root / "shell/lia/fili-notes.md").is_file():
+    errors.append("brief of Lia missing: shell/lia/fili-notes.md")
+
+def entries(items):
+    for e in items:
+        if "children" in e:
+            yield from entries(e["children"])
+        elif not e.get("sep"):
+            yield e
+
+everything = list(entries(menu["app"] + menu["window"] + [m for top in menu["menus"] for m in top["children"]]))
+used = set()
+for e in everything:
+    m = re.fullmatch(r"fili-notes ctl --pid %pid action ([a-z-]+)", e.get("exec", ""))
+    if not m or m.group(1) not in actions:
+        errors.append(f"command without an action in Main.qml: {e.get('exec')}")
+    else:
+        used.add(m.group(1))
+    k = e.get("keys")
+    if k and k not in shortcuts and k not in editor_keys:
+        errors.append(f"shortcut without a Shortcut in Main.qml: {k}")
+for a in sorted(actions - used - without_menu):
+    errors.append(f"action of Main.qml missing from the menu: {a}")
+if errors:
+    print("not ok - menu of Carnet:")
+    print("\n".join("#   " + e for e in errors))
+    sys.exit(1)
+print("ok - menu of Carnet agrees with Main.qml (%d actions)" % len(actions))

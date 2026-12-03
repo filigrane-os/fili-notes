@@ -1,0 +1,176 @@
+{
+ "name": "Carnet",
+ "app": [
+  {
+   "label": "About Carnet",
+   "exec": "fili-notes ctl --pid %pid action about"
+  },
+  {
+   "label": "Settings\u2026",
+   "exec": "fili-notes ctl --pid %pid action settings"
+  }
+ ],
+ "window": [
+  {
+   "label": "Window Actions\u2026",
+   "exec": "fili-notes ctl --pid %pid action window-actions",
+   "keys": "Ctrl+Shift+W"
+  },
+  {
+   "label": "Show Window Buttons",
+   "exec": "fili-notes ctl --pid %pid action toggle-window-buttons"
+  },
+  {
+   "label": "Show Header",
+   "exec": "fili-notes ctl --pid %pid action toggle-header"
+  },
+  {
+   "label": "Show Status Bar",
+   "exec": "fili-notes ctl --pid %pid action toggle-footer"
+  }
+ ],
+ "menus": [
+  {
+   "label": "File",
+   "children": [
+    {
+     "label": "New Note",
+     "exec": "fili-notes ctl --pid %pid action new-note",
+     "keys": "Ctrl+N"
+    },
+    {
+     "label": "Today's Note",
+     "exec": "fili-notes ctl --pid %pid action today",
+     "keys": "Ctrl+T"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Rename Note",
+     "exec": "fili-notes ctl --pid %pid action rename-note",
+     "keys": "F2"
+    },
+    {
+     "label": "Move Note to Trash",
+     "exec": "fili-notes ctl --pid %pid action trash-note",
+     "keys": "Delete"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Close",
+     "exec": "fili-notes ctl --pid %pid action close",
+     "keys": "Ctrl+W"
+    }
+   ]
+  },
+  {
+   "label": "Edit",
+   "children": [
+    {
+     "label": "Undo",
+     "exec": "fili-notes ctl --pid %pid action undo",
+     "keys": "Ctrl+Z"
+    },
+    {
+     "label": "Redo",
+     "exec": "fili-notes ctl --pid %pid action redo",
+     "keys": "Ctrl+Shift+Z"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Search Notes",
+     "exec": "fili-notes ctl --pid %pid action search",
+     "keys": "Ctrl+F"
+    }
+   ]
+  },
+  {
+   "label": "Format",
+   "children": [
+    {
+     "label": "Bold",
+     "exec": "fili-notes ctl --pid %pid action bold",
+     "keys": "Ctrl+B"
+    },
+    {
+     "label": "Italic",
+     "exec": "fili-notes ctl --pid %pid action italic",
+     "keys": "Ctrl+I"
+    },
+    {
+     "label": "Inline Code",
+     "exec": "fili-notes ctl --pid %pid action code",
+     "keys": "Ctrl+E"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Move Block Up",
+     "exec": "fili-notes ctl --pid %pid action move-up",
+     "keys": "Ctrl+Shift+Up"
+    },
+    {
+     "label": "Move Block Down",
+     "exec": "fili-notes ctl --pid %pid action move-down",
+     "keys": "Ctrl+Shift+Down"
+    },
+    {
+     "label": "Duplicate Block",
+     "exec": "fili-notes ctl --pid %pid action duplicate-block"
+    }
+   ]
+  },
+  {
+   "label": "View",
+   "children": [
+    {
+     "label": "Fold Sidebar to Icons",
+     "exec": "fili-notes ctl --pid %pid action toggle-sidebar",
+     "keys": "Ctrl+B"
+    },
+    {
+     "label": "Markdown Source",
+     "exec": "fili-notes ctl --pid %pid action toggle-source",
+     "keys": "Ctrl+Shift+E"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "All Notes",
+     "exec": "fili-notes ctl --pid %pid action show-all",
+     "keys": "Ctrl+1"
+    },
+    {
+     "label": "Next Note",
+     "exec": "fili-notes ctl --pid %pid action next-note",
+     "keys": "Alt+Down"
+    },
+    {
+     "label": "Previous Note",
+     "exec": "fili-notes ctl --pid %pid action previous-note",
+     "keys": "Alt+Up"
+    },
+    {
+     "label": "Read the Folder Again",
+     "exec": "fili-notes ctl --pid %pid action refresh",
+     "keys": "F5"
+    },
+    {
+     "sep": true
+    },
+    {
+     "label": "Debug Logs",
+     "exec": "fili-notes ctl --pid %pid action debug",
+     "keys": "Ctrl+Shift+L"
+    }
+   ]
+  }
+ ]
+}

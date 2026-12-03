@@ -1,17 +1,22 @@
-# Carnet (fili-notes): build and run.
+# Carnet (fili-notes): build, run and install.
 #
+#   sudo make install   install under /usr/local (PREFIX=/usr for a system package)
+#   make install-data PREFIX=~/.local   everything but the binary
 #   make                build the release binary
 #   make test           unit tests
 #   make check          formatting, then make test (what the CI runs)
 #   make dev            fast build (target/fast); make run ARGS=FILE starts it with the QML read from the sources
 PREFIX ?= /usr/local
+DESTDIR ?=
+BINDIR ?= $(PREFIX)/bin
+DATADIR ?= $(PREFIX)/share
 CARGO ?= cargo
 TARGET_DIR ?= $(if $(CARGO_TARGET_DIR),$(CARGO_TARGET_DIR),target)
 QMAKE ?= $(firstword $(wildcard /usr/lib/qt6/bin/qmake6 /usr/lib64/qt6/bin/qmake6) $(shell command -v qmake6 qmake-qt6 2>/dev/null))
 export QMAKE
 FILI_UI ?= ../fili-ui
 
-.PHONY: all build dev run test check test-editor
+.PHONY: all build dev run test check install install-data uninstall test-editor test-window
 
 all: build
 
@@ -20,10 +25,32 @@ build:
 
 test:
 	$(CARGO) test --release --locked
+	python3 -I scripts/check-i18n.py
+	python3 -I scripts/check-shell-menu.py
+	python3 -I scripts/fili-api-lint --app .
 
 check:
 	$(CARGO) fmt --check
 	$(MAKE) test
+
+install: build install-data
+	install -Dm755 $(TARGET_DIR)/release/fili-notes $(DESTDIR)$(BINDIR)/fili-notes
+	ln -sf fili-notes $(DESTDIR)$(BINDIR)/carnet
+
+install-data:
+	install -Dm644 data/fili-notes.desktop $(DESTDIR)$(DATADIR)/applications/fili-notes.desktop
+	install -Dm644 icons/fili-notes.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes.svg
+	install -Dm644 LICENSE $(DESTDIR)$(DATADIR)/licenses/fili-notes/LICENSE
+	for f in licenses/*; do install -Dm644 $$f $(DESTDIR)$(DATADIR)/licenses/fili-notes/$$(basename $$f); done
+	mkdir -p $(DESTDIR)$(DATADIR)/filigrane/shell
+	cp -r shell/. $(DESTDIR)$(DATADIR)/filigrane/shell/
+
+uninstall:
+	rm -f $(DESTDIR)$(BINDIR)/fili-notes $(DESTDIR)$(BINDIR)/carnet
+	rm -f $(DESTDIR)$(DATADIR)/applications/fili-notes.desktop
+	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes.svg
+	rm -rf $(DESTDIR)$(DATADIR)/licenses/fili-notes
+	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-notes.md
 
 dev:
 	$(CARGO) build --profile fast
@@ -32,7 +59,19 @@ run:
 	@test -x $(TARGET_DIR)/fast/fili-notes || { echo "build first (make dev)" >&2; exit 1; }
 	FILI_QML_DIR=$(CURDIR)/qml $(TARGET_DIR)/fast/fili-notes $(ARGS)
 
-# The block editor driven by a script, without a screen (tests/Main.qml), on a copy of a small note
+# The block editor driven by a script, without a screen (tests/Main.qml), on a copy of a small note. Its own runtime,
+# state, config and vault: an open window of Carnet is neither reached nor touched.
+T = $(abspath $(TARGET_DIR))/test-editor
 test-editor: dev
-	@mkdir -p $(TARGET_DIR)/test-editor && printf '# Title\n\nPara one\n\n- a\n- b\n\nend\n' > $(TARGET_DIR)/test-editor/t.md
-	QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 FILI_QML_DIR=$(CURDIR)/tests $(TARGET_DIR)/fast/fili-notes $(TARGET_DIR)/test-editor/t.md
+	@mkdir -p $(T)/run $(T)/state $(T)/config $(T)/vault && chmod 700 $(T)/run
+	@printf '# Title\n\nPara one\n\n- a\n- b\n\nend\n' > $(T)/vault/t.md
+	XDG_RUNTIME_DIR=$(T)/run XDG_STATE_HOME=$(T)/state XDG_CONFIG_HOME=$(T)/config FILI_NOTES_VAULT=$(T)/vault \
+	QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 FILI_QML_DIR=$(CURDIR)/tests $(TARGET_DIR)/fast/fili-notes $(T)/vault/t.md
+
+# The window driven by a script (tests/window/Main.qml), on a vault of one note. A new folder under TARGET_DIR each run
+# (`gio trash` refuses a tmpfs); they are small and stay until the build folder is cleaned.
+test-window: dev
+	@d=$$(mktemp -d $(abspath $(TARGET_DIR))/test-window.XXXXXX) && mkdir -p $$d/run $$d/state $$d/config $$d/data $$d/vault && \
+	chmod 700 $$d/run && printf 'see [[Later]]\n' > $$d/vault/a.md && \
+	XDG_RUNTIME_DIR=$$d/run XDG_STATE_HOME=$$d/state XDG_CONFIG_HOME=$$d/config XDG_DATA_HOME=$$d/data FILI_NOTES_VAULT=$$d/vault \
+	QT_QPA_PLATFORM=offscreen FILI_QML_DIR=$(CURDIR)/tests/window $(TARGET_DIR)/fast/fili-notes

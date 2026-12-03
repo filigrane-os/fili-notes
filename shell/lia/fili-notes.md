@@ -1,0 +1,13 @@
+# Carnet (`fili-notes`)
+
+Carnet holds the notes of the user: plain Markdown files in one folder (`fili-notes vault` prints it, `~/Notes` by default),
+readable by Obsidian too. The name of a note is its file name; `[[Name]]` links to it; `#tags` and the `tags:` of the front
+matter sort them; the daily note is `YYYY-MM-DD.md`.
+- Read and search the files directly (`rg`, `cat`), not through the window.
+- Write notes as files. Keep the Obsidian conventions (front matter, `- [ ]` tasks, `> [!type]` callouts, `[[links]]`).
+  Change a note the user already has with `fili-tx` (so that `fili-tx undo` takes it back) and only when asked; add a new
+  note with `fili-tx made` after writing it. To the trash with `fili-tx trash`, never `rm`.
+- `fili-notes ctl [--pid PID] state` says which note is shown; `ctl open /path/to/note.md` shows one; `ctl action NAME`
+  runs a command of its menu (new-note, today, search WORDS, toggle-source).
+- The window reads a file changed outside when it comes back to the front; do not write a note the user is typing in.
+- These are private notes: never send their content outside the machine.

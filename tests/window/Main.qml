@@ -1,0 +1,75 @@
+// Scripted test of the window, without a screen: `make test-window`. It drives the real Main.qml on a scratch vault and
+// checks the files: what is written where when the note changes, renames, links, a change by another program, the trash.
+import QtQuick
+import Fili.Carnet
+
+Item {
+    id: test
+    property var w: null
+    property int failures: 0
+    property int stepNo: 0
+    property string root: ""
+    property string copy: ""
+
+    Component.onCompleted: w = Qt.createComponent("qrc:/qt/qml/Fili/Carnet/qml/Main.qml").createObject(null)
+
+    function check(name, got, want) {
+        if (got === want) {
+            console.log("PASS " + name);
+        } else {
+            failures++;
+            console.log("FAIL " + name + "\n  got:  " + JSON.stringify(got) + "\n  want: " + JSON.stringify(want));
+        }
+    }
+    function file(rel) {
+        return Note.readText(root + "/" + rel);
+    }
+    function exists(rel) {
+        return Note.stamp(root + "/" + rel) !== "";
+    }
+    function type(text) {
+        const e = w.current.view.itemAtIndex(0).editItem;
+        e.forceActiveFocus();
+        e.cursorPosition = e.length;
+        e.insert(e.length, text);
+    }
+    function rel() {
+        return w.note.slice(root.length + 1);
+    }
+
+    readonly property var steps: [
+        () => { root = w.note.slice(0, w.note.lastIndexOf("/")); check("opens the one note of the vault", rel(), "a.md"); w.newNote(); },
+        () => { check("a new note", rel(), "Untitled.md"); check("listed", w.notes.length, 2); type("hello"); },
+        // The note changes before the save timer: the typing goes to its own file
+        () => { check("waiting to be written", w.current.pending, true); w.openNote(root + "/a.md"); },
+        () => { check("written to the note that was typed in", file("Untitled.md"), "hello\n"); check("the other is untouched", file("a.md"), "see [[Later]]\n"); w.openNote(root + "/Untitled.md"); },
+        () => { type("\u00a0again"); w.rename("Renamed: note"); },
+        () => { check("renamed, the forbidden character left out", rel(), "Renamed note.md"); check("with what was typed", file("Renamed note.md"), "hello again\n"); check("old file gone", exists("Untitled.md"), false); w.rename("a"); },
+        () => { check("never over another note", rel(), "Renamed note.md"); check("and says so", w.problem !== "", true); check("a kept", file("a.md"), "see [[Later]]\n"); w.openNote(root + "/a.md"); },
+        () => { w.current.openLink("Later"); },
+        () => { check("a link to a missing note makes it", rel(), "Later.md"); check("which knows who links to it", w.current.backlinks.map(m => m.title).join(","), "a"); type("mine"); },
+        () => { Note.writeText(w.note, "theirs, from another program\n"); w.current.saveNow(); },
+        () => { check("a change from outside is not overwritten", file("Later.md"), "theirs, from another program\n"); check("ours are kept beside", file("Later (conflict).md"), "mine\n"); check("and shown", w.current.view.itemAtIndex(0).plain(), "theirs, from another program"); Note.writeText(w.note, "changed again, longer than before it was\n"); w.current.checkDisk(); },
+        () => { check("a change from outside is read back", w.current.view.itemAtIndex(0).plain(), "changed again, longer than before it was"); w.openToday(); },
+        () => { check("today's note", /^\d{4}-\d\d-\d\d\.md$/.test(rel()), true); w.showView("source"); },
+        () => { copy = rel(); w.current.children[0].contentItem.children[0].insert(0, "from source\n"); w.openNote(root + "/a.md"); },
+        () => { check("the source view writes before leaving", file(copy), "from source\n"); check("and shows the next note", w.current.children[0].contentItem.children[0].text, "see [[Later]]\n"); w.showView("blocks"); },
+        () => { w.openNote(root + "/Renamed note.md"); type("\u00a0last"); w.trash(); },
+        () => { check("to the trash", exists("Renamed note.md"), false); check("not written again afterwards", w.rescan() || exists("Renamed note.md"), false); check("another note shown", w.note !== "" && rel() !== "Renamed note.md", true); },
+        () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
+    ]
+    Timer {
+        interval: 200
+        repeat: true
+        running: true
+        onTriggered: {
+            if (test.stepNo >= test.steps.length) {
+                stop();
+                console.log(test.failures === 0 ? "ALL PASSED" : test.failures + " FAILED");
+                Qt.exit(test.failures);
+                return;
+            }
+            test.steps[test.stepNo++]();
+        }
+    }
+}

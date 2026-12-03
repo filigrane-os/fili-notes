@@ -9,20 +9,49 @@ Item {
     property string path
     property string error: ""
     property bool pending: false
+    property string stamp: ""
+    signal saved()
+    signal conflicted(string copy)
 
     // Reads the file; called each time the view is shown
     function open() {
+        saveTimer.stop();
+        error = "";
         edit.ready = false;
-        edit.text = Note.readText(path);
+        stamp = Note.stamp(path);
+        edit.text = path === "" ? "" : Note.readText(path);
         edit.ready = true;
         pending = false;
         edit.forceActiveFocus();
     }
     function saveNow() {
-        if (!pending)
+        if (!pending || path === "")
             return;
+        const now = Note.stamp(path);
+        // Changed by another program since it was read: theirs stays, ours goes to a copy beside it
+        if (now !== "" && now !== stamp) {
+            const copy = Note.conflictPath(path);
+            error = Note.writeText(copy, edit.text);
+            if (error !== "")
+                return;
+            open();
+            conflicted(copy);
+            return;
+        }
         error = Note.writeText(path, edit.text);
         pending = error !== "";
+        if (!pending) {
+            stamp = Note.stamp(path);
+            saved();
+        }
+    }
+    function discard() {
+        saveTimer.stop();
+        pending = false;
+    }
+    function checkDisk() {
+        if (path !== "" && !pending && Note.stamp(path) !== stamp)
+            open();
     }
     Timer {
         id: saveTimer

@@ -82,10 +82,7 @@ fn rule(l: &str) -> bool {
         return false;
     }
     let s: String = l.chars().filter(|c| !c.is_whitespace()).collect();
-    s.len() >= 3
-        && ['-', '*', '_']
-            .iter()
-            .any(|&m| s.chars().all(|c| c == m))
+    s.len() >= 3 && ['-', '*', '_'].iter().any(|&m| s.chars().all(|c| c == m))
 }
 
 fn fence(l: &str) -> Option<(String, &str)> {
@@ -125,13 +122,18 @@ fn list_item(l: &str) -> Option<Item<'_>> {
         if digits == 0 || digits > 9 {
             return None;
         }
-        let sep = t[digits..].chars().next().filter(|c| *c == '.' || *c == ')')?;
+        let sep = t[digits..]
+            .chars()
+            .next()
+            .filter(|c| *c == '.' || *c == ')')?;
         (sep.to_string(), t[..digits].parse().ok()?, &t[digits + 1..])
     };
     let rest = if after.is_empty() {
         after
     } else {
-        after.strip_prefix(' ').or_else(|| after.strip_prefix('\t'))?
+        after
+            .strip_prefix(' ')
+            .or_else(|| after.strip_prefix('\t'))?
     };
     let mut content = width(indent) + (t.len() - after.len()) + usize::from(!after.is_empty());
     let mut text = rest;
@@ -147,14 +149,19 @@ fn list_item(l: &str) -> Option<Item<'_>> {
             }
         }
     }
-    Some(Item { indent, marker, number, todo, text, content })
+    Some(Item {
+        indent,
+        marker,
+        number,
+        todo,
+        text,
+        content,
+    })
 }
 
 fn table_delimiter(l: &str) -> bool {
     let t = l.trim();
-    t.contains('-')
-        && t.contains('|') | t.contains(':')
-        && t.chars().all(|c| "|-: \t".contains(c))
+    t.contains('-') && t.contains('|') | t.contains(':') && t.chars().all(|c| "|-: \t".contains(c))
 }
 
 /// A line that ends a paragraph and starts another block
@@ -184,7 +191,10 @@ fn take_gap(lines: &[&str], i: &mut usize, b: &mut Block) {
 
 /// Splits a note into blocks
 pub fn parse(src: &str) -> Doc {
-    let mut doc = Doc { no_final_newline: !src.is_empty() && !src.ends_with('\n'), ..Doc::default() };
+    let mut doc = Doc {
+        no_final_newline: !src.is_empty() && !src.ends_with('\n'),
+        ..Doc::default()
+    };
     let lines: Vec<&str> = src.lines().collect();
     let mut i = 0;
     while i < lines.len() && is_blank(lines[i]) {
@@ -194,7 +204,11 @@ pub fn parse(src: &str) -> Doc {
     }
     // Front matter: only on the first line
     if i == 0 && lines.first() == Some(&"---") {
-        if let Some(end) = lines.iter().skip(1).position(|l| *l == "---" || *l == "...") {
+        if let Some(end) = lines
+            .iter()
+            .skip(1)
+            .position(|l| *l == "---" || *l == "...")
+        {
             let body = &lines[1..end + 1];
             let mut b = Block {
                 kind: "front".into(),
@@ -345,7 +359,11 @@ pub fn render(b: &Block) -> String {
             .enumerate()
             .map(|(k, l)| {
                 let p = if k == 0 { first } else { rest };
-                if l.is_empty() { p.trim_end().to_string() } else { format!("{p}{l}") }
+                if l.is_empty() {
+                    p.trim_end().to_string()
+                } else {
+                    format!("{p}{l}")
+                }
             })
             .collect::<Vec<_>>()
             .join("\n")
@@ -353,11 +371,17 @@ pub fn render(b: &Block) -> String {
     match b.kind.as_str() {
         "heading" => {
             let hashes = "#".repeat(b.level.clamp(1, 6) as usize);
-            format!("{hashes} {}", b.text.replace('\n', " ")).trim_end().to_string()
+            format!("{hashes} {}", b.text.replace('\n', " "))
+                .trim_end()
+                .to_string()
         }
         "bullet" | "todo" | "number" => {
             let marker = if b.kind == "number" {
-                format!("{}{}", b.number.max(1), if b.marker == ")" { ")" } else { "." })
+                format!(
+                    "{}{}",
+                    b.number.max(1),
+                    if b.marker == ")" { ")" } else { "." }
+                )
             } else if ["-", "*", "+"].contains(&b.marker.as_str()) {
                 b.marker.clone()
             } else {
@@ -371,18 +395,32 @@ pub fn render(b: &Block) -> String {
             let first = format!("{}{marker} {check}", b.indent);
             let rest = format!("{}{}", b.indent, " ".repeat(marker.chars().count() + 1));
             let out = prefixed(&b.text, &first, &rest);
-            if b.text.is_empty() { first.trim_end().to_string() } else { out }
+            if b.text.is_empty() {
+                first.trim_end().to_string()
+            } else {
+                out
+            }
         }
         "quote" => prefixed(&b.text, "> ", "> "),
         "callout" => {
-            let head = format!("> [!{}]{} {}", b.lang, b.fold, b.title).trim_end().to_string();
-            if b.text.is_empty() { head } else { format!("{head}\n{}", prefixed(&b.text, "> ", "> ")) }
+            let head = format!("> [!{}]{} {}", b.lang, b.fold, b.title)
+                .trim_end()
+                .to_string();
+            if b.text.is_empty() {
+                head
+            } else {
+                format!("{head}\n{}", prefixed(&b.text, "> ", "> "))
+            }
         }
         "code" => {
             let fence = if b.fence.is_empty() { "```" } else { &b.fence };
             // A body that holds the fence would close it early: a longer fence
             let mut fence = fence.to_string();
-            while b.text.lines().any(|l| l.trim_start().starts_with(fence.as_str())) {
+            while b
+                .text
+                .lines()
+                .any(|l| l.trim_start().starts_with(fence.as_str()))
+            {
                 fence.push(fence.chars().next().unwrap_or('`'));
             }
             if b.text.is_empty() {
@@ -403,7 +441,11 @@ pub fn write(doc: &Doc) -> String {
     let mut out = doc.lead.clone();
     let n = doc.blocks.len();
     for (k, b) in doc.blocks.iter().enumerate() {
-        out.push_str(&if b.dirty || b.raw.is_empty() { render(b) } else { b.raw.clone() });
+        out.push_str(&if b.dirty || b.raw.is_empty() {
+            render(b)
+        } else {
+            b.raw.clone()
+        });
         out.push('\n');
         if k + 1 < n {
             let blanks = if b.blanks >= 0 {
@@ -413,7 +455,11 @@ pub fn write(doc: &Doc) -> String {
                 i32::from(!(is_list(&b.kind) && is_list(&doc.blocks[k + 1].kind)))
             };
             // Two paragraphs, or a paragraph and a lazy line, must not run into each other
-            let blanks = if blanks == 0 && joins(b, &doc.blocks[k + 1]) { 1 } else { blanks };
+            let blanks = if blanks == 0 && joins(b, &doc.blocks[k + 1]) {
+                1
+            } else {
+                blanks
+            };
             for _ in 0..blanks {
                 out.push('\n');
             }
@@ -445,7 +491,11 @@ pub fn inline_html(text: &str, accent: &str) -> String {
     let o = inline_options();
     let (escaped, _) = escape_block_marker(text);
     let html = comrak::markdown_to_html(&escaped, &o);
-    let html = html.trim_end().trim_start_matches("<p>").trim_end_matches("</p>").replace("</p>\n<p>", "<br><br>");
+    let html = html
+        .trim_end()
+        .trim_start_matches("<p>")
+        .trim_end_matches("</p>")
+        .replace("</p>\n<p>", "<br><br>");
     let html = html
         .replace("<del>", "<s>")
         .replace("</del>", "</s>")
@@ -503,7 +553,9 @@ struct Style {
 /// marks (`**`, `_`, backticks, brackets) stay, greyed. The cursor positions of the TextEdit are those of the source.
 pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
     let (src, shift) = escape_block_marker(text);
-    let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(text.match_indices('\n').map(|(i, _)| i + 1))
+        .collect();
     let mut st = vec![Style::default(); text.len()];
     let arena = comrak::Arena::new();
     let mut o = inline_options();
@@ -512,7 +564,9 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
     // Byte offset in `text` of a 1-based line and byte column of `src`
     let at = |line: usize, col: usize| -> Option<usize> {
         let mut c = col.checked_sub(1)?;
-        if line == 1 && let Some(k) = shift {
+        if line == 1
+            && let Some(k) = shift
+        {
             if c == k {
                 return None;
             }
@@ -524,7 +578,8 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
     };
     let range = |n: &comrak::nodes::AstNode| -> Option<(usize, usize)> {
         let sp = n.data().sourcepos;
-        let s = at(sp.start.line, sp.start.column).or_else(|| at(sp.start.line, sp.start.column + 1))?;
+        let s = at(sp.start.line, sp.start.column)
+            .or_else(|| at(sp.start.line, sp.start.column + 1))?;
         let mut e = at(sp.end.line, sp.end.column)? + 1;
         while e < text.len() && !text.is_char_boundary(e) {
             e += 1;
@@ -617,7 +672,9 @@ pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
     let mut out = String::new();
     for (n, line) in text.split('\n').enumerate() {
         let base = starts[n];
-        out.push_str("<p style=\"margin:0px; -qt-block-indent:0; text-indent:0px; white-space:pre-wrap\">");
+        out.push_str(
+            "<p style=\"margin:0px; -qt-block-indent:0; text-indent:0px; white-space:pre-wrap\">",
+        );
         let mut run = String::new();
         let mut cur: Option<Style> = None;
         let flush = |out: &mut String, run: &mut String, cur: &Option<Style>| {
@@ -722,21 +779,30 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "front", "heading", "para", "heading", "todo", "todo", "bullet", "number", "number", "callout",
-                "quote", "code", "rule", "table", "table", "para"
+                "front", "heading", "para", "heading", "todo", "todo", "bullet", "number",
+                "number", "callout", "quote", "code", "rule", "table", "table", "para"
             ]
         );
         let b = &d.blocks;
         assert_eq!(b[1].level, 1);
         assert_eq!(b[1].text, "Title");
-        assert_eq!(b[2].text, "Some *text* with [[Link|alias]] and #tag.\nA hard break line.");
+        assert_eq!(
+            b[2].text,
+            "Some *text* with [[Link|alias]] and #tag.\nA hard break line."
+        );
         assert!(!b[4].checked && b[5].checked);
         assert_eq!(b[6].depth, 1);
         assert_eq!(b[6].text, "nested bullet\ncontinued");
         assert_eq!((b[8].number, b[8].marker.as_str()), (2, ")"));
-        assert_eq!((b[9].lang.as_str(), b[9].fold.as_str(), b[9].title.as_str()), ("warning", "-", "Careful"));
+        assert_eq!(
+            (b[9].lang.as_str(), b[9].fold.as_str(), b[9].title.as_str()),
+            ("warning", "-", "Careful")
+        );
         assert_eq!(b[9].text, "body line\n\nsecond");
-        assert_eq!((b[11].lang.as_str(), b[11].text.as_str()), ("rust", "fn main() {}"));
+        assert_eq!(
+            (b[11].lang.as_str(), b[11].text.as_str()),
+            ("rust", "fn main() {}")
+        );
     }
 
     #[test]
@@ -750,7 +816,16 @@ mod tests {
         let strip = |d: &Doc| {
             d.blocks
                 .iter()
-                .map(|b| (b.kind.clone(), b.text.clone(), b.level, b.depth, b.checked, b.lang.clone()))
+                .map(|b| {
+                    (
+                        b.kind.clone(),
+                        b.text.clone(),
+                        b.level,
+                        b.depth,
+                        b.checked,
+                        b.lang.clone(),
+                    )
+                })
                 .collect::<Vec<_>>()
         };
         assert_eq!(strip(&again), strip(&d));
@@ -767,7 +842,13 @@ mod tests {
             ..Block::default()
         };
         let d = Doc {
-            blocks: vec![blk("heading", "H"), blk("todo", "a"), blk("bullet", "b"), blk("para", "p"), blk("para", "q")],
+            blocks: vec![
+                blk("heading", "H"),
+                blk("todo", "a"),
+                blk("bullet", "b"),
+                blk("para", "p"),
+                blk("para", "q"),
+            ],
             ..Doc::default()
         };
         assert_eq!(write(&d), "## H\n\n- [ ] a\n- b\n\np\n\nq\n");
@@ -775,14 +856,26 @@ mod tests {
 
     #[test]
     fn a_code_body_holding_the_fence_gets_a_longer_one() {
-        let b = Block { kind: "code".into(), text: "```\nx".into(), ..Block::default() };
+        let b = Block {
+            kind: "code".into(),
+            text: "```\nx".into(),
+            ..Block::default()
+        };
         assert_eq!(render(&b), "````\n```\nx\n````");
     }
 
     #[test]
     fn inline_text_becomes_rich_text() {
-        let h = inline_html("Some *it* **bold** ~~gone~~ `#code` [[Note|alias]] #tag ==hi==", "#f00");
-        assert!(h.contains("<em>it</em>") && h.contains("<strong>bold</strong>") && h.contains("<s>gone</s>"), "{h}");
+        let h = inline_html(
+            "Some *it* **bold** ~~gone~~ `#code` [[Note|alias]] #tag ==hi==",
+            "#f00",
+        );
+        assert!(
+            h.contains("<em>it</em>")
+                && h.contains("<strong>bold</strong>")
+                && h.contains("<s>gone</s>"),
+            "{h}"
+        );
         assert!(h.contains("<code>#code</code>"), "no tag inside code: {h}");
         assert!(h.contains("alias</a>"), "{h}");
         assert!(h.contains("<span style=\"color:#f00\">#tag</span>"), "{h}");
@@ -804,7 +897,9 @@ mod tests {
                 _ => {}
             }
         }
-        out.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+        out.replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace("&amp;", "&")
     }
 
     #[test]
@@ -825,7 +920,10 @@ mod tests {
         assert!(h.contains("font-weight:600;\">b<"), "{h}");
         let h = highlight("`c` [l](u) #t", "#a", "#m");
         assert!(h.contains("color:#m;\">`</span>"), "{h}");
-        assert!(h.contains("color:#a;\">l</span>") && h.contains("color:#m;\">](u)</span>"), "{h}");
+        assert!(
+            h.contains("color:#a;\">l</span>") && h.contains("color:#m;\">](u)</span>"),
+            "{h}"
+        );
         assert!(h.contains("color:#a;\">#t</span>"), "{h}");
         let h = highlight("# h **b**", "#a", "#m");
         assert!(h.contains("font-weight:600;\">b<"), "{h}");

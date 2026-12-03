@@ -1,5 +1,6 @@
 // The "/" menu: typed at the start of an empty block, it lists the kinds of block, filtered by the letters typed after
-// the slash. Up/Down and Enter (or Tab) are sent here by the editor while it is open; Esc closes it.
+// the slash. Up/Down and Enter (or Tab) are sent here by the editor while it is open; Esc closes it. The same menu lists
+// the notes after "[[" (`all` given by the editor).
 import QtQuick
 import Fili.UI
 
@@ -11,7 +12,8 @@ Rectangle {
     property int current: 0
     signal picked(var item)
 
-    readonly property var all: [
+    property int limit: 20
+    property var all: [
         { id: "text", label: FiliHost.tr("Text"), hint: "", spec: { kind: "para" } },
         { id: "h1", label: FiliHost.tr("Heading 1"), hint: "#", spec: { kind: "heading", level: 1 } },
         { id: "h2", label: FiliHost.tr("Heading 2"), hint: "##", spec: { kind: "heading", level: 2 } },
@@ -26,7 +28,7 @@ Rectangle {
     ]
     readonly property var items: {
         const q = query.toLowerCase();
-        return all.filter(it => q === "" || it.label.toLowerCase().indexOf(q) >= 0 || it.id.indexOf(q) === 0);
+        return all.filter(it => q === "" || it.label.toLowerCase().indexOf(q) >= 0 || it.id.indexOf(q) === 0).slice(0, limit);
     }
     onItemsChanged: current = 0
     readonly property bool open: visible && items.length > 0
@@ -67,6 +69,9 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.leftMargin: FiliTheme.space2
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.min(implicitWidth, parent.width - 2 * FiliTheme.space2 - (modelData.hint !== "" ? 56 : 0))
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
                     text: modelData.label
                     color: FiliTheme.text
                     font.family: FiliTheme.font

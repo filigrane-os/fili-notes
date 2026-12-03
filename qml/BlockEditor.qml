@@ -14,6 +14,21 @@ FocusScope {
     readonly property string name: path.split("/").pop().replace(/\.md$/, "")
     property string error: ""
     property bool pending: false
+    // The blocks are those of the file at `path`: nothing is written otherwise
+    property bool loaded: false
+    // Date and size of the file as last read or written here
+    property string stamp: ""
+    // The name of the note above its blocks, edited to rename it
+    property bool showTitle: true
+    // Names offered after "[[", and the notes that link to this one: [{path, title, folder}]
+    property var titles: []
+    property var backlinks: []
+    signal renameRequested(string name)
+    signal openLink(string target)
+    signal openNote(string path)
+    signal saved()
+    // The file changed outside while edits were waiting: they were kept in `copy`
+    signal conflicted(string copy)
     property var meta: ({ lead: "", no_final_newline: false })
     property int uidSeq: 0
 
@@ -95,8 +110,20 @@ FocusScope {
 
     // ---- File --------------------------------------------------------------------------------------------
     function load() {
+        slash.visible = false;
+        linkMenu.visible = false;
+        clearSelection();
+        current = -1;
+        loaded = false;
+        error = "";
+        if (path === "") {
+            blocks.clear();
+            return;
+        }
+        stamp = Note.stamp(path);
         const d = JSON.parse(Note.load(path));
         if (d.error) {
+            blocks.clear();
             error = d.error;
             return;
         }
@@ -106,6 +133,7 @@ FocusScope {
             blocks.append(normalize(b));
         if (blocks.count === 0)
             blocks.append(blank("para"));
+        loaded = true;
         stable = state();
     }
     Component.onCompleted: load()
@@ -113,10 +141,52 @@ FocusScope {
     function reload() {
         const before = stable;
         load();
-        if (before) {
+        if (before && loaded) {
             undoStack.push(before);
             redoStack = [];
         }
+    }
+    // Another note: what waits is written first; false when it could not be, and the note stays
+    function open(file) {
+        saveNow();
+        if (pending)
+            return false;
+        discard();
+        path = file;
+        load();
+        Qt.callLater(list.positionViewAtBeginning);
+        return true;
+    }
+    // Leaves the note without writing (it goes to the trash)
+    function discard() {
+        saveTimer.stop();
+        pending = false;
+        loaded = false;
+        undoStack = [];
+        redoStack = [];
+        lastKind = "";
+        stable = null;
+        path = "";
+        blocks.clear();
+    }
+    // The file was renamed: same blocks, same history
+    function moved(file) {
+        path = file;
+        stamp = Note.stamp(file);
+    }
+    // Called when the window comes back: another program may have changed the file
+    function checkDisk() {
+        if (loaded && !pending && Note.stamp(path) !== stamp) {
+            if (Note.stamp(path) === "")
+                discard();
+            else
+                reload();
+        }
+    }
+    function focusTitle() {
+        list.positionViewAtBeginning();
+        if (list.headerItem)
+            list.headerItem.edit();
     }
 
     Timer {
@@ -125,10 +195,26 @@ FocusScope {
         onTriggered: ed.saveNow()
     }
     function saveNow() {
-        if (!pending)
+        if (!pending || !loaded)
             return;
+        const now = Note.stamp(path);
+        // Changed by another program since it was read: theirs stays, ours goes to a copy beside it
+        if (now !== "" && now !== stamp) {
+            const copy = Note.conflictPath(path);
+            error = Note.save(copy, docJson(rows(0, blocks.count), true));
+            if (error !== "")
+                return;
+            pending = false;
+            reload();
+            conflicted(copy);
+            return;
+        }
         error = Note.save(path, docJson(rows(0, blocks.count), true));
         pending = error !== "";
+        if (!pending) {
+            stamp = Note.stamp(path);
+            saved();
+        }
     }
 
     // ---- Undo --------------------------------------------------------------------------------------------
@@ -224,6 +310,7 @@ FocusScope {
         if (!shortcut(i, text))
             changed("type", i);
         updateSlash(i, text);
+        updateLink(i, text, edit);
     }
     function setTitle(i, text) {
         setFields(i, { title: text });
@@ -539,6 +626,20 @@ FocusScope {
                 return true;
             }
         }
+        if (linkMenu.visible && linkMenu.index === i && linkMenu.open) {
+            if (k === Qt.Key_Up || k === Qt.Key_Down) {
+                linkMenu.step(k === Qt.Key_Up ? -1 : 1);
+                return true;
+            }
+            if (k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Tab) {
+                linkMenu.pick();
+                return true;
+            }
+            if (k === Qt.Key_Escape) {
+                linkMenu.visible = false;
+                return true;
+            }
+        }
         if (ctrl && k === Qt.Key_Z) {
             shift ? redo() : undo();
             return true;
@@ -597,6 +698,10 @@ FocusScope {
         if (shift || ctrl)
             return false;
         const it = list.itemAtIndex(i);
+        if (k === Qt.Key_Up && firstLine && i === 0 && showTitle) {
+            focusTitle();
+            return true;
+        }
         if (k === Qt.Key_Up && firstLine && i > 0) {
             focusBlockAtX(i - 1, it ? it.cursorX() : 0, true);
             return true;
@@ -625,6 +730,30 @@ FocusScope {
             edit.select(a + mark.length, b + mark.length);
         else
             edit.cursorPosition = a + mark.length;
+    }
+
+    // The commands of the menu, on the block last edited (its own keys do the same while typing)
+    function currentEdit() {
+        const it = list.itemAtIndex(current);
+        return it && it.editItem.activeFocus ? it.editItem : null;
+    }
+    function format(mark) {
+        const edit = currentEdit();
+        if (edit && sourceKinds.indexOf(blocks.get(current).kind) < 0)
+            wrapInline(edit, mark);
+    }
+    function moveCurrent(delta) {
+        const from = blockMode ? selFrom : current, n = blockMode ? selTo - selFrom + 1 : 1;
+        const to = delta < 0 ? from - 1 : from + n + 1;
+        if (from < 0 || to < 0 || to > blocks.count)
+            return;
+        moveBlocks(from, n, to);
+    }
+    function duplicateCurrent() {
+        if (!blockMode && current >= 0)
+            selectBlocks(current, current);
+        if (blockMode)
+            duplicateSelection();
     }
 
     // ---- "/" menu ----------------------------------------------------------------------------------------
@@ -662,6 +791,42 @@ FocusScope {
         }
     }
 
+    // ---- "[[" completion ---------------------------------------------------------------------------------
+    function updateLink(i, text, edit) {
+        const b = blocks.get(i);
+        const m = b && sourceKinds.indexOf(b.kind) < 0 ? text.slice(0, edit.cursorPosition).match(/\[\[([^\[\]|#\n]{0,60})$/) : null;
+        if (!m) {
+            if (linkMenu.index === i)
+                linkMenu.visible = false;
+            return;
+        }
+        const r = edit.cursorRectangle, p = edit.mapToItem(ed, r.x, r.y + r.height);
+        linkMenu.index = i;
+        linkMenu.pos = edit.cursorPosition;
+        linkMenu.query = m[1];
+        linkMenu.x = Math.max(8, Math.min(p.x, ed.width - linkMenu.width - 8));
+        linkMenu.y = p.y + linkMenu.height > ed.height ? p.y - r.height - linkMenu.height : p.y + 4;
+        linkMenu.visible = true;
+    }
+    SlashMenu {
+        id: linkMenu
+        visible: false
+        property int pos: 0
+        limit: 8
+        all: ed.titles.map(t => ({ id: t.toLowerCase(), label: t, hint: "" }))
+        onPicked: item => {
+            const i = index;
+            visible = false;
+            const text = blocks.get(i).text;
+            const start = text.slice(0, pos).lastIndexOf("[[") + 2;
+            const rest = text.slice(pos);
+            const next = text.slice(0, start) + item.label + (rest.startsWith("]]") ? "" : "]]") + rest;
+            setFields(i, { text: next });
+            changed("struct", i);
+            focusBlock(i, start + item.label.length + 2);
+        }
+    }
+
     // ---- View --------------------------------------------------------------------------------------------
     ListView {
         id: list
@@ -671,19 +836,114 @@ FocusScope {
         cacheBuffer: 2000
         reuseItems: false
         boundsBehavior: Flickable.StopAtBounds
-        header: Item { width: 1; height: 28 }
+        // The name of the note, edited in place to rename it
+        header: Item {
+            width: list.width
+            height: ed.showTitle && ed.loaded ? title.height + 40 : 28
+            function edit() {
+                title.forceActiveFocus();
+                title.selectAll();
+            }
+            TextEdit {
+                id: title
+                visible: ed.showTitle && ed.loaded
+                x: ed.columnX
+                y: 28
+                width: ed.columnWidth
+                color: FiliTheme.text
+                font.family: FiliTheme.font
+                font.pixelSize: Math.round(ed.bodySize * 2)
+                font.weight: FiliTheme.weightAccent
+                wrapMode: TextEdit.Wrap
+                textFormat: TextEdit.PlainText
+                selectByMouse: true
+                selectionColor: FiliTheme.selectionText
+                selectedTextColor: FiliTheme.text
+                Component.onCompleted: text = ed.name
+                Connections {
+                    target: ed
+                    function onPathChanged() { title.text = ed.name; }
+                }
+                function commit() {
+                    const name = text.replace(/\n/g, " ").trim();
+                    if (name !== "" && name !== ed.name)
+                        ed.renameRequested(name);
+                    // Refused or cleaned: the name of the file is what shows
+                    text = ed.name;
+                }
+                onActiveFocusChanged: if (activeFocus) { ed.clearSelection(); } else if (ed.loaded) commit()
+                Keys.onPressed: e => {
+                    if (e.key === Qt.Key_Return || e.key === Qt.Key_Enter || e.key === Qt.Key_Down || e.key === Qt.Key_Tab) {
+                        e.accepted = true;
+                        commit();
+                        ed.focusBlock(0, 0);
+                    } else if (e.key === Qt.Key_Escape) {
+                        e.accepted = true;
+                        text = ed.name;
+                        ed.focusBlock(0, 0);
+                    }
+                }
+            }
+        }
         footer: Item {
             width: list.width
-            height: Math.max(120, list.height / 3)
-            // A click under the last block edits it, or adds a paragraph after a block that is not one
-            TapHandler {
-                onTapped: {
-                    const last = blocks.count - 1;
-                    if (blocks.get(last).kind !== "para" || blocks.get(last).text !== "") {
-                        blocks.append(ed.blank("para"));
-                        ed.changed("struct", last + 1);
+            height: below.height + (mentions.visible ? mentions.height + 32 : 0)
+            Item {
+                id: below
+                width: parent.width
+                height: ed.loaded ? Math.max(80, list.height / 4) : 0
+                // A click under the last block edits it, or adds a paragraph after a block that is not one
+                TapHandler {
+                    enabled: ed.loaded
+                    onTapped: {
+                        const last = blocks.count - 1;
+                        if (blocks.get(last).kind !== "para" || blocks.get(last).text !== "") {
+                            blocks.append(ed.blank("para"));
+                            ed.changed("struct", last + 1);
+                        }
+                        ed.focusBlock(blocks.count - 1, -1);
                     }
-                    ed.focusBlock(blocks.count - 1, -1);
+                }
+            }
+            Column {
+                id: mentions
+                visible: ed.loaded && ed.backlinks.length > 0
+                anchors.top: below.bottom
+                x: ed.columnX
+                width: ed.columnWidth
+                spacing: 2
+                Rectangle { width: parent.width; height: 1; color: FiliTheme.divider }
+                Text {
+                    topPadding: FiliTheme.space3
+                    bottomPadding: FiliTheme.space1
+                    text: FiliHost.tr("Mentioned in")
+                    color: FiliTheme.muted
+                    font.family: FiliTheme.font
+                    font.pixelSize: FiliTheme.sizeSmall
+                    font.weight: FiliTheme.weightAccent
+                }
+                Repeater {
+                    model: mentions.visible ? ed.backlinks : []
+                    Rectangle {
+                        id: mention
+                        required property var modelData
+                        width: mentions.width
+                        height: 28
+                        radius: FiliTheme.radiusControl
+                        color: over.hovered ? FiliTheme.hoverFill : "transparent"
+                        Text {
+                            anchors { fill: parent; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space2 }
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: mention.modelData.title + (mention.modelData.folder !== "" ? "  ·  " + mention.modelData.folder : "")
+                            color: FiliTheme.text
+                            font.family: FiliTheme.font
+                            font.pixelSize: FiliTheme.size
+                        }
+                        HoverHandler { id: over; cursorShape: Qt.PointingHandCursor }
+                        TapHandler { onTapped: ed.openNote(mention.modelData.path) }
+                    }
                 }
             }
         }

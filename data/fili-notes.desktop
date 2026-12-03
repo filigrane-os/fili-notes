@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Carnet
+GenericName=Notes
+GenericName[fr]=Notes
+Comment=Your notes as Markdown files, edited as blocks
+Comment[fr]=Vos notes en fichiers Markdown, éditées par blocs
+Exec=fili-notes %f
+Icon=fili-notes
+Keywords=carnet;notes;markdown;obsidian;memo;journal;
+Categories=Office;TextEditor;
+MimeType=text/markdown;
+Terminal=false

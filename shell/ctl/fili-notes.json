@@ -1,0 +1,168 @@
+{
+  "v": 1,
+  "app_id": "fili-notes",
+  "name": "Carnet",
+  "program": "fili-notes",
+  "ctl": "fili-notes ctl --pid %pid",
+  "commands": [
+    {
+      "verb": "action",
+      "args": "NAME [ARG]",
+      "summary": "Run a menu command of the window",
+      "reads": false
+    },
+    {
+      "verb": "state",
+      "summary": "JSON of the folder of notes, the note shown, the list and the search",
+      "reads": true
+    },
+    {
+      "verb": "actions",
+      "summary": "JSON list of the action names and whether each can run now",
+      "reads": true
+    },
+    {
+      "verb": "open",
+      "args": "FILE",
+      "summary": "Show one note (a path to a .md file)",
+      "reads": false
+    }
+  ],
+  "actions": [
+    {
+      "name": "about",
+      "label": "About Carnet"
+    },
+    {
+      "name": "settings",
+      "label": "Settings…"
+    },
+    {
+      "name": "new-note",
+      "label": "New Note",
+      "keys": "Ctrl+N"
+    },
+    {
+      "name": "today",
+      "label": "Today's Note",
+      "keys": "Ctrl+T"
+    },
+    {
+      "name": "rename-note",
+      "label": "Rename Note",
+      "keys": "F2"
+    },
+    {
+      "name": "trash-note",
+      "label": "Move Note to Trash",
+      "keys": "Delete"
+    },
+    {
+      "name": "search",
+      "label": "Search Notes",
+      "keys": "Ctrl+F"
+    },
+    {
+      "name": "refresh",
+      "label": "Read the Folder Again",
+      "keys": "F5"
+    },
+    {
+      "name": "show-all",
+      "label": "All Notes",
+      "keys": "Ctrl+1"
+    },
+    {
+      "name": "next-note",
+      "label": "Next Note",
+      "keys": "Alt+Down"
+    },
+    {
+      "name": "previous-note",
+      "label": "Previous Note",
+      "keys": "Alt+Up"
+    },
+    {
+      "name": "toggle-source",
+      "label": "Markdown Source",
+      "keys": "Ctrl+Shift+E"
+    },
+    {
+      "name": "undo",
+      "label": "Undo",
+      "keys": "Ctrl+Z"
+    },
+    {
+      "name": "redo",
+      "label": "Redo",
+      "keys": "Ctrl+Shift+Z"
+    },
+    {
+      "name": "bold",
+      "label": "Bold",
+      "keys": "Ctrl+B"
+    },
+    {
+      "name": "italic",
+      "label": "Italic",
+      "keys": "Ctrl+I"
+    },
+    {
+      "name": "code",
+      "label": "Inline Code",
+      "keys": "Ctrl+E"
+    },
+    {
+      "name": "move-up",
+      "label": "Move Block Up",
+      "keys": "Ctrl+Shift+Up"
+    },
+    {
+      "name": "move-down",
+      "label": "Move Block Down",
+      "keys": "Ctrl+Shift+Down"
+    },
+    {
+      "name": "duplicate-block",
+      "label": "Duplicate Block"
+    },
+    {
+      "name": "toggle-sidebar",
+      "label": "Fold Sidebar to Icons",
+      "keys": "Ctrl+B"
+    },
+    {
+      "name": "toggle-header",
+      "label": "Show Header"
+    },
+    {
+      "name": "toggle-footer",
+      "label": "Show Status Bar"
+    },
+    {
+      "name": "attention"
+    },
+    {
+      "name": "attention-clear"
+    },
+    {
+      "name": "debug",
+      "label": "Debug Logs",
+      "keys": "Ctrl+Shift+L"
+    },
+    {
+      "name": "toggle-window-buttons",
+      "label": "Show Window Buttons"
+    },
+    {
+      "name": "window-actions",
+      "label": "Window Actions…",
+      "keys": "Ctrl+Shift+W"
+    },
+    {
+      "name": "close",
+      "label": "Close",
+      "keys": "Ctrl+W"
+    }
+  ]
+}
