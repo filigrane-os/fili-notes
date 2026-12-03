@@ -4,7 +4,7 @@ use cxx_qt_build::{CxxQtBuilder, QmlModule};
 fn main() {
     CxxQtBuilder::new_qml_module(
         QmlModule::new("Fili.Carnet")
-            .qml_files(["qml/Main.qml", "qml/BlockEditor.qml", "qml/BlockRow.qml", "qml/SlashMenu.qml"])
+            .qml_files(["qml/Main.qml", "qml/BlockEditor.qml", "qml/BlockRow.qml", "qml/SlashMenu.qml", "qml/SourceView.qml"])
             .depend("Fili.UI")
             .depend("QtQuick")
             .depend("QtQuick.Controls"),

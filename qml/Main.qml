@@ -20,6 +20,26 @@ ApplicationWindow {
     color: FiliTheme.background
     title: editor.name + " — Carnet"
 
+    // "blocks": the block editor; "source": the Markdown as plain text
+    property string view: "blocks"
+    function showView(v) {
+        if (v === view)
+            return;
+        if (v === "source") {
+            editor.saveNow();
+            view = v;
+            source.open();
+        } else {
+            source.saveNow();
+            view = v;
+            editor.reload();
+        }
+    }
+    Shortcut {
+        sequence: "Ctrl+Shift+E"
+        onActivated: win.showView(win.view === "blocks" ? "source" : "blocks")
+    }
+
     Rectangle {
         id: bar
         width: parent.width
@@ -35,12 +55,26 @@ ApplicationWindow {
             font.pixelSize: FiliTheme.size
             font.weight: FiliTheme.weightAccent
         }
+        FiliViewSwitch {
+            id: switcher
+            anchors.right: status.left
+            anchors.rightMargin: FiliTheme.space3
+            anchors.verticalCenter: parent.verticalCenter
+            mode: win.view
+            modes: [
+                { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
+                { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
+            ]
+            onChose: m => win.showView(m)
+        }
         Text {
+            id: status
+            readonly property var current: win.view === "blocks" ? editor : source
             anchors.right: parent.right
             anchors.rightMargin: FiliTheme.margin
             anchors.verticalCenter: parent.verticalCenter
-            text: editor.error !== "" ? editor.error : editor.pending ? Fili.tr("Edited") : Fili.tr("Saved")
-            color: editor.error !== "" ? FiliTheme.danger : FiliTheme.muted
+            text: current.error !== "" ? current.error : current.pending ? Fili.tr("Edited") : Fili.tr("Saved")
+            color: current.error !== "" ? FiliTheme.danger : FiliTheme.muted
             font.family: FiliTheme.font
             font.pixelSize: FiliTheme.sizeSmall
         }
@@ -59,7 +93,17 @@ ApplicationWindow {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         path: Fili.startFile()
+        visible: win.view === "blocks"
+    }
+    SourceView {
+        id: source
+        anchors.fill: editor
+        path: editor.path
+        visible: win.view === "source"
     }
 
-    onClosing: editor.saveNow()
+    onClosing: {
+        editor.saveNow();
+        source.saveNow();
+    }
 }

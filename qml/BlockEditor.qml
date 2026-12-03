@@ -109,6 +109,15 @@ FocusScope {
         stable = state();
     }
     Component.onCompleted: load()
+    // The file changed under the editor (the Markdown source view): read again, the change is one undo step
+    function reload() {
+        const before = stable;
+        load();
+        if (before) {
+            undoStack.push(before);
+            redoStack = [];
+        }
+    }
 
     Timer {
         id: saveTimer
@@ -684,8 +693,10 @@ FocusScope {
         }
         KineticScroll {}
 
-        // Where dragged blocks would land: in the middle of the gap between two blocks
+        // Where dragged blocks would land: in the middle of the gap between two blocks. In the content of the list (a
+        // child of the ListView itself would not scroll with it, and stand off by the height of the header)
         Rectangle {
+            parent: list.contentItem
             visible: ed.dragging && ed.dropAt >= 0
             z: 10
             x: ed.columnX
@@ -717,10 +728,14 @@ FocusScope {
         height: sourceHeight
         clip: true
         opacity: 0.8
+        // The grab has the pixels of the screen (twice the size on a HiDPI screen): drawn at the size of the editor
         Image {
             y: -ghost.sourceTop
+            width: ed.width
+            height: ed.height
             source: ed.ghostUrl
             cache: false
+            smooth: true
         }
     }
     FiliScrollBar {

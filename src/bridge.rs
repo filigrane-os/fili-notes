@@ -52,6 +52,13 @@ pub mod qobject {
         // Writes the note (JSON as given by load, blocks edited) to `path`; the error, empty when written
         #[qinvokable]
         fn save(self: &Note, path: &QString, json: &QString) -> QString;
+        // The file as it is, and the file written as given (the Markdown source view); the error, empty when written
+        #[qinvokable]
+        #[cxx_name = "readText"]
+        fn read_text(self: &Note, path: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "writeText"]
+        fn write_text(self: &Note, path: &QString, text: &QString) -> QString;
         // Markdown of the note or of some blocks (the same JSON)
         #[qinvokable]
         fn markdown(self: &Note, json: &QString) -> QString;
@@ -214,6 +221,13 @@ fn doc_of(json: &QString) -> Result<doc::Doc, String> {
     serde_json::from_str(&json.to_string()).map_err(|e| e.to_string())
 }
 
+/// Written beside, then renamed: a crash never leaves half a note
+fn write_atomic(path: &std::path::Path, text: &str) -> Result<(), String> {
+    let tmp = path.with_extension("md.tmp");
+    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
 impl qobject::Note {
     pub fn load(&self, path: &QString) -> QString {
         let out = match std::fs::read_to_string(path.to_string()) {
@@ -224,14 +238,16 @@ impl qobject::Note {
     }
 
     pub fn save(&self, path: &QString, json: &QString) -> QString {
-        let result = doc_of(json).and_then(|d| {
-            let path = PathBuf::from(path.to_string());
-            // Written beside, then renamed: a crash never leaves half a note
-            let tmp = path.with_extension("md.tmp");
-            std::fs::write(&tmp, doc::write(&d)).map_err(|e| e.to_string())?;
-            std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
-        });
+        let result = doc_of(json).and_then(|d| write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
         QString::from(&result.err().unwrap_or_default())
+    }
+
+    pub fn read_text(&self, path: &QString) -> QString {
+        QString::from(&std::fs::read_to_string(path.to_string()).unwrap_or_default())
+    }
+
+    pub fn write_text(&self, path: &QString, text: &QString) -> QString {
+        QString::from(&write_atomic(&PathBuf::from(path.to_string()), &text.to_string()).err().unwrap_or_default())
     }
 
     pub fn markdown(&self, json: &QString) -> QString {

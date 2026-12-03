@@ -15,6 +15,7 @@ Window {
     property int stepNo: 0
 
     BlockEditor { id: ed; anchors.fill: parent; path: win.file }
+    SourceView { id: src; anchors.fill: parent; path: win.file; visible: false }
 
     function read() {
         const x = new XMLHttpRequest();
@@ -73,7 +74,11 @@ Window {
         () => { ed.saveNow(); check("back to the original", read(), original); },
         () => { edit(1).cursorPosition = 0; edit(1).select(0, 4); key(1, Qt.Key_B, Qt.ControlModifier); },
         () => { check("Ctrl+B wraps the selection", ed.model.get(1).text, "**Para** one"); check("selection kept inside the marks", edit(1).selectedText, "Para"); },
-        () => { check("the edited block keeps its source", ed.view.itemAtIndex(1).plain(), "**Para** one"); ed.undo(); }
+        () => { check("the edited block keeps its source", ed.view.itemAtIndex(1).plain(), "**Para** one"); ed.undo(); },
+        () => { ed.saveNow(); src.open(); check("source view shows the file", src.children[0].contentItem.children[0].text, original); },
+        () => { const e = src.children[0].contentItem.children[0]; e.insert(e.length, "\nadded\n"); src.saveNow(); ed.reload(); },
+        () => { check("back to blocks reads the source edit", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end|para:added"); ed.undo(); },
+        () => { check("the source edit is one undo step", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.saveNow(); check("and the file follows", read(), original); }
     ]
     Timer {
         interval: 120
