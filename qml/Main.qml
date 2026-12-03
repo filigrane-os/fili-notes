@@ -101,8 +101,36 @@ ApplicationWindow {
         list.positionViewAtBeginning();
     }
 
-    // Shows a note; false when the one shown could not be written and stays
-    function openNote(path) {
+    // The notes visited, for the chevrons of the header: those behind the one shown and those ahead, nearest last
+    property var past: []
+    property var ahead: []
+    // The nearest of `stack` that still exists and is not the note shown, and what is left under it
+    function visited(stack) {
+        const left = stack.slice();
+        while (left.length > 0) {
+            const path = left.pop();
+            if (path !== note && Note.stamp(path) !== "")
+                return { path: path, left: left };
+        }
+        return { path: "", left: left };
+    }
+    // delta < 0: back, else forward
+    function travel(delta) {
+        const from = note, v = visited(delta < 0 ? past : ahead);
+        if (v.path === "") {
+            if (delta < 0) past = v.left; else ahead = v.left;
+            return;
+        }
+        if (!openNote(v.path, true))
+            return;
+        const other = delta < 0 ? ahead : past;
+        const kept = from !== "" ? other.concat([from]) : other;
+        past = delta < 0 ? v.left : kept;
+        ahead = delta < 0 ? kept : v.left;
+    }
+
+    // Shows a note; false when the one shown could not be written and stays. `travelling`: the history is already handled
+    function openNote(path, travelling) {
         if (path === note)
             return true;
         current.saveNow();
@@ -111,6 +139,10 @@ ApplicationWindow {
             return false;
         }
         problem = "";
+        if (!travelling && note !== "") {
+            past = past.concat([note]).slice(-100);
+            ahead = [];
+        }
         note = path;
         Fili.setUiState("note", path);
         if (view === "source")
@@ -161,6 +193,9 @@ ApplicationWindow {
             return;
         }
         problem = "";
+        const old = note;
+        past = past.map(x => x === old ? r.path : x);
+        ahead = ahead.map(x => x === old ? r.path : x);
         note = r.path;
         editor.moved(r.path);
         Fili.setUiState("note", note);
@@ -184,6 +219,8 @@ ApplicationWindow {
             openNote(path);
             return;
         }
+        past = past.filter(x => x !== path);
+        ahead = ahead.filter(x => x !== path);
         notice = Fili.tr("Moved to the trash: %1").replace("%1", name);
         if (notes.length > 0)
             openNote(notes[Math.max(0, Math.min(at, notes.length - 1))].path);
@@ -262,6 +299,8 @@ ApplicationWindow {
         "show-all": { on: () => true, run: () => win.setFilter("") },
         "next-note": { on: () => win.notes.length > 0, run: () => win.step(1) },
         "previous-note": { on: () => win.notes.length > 0, run: () => win.step(-1) },
+        "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
+        "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
         "toggle-source": { on: () => win.note !== "", run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
         "undo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.undo() },
         "redo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.redo() },
@@ -324,6 +363,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("show-all") }
+    Shortcut { sequence: "Alt+Left"; onActivated: win.runAction("back") }
+    Shortcut { sequence: "Alt+Right"; onActivated: win.runAction("forward") }
     Shortcut { sequence: "Alt+Down"; onActivated: win.runAction("next-note") }
     Shortcut { sequence: "Alt+Up"; onActivated: win.runAction("previous-note") }
     Shortcut { sequence: "Ctrl+Shift+E"; onActivated: win.runAction("toggle-source") }
@@ -339,6 +380,14 @@ ApplicationWindow {
         id: scene
         anchors.fill: parent
         Rectangle { anchors.fill: parent; color: FiliTheme.background; z: -1 }
+
+        // Back/forward buttons of the mouse, everywhere in the window
+        MouseArea {
+            anchors.fill: parent
+            z: 3
+            acceptedButtons: Qt.BackButton | Qt.ForwardButton
+            onClicked: e => win.runAction(e.button === Qt.BackButton ? "back" : "forward")
+        }
 
         // ---- Header ---------------------------------------------------------------------------------------------------
         Rectangle {
@@ -357,8 +406,22 @@ ApplicationWindow {
                 ink: win.onAccent
                 anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
             }
+            FiliNavCapsule {
+                id: nav
+                anchors { left: sidebarButton.right; leftMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
+                accented: win.attending
+                ink: win.attending ? win.onAccent : FiliTheme.text
+                backTip: Fili.tr("Back") + "  (Alt+←)"
+                forwardTip: Fili.tr("Forward") + "  (Alt+→)"
+                canBack: win.past.length > 0
+                canForward: win.ahead.length > 0
+                onBack: win.runAction("back")
+                onForward: win.runAction("forward")
+            }
             Column {
-                anchors { left: sidebarButton.right; leftMargin: FiliTheme.space3; right: newButton.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                // Narrow: the chevrons and the buttons leave no room for the name of the list
+                visible: win.width >= 700
+                anchors { left: nav.right; leftMargin: FiliTheme.space3; right: newButton.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                 Text {
                     width: parent.width
                     text: win.filterLabel

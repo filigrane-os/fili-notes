@@ -56,6 +56,10 @@ Item {
         () => { check("the source view writes before leaving", file(copy), "from source\n"); check("and shows the next note", w.current.children[0].contentItem.children[0].text, "see [[Later]]\n"); w.showView("blocks"); },
         () => { w.openNote(root + "/Renamed note.md"); type("\u00a0last"); w.trash(); },
         () => { check("to the trash", exists("Renamed note.md"), false); check("not written again afterwards", w.rescan() || exists("Renamed note.md"), false); check("another note shown", w.note !== "" && rel() !== "Renamed note.md", true); },
+        () => { w.past = []; w.ahead = []; w.openNote(root + "/a.md"); w.past = []; w.openNote(root + "/Later.md"); w.openNote(root + "/" + copy); },
+        () => { w.runAction("back"); check("back", rel(), "Later.md"); w.runAction("back"); check("back again", rel(), "a.md"); check("nothing further", w.past.length, 0); },
+        () => { w.runAction("forward"); check("forward", rel(), "Later.md"); w.rename("Moved"); w.runAction("back"); w.runAction("forward"); check("the history follows a rename", rel(), "Moved.md"); },
+        () => { w.openNote(root + "/a.md"); check("a new visit forgets what was ahead", w.ahead.length, 0); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]
     Timer {

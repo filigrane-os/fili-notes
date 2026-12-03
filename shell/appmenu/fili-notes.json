@@ -143,6 +143,16 @@
      "sep": true
     },
     {
+     "label": "Back",
+     "exec": "fili-notes ctl --pid %pid action back",
+     "keys": "Alt+Left"
+    },
+    {
+     "label": "Forward",
+     "exec": "fili-notes ctl --pid %pid action forward",
+     "keys": "Alt+Right"
+    },
+    {
      "label": "All Notes",
      "exec": "fili-notes ctl --pid %pid action show-all",
      "keys": "Ctrl+1"
