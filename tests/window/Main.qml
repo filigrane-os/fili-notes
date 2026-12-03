@@ -79,6 +79,8 @@ Item {
         () => { type("2026-12-10 14h30 **now**"); w.current.view.itemAtIndex(0).editItem.forceActiveFocus(); },
         () => { const line = w.current.datedLine(); check("the dated line", line.day + " " + line.time + " | " + line.title, "2026-12-10 14:30 | call Ann now"); w.runAction("remind"); check("reminder said", w.notice.indexOf("2026-12-10 14:30") >= 0, true); },
         () => { w.current.addFiles(["file:///tmp/My%20file%20(1).pdf"], 0); w.current.saveNow(); check("a file dropped is a link", file("Links.md").indexOf("\n[My file (1).pdf](file:///tmp/My%20file%20%281%29.pdf)\n") > 0, true); },
+        () => { Note.writeText(root + "/Slash.md", "x\n"); w.rescan(); w.openNote(root + "/Slash.md"); const e = w.current.view.itemAtIndex(0).editItem; e.forceActiveFocus(); e.remove(0, e.length); e.insert(0, "/prop"); },
+        () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.key(0, { key: Qt.Key_Return, modifiers: 0 }, e); w.current.saveNow(); check("/property adds the first one", file("Slash.md").indexOf("---\nproperty:\n---") === 0, true); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]
     Timer {

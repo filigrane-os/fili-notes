@@ -836,6 +836,13 @@ FocusScope {
         onPicked: item => {
             const i = index;
             visible = false;
+            // Not a block of its own: a field of the properties, at the top of the note
+            if (item.id === "property") {
+                setFields(i, { text: "" });
+                ed.changed("struct", i);
+                ed.addProperty();
+                return;
+            }
             const spec = Object.assign({ text: "", indent: "", depth: 0 }, item.spec);
             if (spec.kind === "rule") {
                 setFields(i, spec);
@@ -1026,16 +1033,15 @@ FocusScope {
                 title.forceActiveFocus();
                 title.selectAll();
             }
-            // Over the name of a note without properties
-            HoverHandler { id: headHover }
+            // Over the name of a note without properties, always there: what shows only on hover is not found
             Text {
                 x: ed.columnX
                 y: 8
-                visible: ed.showTitle && ed.loaded && !ed.hasProperties && headHover.hovered
+                visible: ed.showTitle && ed.loaded && !ed.hasProperties
                 text: "+ " + FiliHost.tr("Add property")
                 font.family: FiliTheme.font
                 font.pixelSize: FiliTheme.sizeSmall
-                color: addArea.containsMouse ? FiliTheme.text : FiliTheme.muted
+                color: addArea.containsMouse ? FiliTheme.text : FiliTheme.alpha(FiliTheme.muted, 0.7)
                 MouseArea {
                     id: addArea
                     anchors.fill: parent

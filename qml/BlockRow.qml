@@ -93,7 +93,8 @@ Item {
         x: row.editor.columnX + row.indentPx - row.markerWidth - width - 6
         y: row.firstLine - height / 2
         spacing: 0
-        visible: !row.properties && ((hover.hovered && !row.editor.dragging) || drag.active)
+        visible: !row.properties
+        opacity: (hover.hovered && !row.editor.dragging) || drag.active ? 1 : 0
         Text {
             width: 22
             height: 24

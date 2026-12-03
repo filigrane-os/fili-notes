@@ -20,7 +20,7 @@ Every paragraph, title or list item is a block. Hover one: the handle on its lef
 
 ## Properties
 
-The fields above a note are its properties (the front matter Obsidian reads): add one with *Add property* (Ctrl+;), then type its name and its value. `true` or `false` makes a check box, `[a, b]` a list, and `tags` is always a list.
+The fields above a note are its properties (the front matter Obsidian reads): add one with *+ Add property* above the title of a note that has none (then under the last field), with `/property` on an empty line, or with Ctrl+;. Type its name, then its value. `true` or `false` makes a check box, `[a, b]` a list, and `tags` is always a list.
 
 ## Text
 

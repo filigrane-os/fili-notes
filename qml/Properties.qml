@@ -174,7 +174,8 @@ Column {
                 anchors { right: parent.right; top: parent.top; topMargin: 3 }
                 width: 18
                 horizontalAlignment: Text.AlignHCenter
-                visible: over.hovered
+                // Transparent, not hidden: hiding what takes the pointer would loop with the hover of the line
+                opacity: over.hovered || removeArea.containsMouse ? 1 : 0
                 text: "×"
                 font.pixelSize: FiliTheme.size + 2
                 color: removeArea.containsMouse ? FiliTheme.danger : FiliTheme.muted

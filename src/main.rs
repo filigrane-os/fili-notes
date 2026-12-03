@@ -247,6 +247,22 @@ mod tests {
         }
     }
 
+    // What shows on hover is made transparent, not hidden: an item that takes the pointer as it appears ends the hover
+    // that shows it, and Qt reports a binding loop on "visible"
+    #[test]
+    fn nothing_is_hidden_by_the_hover_that_shows_it() {
+        for path in qml_files() {
+            let text = fs::read_to_string(&path).unwrap();
+            for line in text.lines().map(str::trim) {
+                assert!(
+                    !(line.starts_with("visible:") && line.contains(".hovered")),
+                    "{}: use opacity instead: {line}",
+                    path.display()
+                );
+            }
+        }
+    }
+
     // A QML file that build.rs does not list is "type not found" at run time
     #[test]
     fn every_qml_file_is_listed_in_build_rs() {
