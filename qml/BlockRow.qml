@@ -1,5 +1,5 @@
-// One block of a note. The block being edited shows its Markdown source in a TextEdit; the others show it as rich text
-// (Note.html). Left of the block, while the mouse is over it, a "+" adds a block below and the handle drags the block
+// One block of a note. The block being edited shows its Markdown with the formatting applied as you type and the marks
+// greyed (Note.highlight, one character of rich text per character of source); the others show it clean (Note.html). Left of the block, while the mouse is over it, a "+" adds a block below and the handle drags the block
 // (or the selected blocks) elsewhere; a click on the handle selects the block. Every change goes through the editor
 // (BlockEditor.qml), which keeps the blocks, the undo history and the file.
 import QtQuick
@@ -35,16 +35,30 @@ Item {
 
     // A change made by the editor (merge, conversion, undo) reaches the TextEdit; its own typing is already there
     readonly property string source: model.text
-    onSourceChanged: {
-        if (edit.ready && edit.text !== source) {
-            const p = edit.cursorPosition;
-            edit.text = source;
+    onSourceChanged: if (edit.ready && plain() !== source) render()
+    onMonoChanged: if (edit.ready) render()
+    // The text of the TextEdit as Markdown source (the rich text holds the same characters)
+    function plain() {
+        if (mono)
+            return edit.text;
+        return edit.getText(0, edit.length).replace(/\u2028/g, "\n").replace(/\u00a0/g, " ").replace(/\ufffc/g, "");
+    }
+    // Puts the source back in the TextEdit, formatted, keeping the cursor and the selection
+    function render() {
+        const a = edit.selectionStart, b = edit.selectionEnd, p = edit.cursorPosition;
+        edit.updating = true;
+        edit.text = mono ? source : Note.highlight(source, FiliTheme.accentColor.toString(), FiliTheme.muted.toString());
+        edit.updating = false;
+        if (a !== b)
+            edit.select(Math.min(a, edit.length), Math.min(b, edit.length));
+        else
             edit.cursorPosition = Math.min(p, edit.length);
-        }
     }
 
     width: ListView.view ? ListView.view.width : 0
-    height: padTop + body.height + padBottom
+    height: Math.ceil(padTop + body.height + padBottom)
+    // Blocks being dragged stay in place, faded, while their image follows the mouse
+    opacity: editor.dragging && editor.ghostUrl != "" && selected ? 0.35 : 1
 
     FontMetrics {
         id: metrics
@@ -55,13 +69,19 @@ Item {
 
     HoverHandler { id: hover }
 
-    // Selected (block selection)
+    // Selected (block selection): one shape over the selected blocks, rounded only at its top and its bottom
     Rectangle {
+        readonly property bool first: row.index === row.editor.selFrom
+        readonly property bool last: row.index === row.editor.selTo
+        readonly property real r: FiliTheme.radiusControl
         x: row.editor.columnX - 6
-        y: row.padTop - 3
+        y: first ? row.padTop - 3 : 0
         width: row.editor.columnWidth + 12
-        height: body.height + 6
-        radius: FiliTheme.radiusControl
+        height: (last ? row.padTop + body.height + 3 : row.height) - y
+        topLeftRadius: first ? r : 0
+        topRightRadius: first ? r : 0
+        bottomLeftRadius: last ? r : 0
+        bottomRightRadius: last ? r : 0
         color: FiliTheme.selection
         visible: row.selected
     }
@@ -119,7 +139,7 @@ Item {
                 id: drag
                 target: null
                 dragThreshold: 4
-                onActiveChanged: active ? row.editor.dragStart(row.index) : row.editor.dragEnd()
+                onActiveChanged: active ? row.editor.dragStart(row.index, centroid.scenePosition) : row.editor.dragEnd()
                 onCentroidChanged: if (active) row.editor.dragMove(centroid.scenePosition)
             }
         }
@@ -268,18 +288,29 @@ Item {
                         font.pixelSize: row.fontSize
                         font.weight: row.kind === "heading" ? FiliTheme.weightAccent : Font.Normal
                         wrapMode: row.mono ? TextEdit.WrapAnywhere : TextEdit.Wrap
-                        textFormat: TextEdit.PlainText
+                        textFormat: row.mono ? TextEdit.PlainText : TextEdit.RichText
                         selectByMouse: true
                         selectionColor: row.editor.blockMode ? "transparent" : FiliTheme.selectionText
                         selectedTextColor: row.textColor
                         persistentSelection: false
                         tabStopDistance: metrics.averageCharacterWidth * 4
                         property bool ready: false
-                        onTextChanged: if (ready && text !== row.model.text) row.editor.typed(row.index, text, edit)
+                        property bool updating: false
+                        onTextChanged: {
+                            if (!ready || updating)
+                                return;
+                            const t = row.plain();
+                            if (t !== row.model.text)
+                                row.editor.typed(row.index, t, edit);
+                            // The formatting follows the typing (not in the middle of a composed character)
+                            if (!row.mono && preeditText === "")
+                                Qt.callLater(row.reformat);
+                        }
+                        onPreeditTextChanged: if (preeditText === "" && !row.mono) Qt.callLater(row.reformat)
                         onActiveFocusChanged: if (activeFocus) { row.editor.current = row.index; row.editor.clearSelection(); }
                         onCursorRectangleChanged: if (activeFocus) row.editor.ensureVisible(row, cursorRectangle)
                         Keys.onPressed: e => { if (row.editor.key(row.index, e, edit)) e.accepted = true; }
-                        Component.onCompleted: { text = row.model.text; ready = true; }
+                        Component.onCompleted: { row.render(); ready = true; }
 
                         // The hint of an empty block being edited
                         Text {
@@ -351,6 +382,13 @@ Item {
     }
     function cursorX() {
         return edit.mapToItem(editor, edit.cursorRectangle.x, 0).x;
+    }
+    // Delayed calls (Qt.callLater) can reach a row the editor has just replaced (undo rebuilds the list)
+    property bool alive: true
+    Component.onDestruction: alive = false
+    function reformat() {
+        if (alive && edit.preeditText === "" && plain() === source)
+            render();
     }
     function cursor() {
         return edit.cursorPosition;

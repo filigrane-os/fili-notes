@@ -58,8 +58,10 @@ Window {
         () => { ed.undo(); },
         () => { check("undo the split and the typing", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.redo(); },
         () => { check("redo", texts(), "heading:Title|para:ParaX one|bullet:a|bullet:b|para:end"); ed.undo(); },
-        () => { edit(4).text = "## "; },
+        () => { edit(4).cursorPosition = 0; edit(4).remove(0, edit(4).length); edit(4).insert(0, "## "); },
         () => { check("shortcut ## makes a heading", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|heading:"); check("level", ed.model.get(4).level, 2); ed.undo(); },
+        () => { check("undo the shortcut gives the emptied block back", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:"); ed.undo(); },
+        () => { check("then its text", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); },
         () => { edit(3).cursorPosition = 0; check("Tab indents", key(3, Qt.Key_Tab), true); },
         () => { ed.saveNow(); check("nested item written with a tab", read(), original.replace("- b", "\t- b")); ed.undo(); },
         () => { ed.selectBlocks(2, 3); check("copy of blocks", ed.markdownOf(ed.selFrom, ed.selTo + 1), "- a\n- b\n"); },
@@ -68,7 +70,10 @@ Window {
         () => { ed.selectBlocks(1, 2); ed.deleteSelection(); check("delete blocks", texts(), "heading:Title|bullet:b|para:end"); ed.undo(); },
         () => { ed.insertBlocks(4, JSON.parse(Note.blocks("> quoted\n\n- [ ] task\n"))); ed.changed("struct", 4); check("paste markdown", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|quote:quoted|todo:task|para:end"); },
         () => { ed.saveNow(); check("pasted blocks written", read(), "# Title\n\nPara one\n\n- a\n- b\n\n> quoted\n\n- [ ] task\n\nend\n"); ed.undo(); },
-        () => { ed.saveNow(); check("back to the original", read(), original); }
+        () => { ed.saveNow(); check("back to the original", read(), original); },
+        () => { edit(1).cursorPosition = 0; edit(1).select(0, 4); key(1, Qt.Key_B, Qt.ControlModifier); },
+        () => { check("Ctrl+B wraps the selection", ed.model.get(1).text, "**Para** one"); check("selection kept inside the marks", edit(1).selectedText, "Para"); },
+        () => { check("the edited block keeps its source", ed.view.itemAtIndex(1).plain(), "**Para** one"); ed.undo(); }
     ]
     Timer {
         interval: 120

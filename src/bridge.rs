@@ -61,6 +61,10 @@ pub mod qobject {
         // Inline Markdown of a block as the rich text of a Qt Text item
         #[qinvokable]
         fn html(self: &Note, text: &QString, accent: &QString) -> QString;
+        // Inline Markdown of the block being edited as rich text with one character per source character: the formatting
+        // shows while typing, the marks stay, greyed
+        #[qinvokable]
+        fn highlight(self: &Note, text: &QString, accent: &QString, muted: &QString) -> QString;
     }
 
     impl cxx_qt::Threading for Fili {}
@@ -237,6 +241,10 @@ impl qobject::Note {
     pub fn blocks(&self, markdown: &QString) -> QString {
         let d = doc::parse(&markdown.to_string());
         QString::from(&serde_json::to_string(&d.blocks).unwrap_or_default())
+    }
+
+    pub fn highlight(&self, text: &QString, accent: &QString, muted: &QString) -> QString {
+        QString::from(&doc::highlight(&text.to_string(), &accent.to_string(), &muted.to_string()))
     }
 
     pub fn html(&self, text: &QString, accent: &QString) -> QString {

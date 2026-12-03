@@ -544,6 +544,10 @@ FocusScope {
         }
         if (ctrl && k === Qt.Key_V && !shift)
             return paste(i, edit);
+        if (ctrl && !shift && (k === Qt.Key_B || k === Qt.Key_I || k === Qt.Key_E) && sourceKinds.indexOf(blocks.get(i).kind) < 0) {
+            wrapInline(edit, k === Qt.Key_B ? "**" : k === Qt.Key_I ? "_" : "`");
+            return true;
+        }
         if (ctrl && shift && (k === Qt.Key_Up || k === Qt.Key_Down)) {
             const pos = edit.cursorPosition;
             const to = k === Qt.Key_Up ? i - 1 : i + 2;
@@ -601,6 +605,17 @@ FocusScope {
             return true;
         }
         return false;
+    }
+
+    // Ctrl+B, Ctrl+I, Ctrl+E: the selection between marks (bold, italic, code), or a pair of marks around the cursor
+    function wrapInline(edit, mark) {
+        const a = edit.selectionStart, b = edit.selectionEnd;
+        edit.insert(b, mark);
+        edit.insert(a, mark);
+        if (a !== b)
+            edit.select(a + mark.length, b + mark.length);
+        else
+            edit.cursorPosition = a + mark.length;
     }
 
     // ---- "/" menu ----------------------------------------------------------------------------------------
@@ -669,7 +684,7 @@ FocusScope {
         }
         KineticScroll {}
 
-        // Where dragged blocks would land
+        // Where dragged blocks would land: in the middle of the gap between two blocks
         Rectangle {
             visible: ed.dragging && ed.dropAt >= 0
             z: 10
@@ -679,13 +694,33 @@ FocusScope {
             radius: 1
             color: FiliTheme.accentColor
             y: {
-                if (ed.dropAt < 0)
+                const n = blocks.count, d = ed.dropAt;
+                if (d < 0)
                     return 0;
-                const it = list.itemAtIndex(Math.min(ed.dropAt, blocks.count - 1));
-                if (!it)
-                    return 0;
-                return (ed.dropAt >= blocks.count ? it.y + it.height : it.y) - 1;
+                const next = d < n ? list.itemAtIndex(d) : null, prev = d > 0 ? list.itemAtIndex(d - 1) : null;
+                const top = next ? next.y + next.padTop : prev ? prev.y + prev.height : 0;
+                const bottom = prev ? prev.y + prev.height - prev.padBottom : top - 8;
+                return Math.round((top + bottom) / 2) - 1;
             }
+        }
+    }
+    // Image of the blocks being dragged: a slice of the editor grabbed when the drag starts
+    Item {
+        id: ghost
+        property real sourceTop: 0
+        property real sourceHeight: 0
+        visible: ed.dragging && ed.ghostUrl != ""
+        z: 20
+        x: 0
+        y: ed.ghostY
+        width: ed.width
+        height: sourceHeight
+        clip: true
+        opacity: 0.8
+        Image {
+            y: -ghost.sourceTop
+            source: ed.ghostUrl
+            cache: false
         }
     }
     FiliScrollBar {
@@ -727,13 +762,29 @@ FocusScope {
     }
 
     // ---- Moving blocks by their handle ---------------------------------------------------------------------
-    function dragStart(i) {
+    // The image of the dragged blocks follows the mouse, kept where it was grabbed
+    property url ghostUrl: ""
+    property real ghostY: 0
+    property real grabOffset: 0
+    function dragStart(i, scenePos) {
         if (!(blockMode && i >= selFrom && i <= selTo))
             selectBlocks(i, i);
+        const first = list.itemAtIndex(selFrom), last = list.itemAtIndex(selTo);
+        if (first) {
+            const top = first.mapToItem(ed, 0, 0).y;
+            const h = Math.min(last ? last.y + last.height - first.y : first.height, ed.height / 2);
+            grabOffset = ed.mapFromItem(null, scenePos.x, scenePos.y).y - top;
+            ghostY = top;
+            ghostUrl = "";
+            ed.grabToImage(r => { ghostUrl = r.url; });
+            ghost.sourceTop = top;
+            ghost.sourceHeight = h;
+        }
         dragging = true;
         dropAt = -1;
     }
     function dragMove(scenePos) {
+        ghostY = ed.mapFromItem(null, scenePos.x, scenePos.y).y - grabOffset;
         const p = list.mapFromItem(null, scenePos.x, scenePos.y);
         let j = list.indexAt(list.width / 2, list.contentY + p.y);
         if (j < 0) {
@@ -751,6 +802,7 @@ FocusScope {
             list.contentY = Math.min(list.contentHeight - list.height + list.originY, list.contentY + 12);
     }
     function dragEnd() {
+        ghostUrl = "";
         if (dropAt >= 0)
             moveBlocks(selFrom, selTo - selFrom + 1, dropAt);
         dragging = false;

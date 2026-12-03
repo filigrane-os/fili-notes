@@ -442,29 +442,8 @@ fn joins(b: &Block, next: &Block) -> bool {
 /// Inline Markdown of a block as the rich text a Qt Text item shows (the subset of HTML it knows): emphasis, strike, code,
 /// links and `[[wikilinks]]`, `==highlight==`, `#tags` in the accent colour. Hard breaks as Obsidian shows them.
 pub fn inline_html(text: &str, accent: &str) -> String {
-    let mut o = comrak::Options::default();
-    o.extension.strikethrough = true;
-    o.extension.autolink = true;
-    o.extension.wikilinks_title_after_pipe = true;
-    o.extension.highlight = true;
-    o.render.hardbreaks = true;
-    // The text of a block is never a block itself: a leading marker is taken literally
-    let first = text.lines().next().unwrap_or("");
-    let escaped = match list_item(first) {
-        Some(item) if item.number > 0 => {
-            let at = item.indent.len() + item.number.to_string().len();
-            format!("{}\\{}", &text[..at], &text[at..])
-        }
-        _ if heading(first).is_some()
-            || fence(first).is_some()
-            || first.trim_start().starts_with('>')
-            || rule(first)
-            || list_item(first).is_some() =>
-        {
-            format!("\\{}", text.trim_start())
-        }
-        _ => text.to_string(),
-    };
+    let o = inline_options();
+    let (escaped, _) = escape_block_marker(text);
     let html = comrak::markdown_to_html(&escaped, &o);
     let html = html.trim_end().trim_start_matches("<p>").trim_end_matches("</p>").replace("</p>\n<p>", "<br><br>");
     let html = html
@@ -473,6 +452,203 @@ pub fn inline_html(text: &str, accent: &str) -> String {
         .replace("<mark>", "<span style=\"background-color:#55ffd166\">")
         .replace("</mark>", "</span>");
     tags(&html, accent)
+}
+
+fn inline_options() -> comrak::Options<'static> {
+    let mut o = comrak::Options::default();
+    o.extension.strikethrough = true;
+    o.extension.autolink = true;
+    o.extension.wikilinks_title_after_pipe = true;
+    o.extension.highlight = true;
+    o.render.hardbreaks = true;
+    o
+}
+
+/// The text of a block is never a block itself: a leading marker ("# ", "- ", "1. ", "> "…) is escaped with a backslash.
+/// Gives the escaped text and the byte offset in the first line where the backslash was put.
+fn escape_block_marker(text: &str) -> (String, Option<usize>) {
+    let first = text.lines().next().unwrap_or("");
+    match list_item(first) {
+        Some(item) if item.number > 0 => {
+            let at = item.indent.len() + item.number.to_string().len();
+            (format!("{}\\{}", &text[..at], &text[at..]), Some(at))
+        }
+        _ if heading(first).is_some()
+            || fence(first).is_some()
+            || first.trim_start().starts_with('>')
+            || rule(first)
+            || list_item(first).is_some() =>
+        {
+            let at = leading_ws(first).len();
+            (format!("{}\\{}", &text[..at], &text[at..]), Some(at))
+        }
+        _ => (text.to_string(), None),
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Style {
+    bold: bool,
+    italic: bool,
+    strike: bool,
+    code: bool,
+    link: bool,
+    mark: bool,
+    marker: bool,
+    tag: bool,
+}
+
+/// Inline Markdown of the block being edited as rich text that keeps every character where it is (one character of the
+/// rich text for one of the source, a paragraph per line): emphasis, strike, code, links show as they will look, their
+/// marks (`**`, `_`, backticks, brackets) stay, greyed. The cursor positions of the TextEdit are those of the source.
+pub fn highlight(text: &str, accent: &str, muted: &str) -> String {
+    let (src, shift) = escape_block_marker(text);
+    let starts: Vec<usize> = std::iter::once(0).chain(text.match_indices('\n').map(|(i, _)| i + 1)).collect();
+    let mut st = vec![Style::default(); text.len()];
+    let arena = comrak::Arena::new();
+    let mut o = inline_options();
+    o.render.sourcepos = true;
+    let root = comrak::parse_document(&arena, &src, &o);
+    // Byte offset in `text` of a 1-based line and byte column of `src`
+    let at = |line: usize, col: usize| -> Option<usize> {
+        let mut c = col.checked_sub(1)?;
+        if line == 1 && let Some(k) = shift {
+            if c == k {
+                return None;
+            }
+            if c > k {
+                c -= 1;
+            }
+        }
+        Some(starts.get(line.checked_sub(1)?)? + c)
+    };
+    let range = |n: &comrak::nodes::AstNode| -> Option<(usize, usize)> {
+        let sp = n.data().sourcepos;
+        let s = at(sp.start.line, sp.start.column).or_else(|| at(sp.start.line, sp.start.column + 1))?;
+        let mut e = at(sp.end.line, sp.end.column)? + 1;
+        while e < text.len() && !text.is_char_boundary(e) {
+            e += 1;
+        }
+        (s < e && e <= text.len()).then_some((s, e))
+    };
+    use comrak::nodes::NodeValue as V;
+    for n in root.descendants() {
+        let value = n.data().value.clone();
+        let set: fn(&mut Style) = match value {
+            V::Strong(_) => |s| s.bold = true,
+            V::Emph(_) => |s| s.italic = true,
+            V::Strikethrough(_) => |s| s.strike = true,
+            V::Highlight => |s| s.mark = true,
+            V::Link(_) | V::WikiLink(_) | V::Image(_) => |s| s.link = true,
+            V::Code(_) => |s| s.code = true,
+            _ => continue,
+        };
+        let Some((s, e)) = range(n) else { continue };
+        for x in &mut st[s..e] {
+            set(x);
+        }
+        if let V::Code(_) = value {
+            // The backticks around the code
+            let ticks = text[s..e].chars().take_while(|c| *c == '`').count();
+            for k in (s..s + ticks).chain(e - ticks.min(e - s)..e) {
+                st[k].marker = true;
+            }
+            continue;
+        }
+        // Marks: what the node covers that none of its children does
+        let mut covered = vec![false; e - s];
+        for c in n.children() {
+            if let Some((cs, ce)) = range(c) {
+                for k in cs.max(s)..ce.min(e) {
+                    covered[k - s] = true;
+                }
+            }
+        }
+        for (k, cov) in covered.iter().enumerate() {
+            if !cov && text.as_bytes()[s + k] != b'\n' {
+                st[s + k].marker = true;
+            }
+        }
+    }
+    // #tags outside code
+    let b = text.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'#' && !st[i].code && (i == 0 || b[i - 1].is_ascii_whitespace()) {
+            let len = text[i + 1..]
+                .chars()
+                .take_while(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'))
+                .map(char::len_utf8)
+                .sum::<usize>();
+            if len > 0 && !text[i + 1..i + 1 + len].chars().all(|c| c.is_ascii_digit()) {
+                for x in &mut st[i..i + 1 + len] {
+                    x.tag = true;
+                }
+                i += 1 + len;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    let css = |s: &Style| -> String {
+        let mut c = String::new();
+        if s.bold {
+            c.push_str("font-weight:600;");
+        }
+        if s.italic {
+            c.push_str("font-style:italic;");
+        }
+        if s.strike {
+            c.push_str("text-decoration:line-through;");
+        }
+        if s.code {
+            c.push_str("font-family:'JetBrains Mono',monospace;");
+        }
+        if s.mark {
+            c.push_str("background-color:#55ffd166;");
+        }
+        if s.marker {
+            c.push_str(&format!("color:{muted};"));
+        } else if s.link || s.tag {
+            c.push_str(&format!("color:{accent};"));
+        }
+        c
+    };
+    let mut out = String::new();
+    for (n, line) in text.split('\n').enumerate() {
+        let base = starts[n];
+        out.push_str("<p style=\"margin:0px; -qt-block-indent:0; text-indent:0px; white-space:pre-wrap\">");
+        let mut run = String::new();
+        let mut cur: Option<Style> = None;
+        let flush = |out: &mut String, run: &mut String, cur: &Option<Style>| {
+            if run.is_empty() {
+                return;
+            }
+            let c = cur.map(|s| css(&s)).unwrap_or_default();
+            if c.is_empty() {
+                out.push_str(run);
+            } else {
+                out.push_str(&format!("<span style=\"{c}\">{run}</span>"));
+            }
+            run.clear();
+        };
+        for (k, ch) in line.char_indices() {
+            let s = st[base + k];
+            if cur != Some(s) {
+                flush(&mut out, &mut run, &cur);
+                cur = Some(s);
+            }
+            match ch {
+                '&' => run.push_str("&amp;"),
+                '<' => run.push_str("&lt;"),
+                '>' => run.push_str("&gt;"),
+                c => run.push(c),
+            }
+        }
+        flush(&mut out, &mut run, &cur);
+        out.push_str("</p>");
+    }
+    out
 }
 
 /// `#tag` outside markup and code, in the accent colour
@@ -614,5 +790,44 @@ mod tests {
         assert_eq!(inline_html("- not a list", "#f00"), "- not a list");
         assert_eq!(inline_html("1. not a list", "#f00"), "1. not a list");
         assert_eq!(inline_html("a\nb", "#f00"), "a<br />\nb");
+    }
+
+    // The rich text of the block being edited keeps every character of the source, in order
+    fn plain(html: &str) -> String {
+        let mut out = String::new();
+        let mut in_tag = false;
+        for c in html.replace("</p><p", "\n<p").chars() {
+            match c {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                c if !in_tag => out.push(c),
+                _ => {}
+            }
+        }
+        out.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    }
+
+    #[test]
+    fn highlighted_text_keeps_the_source_and_greys_the_marks() {
+        for t in [
+            "Some **bold** and __bold__, *it* _it_ ~~gone~~ `code` ==hi== [[Note|alias]] [a](http://x) #tag é **à**",
+            "# not a heading",
+            "1. not a list",
+            "a <b> & c\nsecond line",
+            "",
+            "**unclosed",
+        ] {
+            assert_eq!(plain(&highlight(t, "#a", "#m")), t, "{t:?}");
+        }
+        let h = highlight("x **bold** y", "#a", "#m");
+        assert!(h.contains("<span style=\"font-weight:600;color:#m;\">**</span><span style=\"font-weight:600;\">bold</span>"), "{h}");
+        let h = highlight("__b__", "#a", "#m");
+        assert!(h.contains("font-weight:600;\">b<"), "{h}");
+        let h = highlight("`c` [l](u) #t", "#a", "#m");
+        assert!(h.contains("color:#m;\">`</span>"), "{h}");
+        assert!(h.contains("color:#a;\">l</span>") && h.contains("color:#m;\">](u)</span>"), "{h}");
+        assert!(h.contains("color:#a;\">#t</span>"), "{h}");
+        let h = highlight("# h **b**", "#a", "#m");
+        assert!(h.contains("font-weight:600;\">b<"), "{h}");
     }
 }
