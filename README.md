@@ -20,3 +20,11 @@ make test-editor test-window    # the editor and the window driven by a script, 
 ```
 
 Plan: `docs/plan-fili-notes.md` of Filigrane. License GPL-3.0-or-later.
+
+## Weight
+
+Measured on each release (window with one note, resident memory, CPU idle over 20 s).
+
+| Version | RAM (RSS) | CPU idle |
+|---|---|---|
+| 0.1.0 | 96 MB | 0.0 % |
