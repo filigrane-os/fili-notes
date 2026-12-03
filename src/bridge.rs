@@ -141,6 +141,9 @@ pub mod qobject {
         fn create(self: Pin<&mut Vault>, folder: &QString) -> QString;
         #[qinvokable]
         fn daily(self: Pin<&mut Vault>) -> QString;
+        // The tour of Carnet (Welcome.md), written again if it is gone; never over a note of the user
+        #[qinvokable]
+        fn tour(self: Pin<&mut Vault>) -> QString;
         #[qinvokable]
         fn resolve(self: Pin<&mut Vault>, target: &QString) -> QString;
         #[qinvokable]
@@ -313,9 +316,10 @@ impl cxx_qt::Initialize for qobject::Fili {
     fn initialize(mut self: Pin<&mut Self>) {
         self.as_mut().rust_mut().light = read_light();
         self.as_mut().rust_mut().accent = QString::from(&read_accent());
-        let qt = self.qt_thread();
-        if let Some(dir) = theme::path().parent() {
-            watch_dir(dir.to_path_buf(), move || {
+        // The settings folder and the theme folders (a named theme edited in place)
+        for dir in theme::watch_dirs() {
+            let qt = self.qt_thread();
+            watch_dir(dir, move || {
                 qt.queue(|mut f| {
                     let rev = f.settings_rev.wrapping_add(1);
                     f.as_mut().rust_mut().settings_rev = rev;
@@ -347,7 +351,26 @@ impl cxx_qt::Initialize for qobject::Fili {
     }
 }
 
+// The tour of Carnet, written into an empty vault and by Help > Carnet Tour. A feature that changes updates it (a test of
+// main.rs checks the shortcuts of the menu).
 const WELCOME: &str = include_str!("../data/Welcome.md");
+
+fn write_tour(root: &std::path::Path) -> Result<PathBuf, String> {
+    use std::io::Write;
+    let path = root.join("Welcome.md");
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+    {
+        Ok(mut file) => file
+            .write_all(WELCOME.as_bytes())
+            .map_err(|e| e.to_string())?,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e.to_string()),
+    }
+    Ok(path)
+}
 
 impl qobject::Fili {
     pub fn theme_json(&self) -> QString {
@@ -623,6 +646,11 @@ impl qobject::Vault {
     pub fn daily(self: Pin<&mut Self>) -> QString {
         let folder = theme::setting("daily_folder").unwrap_or_default();
         let result = self.vault.daily(&folder, &vault::today());
+        self.changed(result)
+    }
+
+    pub fn tour(self: Pin<&mut Self>) -> QString {
+        let result = write_tour(&vault_root());
         self.changed(result)
     }
 

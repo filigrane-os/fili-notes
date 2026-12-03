@@ -1,25 +1,99 @@
+---
+tags: [welcome]
+---
+
 # Welcome to Carnet
 
-Carnet keeps your notes as plain **Markdown** files, edited as *blocks*. Hover a block: the handle on its left moves it, the `+` adds a block below.
+Carnet keeps your notes as plain **Markdown** files, edited as *blocks*. This note shows what it can do: change it as you like, or move it to the trash. *Help > Carnet Tour* brings it back.
 
-## Try it
+Your notes are in `~/Notes`. To use another folder, such as an Obsidian vault, set `vault = "..."` in `~/.config/filigrane/fili-notes.toml`.
 
-- [ ] Type `/` at the start of an empty block to pick a kind of block
-- [ ] Type `# `, `- `, `1. `, `[] `, `> ` or a code fence to turn a block into a heading, a list, a task, a quote, code
-- [x] Press Enter to split a block, Backspace at its start to merge it with the one above
-- Drag across several blocks to select them, then copy, cut or delete them
+## Blocks
+
+Every paragraph, title or list item is a block. Hover one: the handle on its left moves it, the `+` adds a block below.
+
+- Type `/` at the start of an empty line to pick a kind of block
+- Or type `# `, `- `, `1. `, `[] `, `> `, a code fence or `---`
+- Drag across several blocks to select them, then copy, cut, delete or duplicate them (Ctrl+D)
   - Tab and Shift+Tab indent a list item
+- Enter splits a block, Backspace at its start joins it to the one above
+
+## Text
+
+**Bold**, *italic*, ~~struck~~, ==highlighted==, `inline code`, a [web link](https://voidlinux.org) and a #welcome tag. In the block you are writing, the marks stay visible, greyed, and the style applies as you type.
+
+## Lists and tasks
+
+1. First
+2. Second
+
+- [ ] Tick this box
+- [ ] Drag this task above the other one
+- [x] Open Carnet
+
+## Quotes, callouts, code
+
+> A quote.
 
 > [!tip] Obsidian
-> A folder of notes written by Carnet opens in Obsidian, and the other way round: [[links]], #tags, callouts.
+> The folder of your notes opens in Obsidian, and an Obsidian vault opens in Carnet.
 
-```rust
-fn main() {
-    println!("code keeps its own lines");
-}
+```sh
+fili-notes vault              # the folder of the notes
+fili-notes ctl state          # the note shown
+fili-notes ctl action today   # today's note
 ```
+
+Tables are kept and edited as Markdown:
+
+| Block | Typed as |
+|---|---|
+| Heading | `# ` |
+| To-do | `[] ` |
 
 ---
 
-1. Ctrl+Z and Ctrl+Shift+Z undo and redo across blocks
-2. Every change is saved to the file as you type
+## Links between notes
+
+Type two opening brackets to link a note: its name is suggested. A link to a note that does not exist yet creates it: try [[My first note]]. At the bottom of a note, **Mentioned in** lists the notes that link to it.
+
+## Finding your way
+
+- The sidebar shows all notes, today's note, your folders and your tags
+- The field at the top of the list filters the notes shown; the search of the header reads their whole text
+- The chevrons of the header go back and forward through the notes you visited
+- The title at the top of a note renames its file
+- The switch in the header shows the Markdown source
+- A note changed by another program is never overwritten: your edits go to a "conflict" copy beside it
+
+## Shortcuts
+
+Notes
+
+- Ctrl+N: new note
+- Ctrl+T: today's note
+- F2: rename the note
+- Delete: move to the trash, when the list has the focus
+- Ctrl+W: close the window
+
+Moving around
+
+- Ctrl+F: search all notes
+- Ctrl+Shift+F: filter the list
+- Alt+Left and Alt+Right: back and forward
+- Alt+Up and Alt+Down: previous and next note of the list
+- Ctrl+1: all notes
+- F5: read the folder again
+
+Writing
+
+- Ctrl+B: bold. Ctrl+I: italic. Ctrl+E: inline code
+- Ctrl+Z: undo. Ctrl+Shift+Z: redo
+- Ctrl+Shift+Up and Ctrl+Shift+Down: move the block
+- Esc: select the block, then Shift+Up or Down to extend
+
+Window
+
+- Ctrl+B, when not writing: fold the sidebar
+- Ctrl+Shift+E: Markdown source
+- Ctrl+Shift+L: debug logs

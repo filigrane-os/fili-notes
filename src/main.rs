@@ -207,6 +207,26 @@ mod tests {
         }
     }
 
+    // The tour (data/Welcome.md) is what a new user reads: a shortcut added to the menu goes there too
+    #[test]
+    fn the_tour_names_every_shortcut_of_the_menu() {
+        let tour = read("data/Welcome.md");
+        let menu = read("shell/appmenu/fili-notes.json");
+        let keys: Vec<&str> = menu
+            .split("\"keys\": \"")
+            .skip(1)
+            .filter_map(|r| r.split('"').next())
+            .collect();
+        assert!(keys.len() > 10, "no shortcuts read from the menu");
+        for k in keys {
+            // The window panel is every application's, not a thing of Carnet
+            assert!(
+                k == "Ctrl+Shift+W" || tour.contains(k),
+                "data/Welcome.md does not name {k}"
+            );
+        }
+    }
+
     // A QML file that build.rs does not list is "type not found" at run time
     #[test]
     fn every_qml_file_is_listed_in_build_rs() {

@@ -25,6 +25,7 @@ fn main() {
                 "qml/BlockRow.qml",
                 "qml/SlashMenu.qml",
                 "qml/SourceView.qml",
+                "qml/ListFilter.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")

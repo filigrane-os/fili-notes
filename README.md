@@ -8,6 +8,9 @@ of every Filigrane window. No database, no daemon, no web engine.
 - A block the user did not change is written back byte for byte.
 - A file changed by another program is never overwritten: unsaved edits go to a "(conflict)" copy beside it.
 
+The tour a new user reads is `data/Welcome.md`: a change of feature updates it in the same commit (a test checks that it
+names every shortcut of the menu).
+
 ## Build
 
 Needs Qt 6 (Quick).

@@ -63,6 +63,15 @@
       "keys": "Ctrl+F"
     },
     {
+      "name": "filter",
+      "label": "Filter the List",
+      "keys": "Ctrl+Shift+F"
+    },
+    {
+      "name": "tour",
+      "label": "Carnet Tour"
+    },
+    {
       "name": "refresh",
       "label": "Read the Folder Again",
       "keys": "F5"

@@ -57,6 +57,15 @@ ApplicationWindow {
     property string filter: Fili.uiState("filter")
     property string query: ""
     property var notes: []
+    // The filter above the list, on what the list shows (title, excerpt, folder)
+    property string listFilter: ""
+    function plain(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); }
+    readonly property var listed: {
+        const words = plain(listFilter).split(/\s+/).filter(w => w !== "");
+        if (words.length === 0)
+            return notes;
+        return notes.filter(n => { const text = plain(n.title + " " + n.excerpt + " " + n.folder); return words.every(w => text.indexOf(w) >= 0); });
+    }
     property var folders: []
     property var tags: []
     property int total: 0
@@ -96,6 +105,7 @@ ApplicationWindow {
     onQueryChanged: notes = JSON.parse(vault.view(query, filter))
     function setFilter(f) {
         filter = f;
+        listFilter = "";
         Fili.setUiState("filter", f);
         notes = JSON.parse(vault.view(query, filter));
         list.positionViewAtBeginning();
@@ -148,7 +158,7 @@ ApplicationWindow {
         if (view === "source")
             source.open();
         editor.backlinks = path !== "" ? JSON.parse(vault.backlinks(path)) : [];
-        const i = notes.findIndex(n => n.path === path);
+        const i = listed.findIndex(n => n.path === path);
         if (i >= 0)
             list.positionViewAtIndex(i, ListView.Contain);
         Qt.callLater(publishContext);
@@ -169,6 +179,7 @@ ApplicationWindow {
         if (query !== "") {
             search.text = "";
         }
+        listFilter = "";
         if (filter.startsWith("tag:"))
             setFilter("");
         const folder = filter.startsWith("folder:") ? filter.slice(7) : "";
@@ -204,7 +215,7 @@ ApplicationWindow {
     }
     function trash() {
         const path = note, name = noteName;
-        const at = notes.findIndex(n => n.path === path);
+        const at = listed.findIndex(n => n.path === path);
         // Written first, so that the trash holds what is on screen
         current.saveNow();
         if (current.pending)
@@ -222,16 +233,16 @@ ApplicationWindow {
         past = past.filter(x => x !== path);
         ahead = ahead.filter(x => x !== path);
         notice = Fili.tr("Moved to the trash: %1").replace("%1", name);
-        if (notes.length > 0)
-            openNote(notes[Math.max(0, Math.min(at, notes.length - 1))].path);
+        if (listed.length > 0)
+            openNote(listed[Math.max(0, Math.min(at, listed.length - 1))].path);
         else
             Qt.callLater(publishContext);
     }
     function step(n) {
-        if (notes.length === 0)
+        if (listed.length === 0)
             return;
-        const at = notes.findIndex(x => x.path === note);
-        openNote(notes[Math.max(0, Math.min(notes.length - 1, at < 0 ? 0 : at + n))].path);
+        const at = listed.findIndex(x => x.path === note);
+        openNote(listed[Math.max(0, Math.min(listed.length - 1, at < 0 ? 0 : at + n))].path);
     }
     function showView(v) {
         if (v === view)
@@ -295,10 +306,12 @@ ApplicationWindow {
         "rename-note": { on: () => win.note !== "", run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
         "trash-note": { on: () => win.note !== "", run: () => win.trash() },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
+        "filter": { on: () => win.listShown, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
+        "tour": { on: () => true, run: () => { search.text = ""; win.setFilter(""); win.openAnswer(vault.tour()); } },
         "refresh": { on: () => true, run: () => { current.checkDisk(); win.rescan(); } },
         "show-all": { on: () => true, run: () => win.setFilter("") },
-        "next-note": { on: () => win.notes.length > 0, run: () => win.step(1) },
-        "previous-note": { on: () => win.notes.length > 0, run: () => win.step(-1) },
+        "next-note": { on: () => win.listed.length > 0, run: () => win.step(1) },
+        "previous-note": { on: () => win.listed.length > 0, run: () => win.step(-1) },
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
         "toggle-source": { on: () => win.note !== "", run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
@@ -340,7 +353,7 @@ ApplicationWindow {
             else if (verb === "actions")
                 answer = { ok: true, actions: Object.keys(win.actions).map(n => ({ name: n, enabled: win.actions[n].on() })) };
             else if (verb === "state")
-                answer = { ok: true, vault: vault.root(), note: win.note, filter: win.filter, query: win.query, view: win.view, shown: win.notes.length, total: win.total };
+                answer = { ok: true, vault: vault.root(), note: win.note, filter: win.filter, query: win.query, listFilter: win.listFilter, view: win.view, shown: win.listed.length, total: win.total };
             else if (verb === "open") {
                 win.current.saveNow();
                 win.rescan();
@@ -361,6 +374,7 @@ ApplicationWindow {
     Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }
     Shortcut { sequence: "Delete"; enabled: list.activeFocus; onActivated: win.runAction("trash-note") }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
+    Shortcut { sequence: "Ctrl+Shift+F"; onActivated: win.runAction("filter") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("show-all") }
     Shortcut { sequence: "Alt+Left"; onActivated: win.runAction("back") }
@@ -434,7 +448,7 @@ ApplicationWindow {
                 }
                 Text {
                     width: parent.width
-                    text: win.query !== "" ? Fili.tr("%1 of %2").replace("%1", win.notes.length).replace("%2", win.total) : win.countText(win.notes.length)
+                    text: win.query !== "" || (win.listShown && win.listFilter !== "") ? Fili.tr("%1 of %2").replace("%1", win.listed.length).replace("%2", win.total) : win.countText(win.notes.length)
                     elide: Text.ElideRight
                     font.family: FiliTheme.mono
                     font.pixelSize: FiliTheme.sizeSmall
@@ -478,7 +492,7 @@ ApplicationWindow {
                 anchors { right: liaButton.visible ? liaButton.left : windowButton.visible ? windowButton.left : parent.right; rightMargin: liaButton.visible || windowButton.visible ? FiliTheme.space3 : FiliTheme.margin; verticalCenter: parent.verticalCenter }
                 placeholder: Fili.tr("Search")
                 onTextChanged: win.query = text
-                onAccepted: if (win.notes.length > 0) win.openNote(win.notes[0].path)
+                onAccepted: if (win.listed.length > 0) win.openNote(win.listed[0].path)
                 onActiveFocusChanged: if (!activeFocus && text === "") win.searching = false
             }
             FiliViewSwitch {
@@ -569,11 +583,24 @@ ApplicationWindow {
             visible: win.listShown
             width: win.listShown ? Math.max(200, Math.min(300, (win.width - side.width) * 0.3)) : 0
             Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: FiliTheme.borderWidth; color: FiliTheme.divider }
+            ListFilter {
+                id: listFilterField
+                anchors { left: parent.left; right: parent.right; rightMargin: FiliTheme.borderWidth; top: parent.top }
+                placeholder: Fili.tr("Filter…")
+                onTextChanged: win.listFilter = text
+                onAccepted: if (win.listed.length > 0) { win.openNote(win.listed[0].path); list.forceActiveFocus(); }
+                onDown: { list.forceActiveFocus(); win.step(0); }
+                // Set from outside: another list of the sidebar, a new note, `ctl action filter WORDS`
+                Connections {
+                    target: win
+                    function onListFilterChanged() { if (listFilterField.text !== win.listFilter) listFilterField.text = win.listFilter; }
+                }
+            }
             ListView {
                 id: list
-                anchors { fill: parent; rightMargin: FiliTheme.borderWidth }
+                anchors { top: listFilterField.bottom; bottom: parent.bottom; left: parent.left; right: parent.right; rightMargin: FiliTheme.borderWidth }
                 clip: true
-                model: win.notes
+                model: win.listed
                 boundsBehavior: Flickable.StopAtBounds
                 activeFocusOnTab: true
                 KineticScroll {}
@@ -638,10 +665,10 @@ ApplicationWindow {
             }
             FiliScrollBar { flick: list; anchors { top: list.top; bottom: list.bottom; right: list.right } }
             FiliEmptyState {
-                anchors.fill: parent
-                visible: win.notes.length === 0
+                anchors.fill: list
+                visible: win.listed.length === 0
                 markWidth: 0
-                text: win.query !== "" ? Fili.tr("No note matches this search") : Fili.tr("No note here")
+                text: win.query !== "" || win.listFilter !== "" ? Fili.tr("No note matches this search") : Fili.tr("No note here")
             }
         }
 

@@ -60,6 +60,8 @@ Item {
         () => { w.runAction("back"); check("back", rel(), "Later.md"); w.runAction("back"); check("back again", rel(), "a.md"); check("nothing further", w.past.length, 0); },
         () => { w.runAction("forward"); check("forward", rel(), "Later.md"); w.rename("Moved"); w.runAction("back"); w.runAction("forward"); check("the history follows a rename", rel(), "Moved.md"); },
         () => { w.openNote(root + "/a.md"); check("a new visit forgets what was ahead", w.ahead.length, 0); },
+        () => { const all = w.notes.length; w.listFilter = "zzz-nothing"; check("the list filter hides", w.listed.length, 0); w.listFilter = "MOVÉD"; check("whatever the case and accents", w.listed.map(n => n.title).join(","), "Moved"); check("the folder is untouched", w.notes.length, all); w.setFilter(""); check("cleared by the sidebar", w.listFilter, ""); },
+        () => { w.runAction("tour"); check("the tour", rel(), "Welcome.md"); check("with its content", file("Welcome.md").indexOf("# Welcome to Carnet") > 0, true); Note.writeText(w.note, "my own\n"); w.openNote(root + "/a.md"); w.runAction("tour"); check("never written over", file("Welcome.md"), "my own\n"); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]
     Timer {
