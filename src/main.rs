@@ -7,6 +7,7 @@ mod ctl;
 mod doc;
 mod i18n;
 mod logs;
+mod props;
 mod state;
 mod theme;
 mod vault;

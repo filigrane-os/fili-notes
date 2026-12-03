@@ -193,6 +193,13 @@ pub mod qobject {
         #[qinvokable]
         fn save(self: &Note, path: &QString, json: &QString) -> QString;
         // Date and size of a file, to notice a change made by another program; "" when it is gone
+        // The properties of a front matter, JSON [{key, kind, value, items}], and the front matter after an edit
+        // ({"add"}, {"value": [i, text]}, {"items": [i, [...]]}, {"check": [i, bool]}, {"name": [i, text]}, {"remove": i})
+        #[qinvokable]
+        fn properties(self: &Note, text: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "editProperties"]
+        fn edit_properties(self: &Note, text: &QString, change: &QString) -> QString;
         #[qinvokable]
         fn stamp(self: &Note, path: &QString) -> QString;
         // A free name beside a note, for the copy kept when the file changed under the window
@@ -235,7 +242,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{doc, i18n, logs, state, theme, vault, window};
+use crate::{doc, i18n, logs, props, state, theme, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -840,6 +847,20 @@ impl qobject::Note {
         let result = doc_of(json)
             .and_then(|d| vault::write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
         QString::from(&result.err().unwrap_or_default())
+    }
+
+    pub fn properties(&self, text: &QString) -> QString {
+        let list = props::read(&text.to_string());
+        QString::from(&serde_json::to_string(&list).unwrap_or_default())
+    }
+
+    pub fn edit_properties(&self, text: &QString, change: &QString) -> QString {
+        let text = text.to_string();
+        let out = match serde_json::from_str::<props::Edit>(&change.to_string()) {
+            Ok(change) => props::edit(&text, &change),
+            Err(_) => text,
+        };
+        QString::from(&out)
     }
 
     pub fn stamp(&self, path: &QString) -> QString {

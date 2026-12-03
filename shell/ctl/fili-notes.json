@@ -59,6 +59,11 @@
       "keys": "F2"
     },
     {
+      "name": "add-property",
+      "label": "Add Property",
+      "keys": "Ctrl+;"
+    },
+    {
       "name": "toggle-pin",
       "label": "Pin or Unpin Note",
       "keys": "Ctrl+Shift+P"

@@ -475,6 +475,9 @@ FocusScope {
         Qt.callLater(() => updateSlash(i + 1, "/"));
     }
     function moveBlocks(from, n, to) {
+        // The properties stay first
+        if (hasProperties && (from === 0 || to === 0))
+            return;
         if (to >= from && to <= from + n)
             return;
         const dest = to > from ? to - n : to;
@@ -698,7 +701,7 @@ FocusScope {
         if (shift || ctrl)
             return false;
         const it = list.itemAtIndex(i);
-        if (k === Qt.Key_Up && firstLine && i === 0 && showTitle) {
+        if (k === Qt.Key_Up && firstLine && (i === 0 || i === 1 && hasProperties) && showTitle) {
             focusTitle();
             return true;
         }
@@ -754,6 +757,44 @@ FocusScope {
             selectBlocks(current, current);
         if (blockMode)
             duplicateSelection();
+    }
+
+    // ---- Properties (front matter), always the first block ---------------------------------------------------
+    readonly property bool hasProperties: blocks.count > 0 && blocks.get(0).kind === "front"
+    // A change of a field: one undo step; the last property gone, so is the block
+    function editProperties(i, change) {
+        const before = blocks.get(i).text;
+        const text = Note.editProperties(before, JSON.stringify(change));
+        if (text === before)
+            return;
+        if (text === "") {
+            blocks.remove(i);
+            if (blocks.count === 0)
+                blocks.append(blank("para"));
+        } else {
+            setFields(i, { text: text });
+        }
+        changed("struct", i);
+    }
+    // A new property, its name ready to be typed
+    function addProperty() {
+        if (!loaded)
+            return;
+        if (!hasProperties) {
+            const b = blank("front");
+            b.text = Note.editProperties("", JSON.stringify("add"));
+            blocks.insert(0, b);
+            changed("struct", 0);
+        } else {
+            editProperties(0, "add");
+        }
+        const last = JSON.parse(Note.properties(blocks.get(0).text)).length - 1;
+        Qt.callLater(() => {
+            list.positionViewAtBeginning();
+            const row = list.itemAtIndex(0);
+            if (row)
+                Qt.callLater(row.editName, last);
+        });
     }
 
     // ---- "/" menu ----------------------------------------------------------------------------------------
@@ -843,6 +884,23 @@ FocusScope {
             function edit() {
                 title.forceActiveFocus();
                 title.selectAll();
+            }
+            // Over the name of a note without properties
+            HoverHandler { id: headHover }
+            Text {
+                x: ed.columnX
+                y: 8
+                visible: ed.showTitle && ed.loaded && !ed.hasProperties && headHover.hovered
+                text: "+ " + FiliHost.tr("Add property")
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: addArea.containsMouse ? FiliTheme.text : FiliTheme.muted
+                MouseArea {
+                    id: addArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    onClicked: ed.addProperty()
+                }
             }
             TextEdit {
                 id: title

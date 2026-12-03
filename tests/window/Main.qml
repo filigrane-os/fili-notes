@@ -68,6 +68,10 @@ Item {
         () => { check("unpinned", file("Goal.md"), "target more again\n"); w.runAction("new-from-template"); check("no template: says so", w.notice !== "", true); Note.writeText(root + "/Meeting tpl.md", ""); check("capture", w.capture("a thought\nsecond line").ok, true); },
         () => { w.openToday(); check("in today's note", /- \d\d:\d\d a thought\n  second line\n$/.test(file(rel())), true); type("\u00a0typed"); w.capture("later"); },
         () => { check("capture keeps what was being typed", /typed/.test(file(rel())) && /later\n$/.test(file(rel())), true); },
+        () => { Note.writeText(root + "/Props.md", "body\n"); w.rescan(); w.openNote(root + "/Props.md"); w.runAction("add-property"); },
+        () => { w.current.editProperties(0, { name: [0, "tags"] }); w.current.editProperties(0, { items: [0, ["x", "y"]] }); w.runAction("add-property"); },
+        () => { w.current.editProperties(0, { name: [1, "done"] }); w.current.editProperties(0, { value: [1, "false"] }); w.current.editProperties(0, { check: [1, true] }); w.current.saveNow(); check("properties written as front matter", file("Props.md"), "---\ntags: [x, y]\ndone: true\n---\n\nbody\n"); w.current.moveBlocks(1, 1, 0); check("nothing goes above them", w.current.model.get(0).kind, "front"); },
+        () => { w.current.editProperties(0, { remove: 1 }); w.current.editProperties(0, { remove: 0 }); w.current.saveNow(); check("the last one takes the block with it", file("Props.md"), "body\n"); w.current.undo(); w.current.saveNow(); check("undo brings it back", file("Props.md").indexOf("tags: [x, y]") > 0, true); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]
     Timer {

@@ -18,6 +18,10 @@ Every paragraph, title or list item is a block. Hover one: the handle on its lef
   - Tab and Shift+Tab indent a list item
 - Enter splits a block, Backspace at its start joins it to the one above
 
+## Properties
+
+The fields above a note are its properties (the front matter Obsidian reads): add one with *Add property* (Ctrl+;), then type its name and its value. `true` or `false` makes a check box, `[a, b]` a list, and `tags` is always a list.
+
 ## Text
 
 **Bold**, *italic*, ~~struck~~, ==highlighted==, `inline code`, a [web link](https://voidlinux.org) and a #welcome tag. In the block you are writing, the marks stay visible, greyed, and the style applies as you type.
@@ -82,6 +86,7 @@ Notes
 - Ctrl+T: today's note
 - Ctrl+Shift+N: new note from a template
 - Ctrl+Shift+P: pin or unpin the note
+- Ctrl+;: add a property
 - F2: rename the note
 - Delete: move to the trash, when the list has the focus
 - Ctrl+W: close the window

@@ -27,6 +27,7 @@ fn main() {
                 "qml/SourceView.qml",
                 "qml/ListFilter.qml",
                 "qml/Capture.qml",
+                "qml/Properties.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")

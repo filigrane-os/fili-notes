@@ -15,6 +15,7 @@ Item {
 
     readonly property string kind: model.kind
     readonly property bool mono: kind === "code" || kind === "table" || kind === "front"
+    readonly property bool properties: kind === "front"
     readonly property bool listy: kind === "bullet" || kind === "number" || kind === "todo"
     readonly property bool boxed: kind === "code" || kind === "callout" || kind === "front"
     readonly property bool selected: editor.blockMode && index >= editor.selFrom && index <= editor.selTo
@@ -92,7 +93,7 @@ Item {
         x: row.editor.columnX + row.indentPx - row.markerWidth - width - 6
         y: row.firstLine - height / 2
         spacing: 0
-        visible: (hover.hovered && !row.editor.dragging) || drag.active
+        visible: !row.properties && ((hover.hovered && !row.editor.dragging) || drag.active)
         Text {
             width: 22
             height: 24
@@ -215,8 +216,22 @@ Item {
                     }
                 }
 
+                Loader {
+                    id: fields
+                    width: parent.width
+                    active: row.properties
+                    visible: active
+                    sourceComponent: Properties {
+                        width: fields.width
+                        source: row.model.text
+                        editor: row.editor
+                        blockIndex: row.index
+                    }
+                }
+
                 Item {
                     id: textBox
+                    visible: !row.properties
                     width: parent.width
                     height: Math.max(metrics.height, row.editing || row.mono ? edit.contentHeight : preview.contentHeight)
 
@@ -282,7 +297,7 @@ Item {
                     TextEdit {
                         id: edit
                         width: parent.width
-                        visible: row.editing || row.mono
+                        visible: row.editing || row.mono && !row.properties
                         color: row.textColor
                         font.family: row.mono ? FiliTheme.mono : FiliTheme.font
                         font.pixelSize: row.fontSize
@@ -369,7 +384,17 @@ Item {
 
     // ---- Used by the editor --------------------------------------------------------------------------------
     // Edit at a character position (-1: the end); a divider has no text: it is selected instead
+    function editName(i) {
+        if (fields.item)
+            fields.item.editName(i);
+    }
     function focusAt(pos) {
+        // The properties have their own fields: the keys that arrive here go on to the text
+        if (properties) {
+            if (editor.model.count > index + 1)
+                editor.focusBlock(index + 1, 0);
+            return;
+        }
         if (kind === "rule") {
             editor.selectBlocks(index, index);
             return;
@@ -379,6 +404,10 @@ Item {
     }
     // Edit at the horizontal place `x` (editor coordinates), on the first or the last line
     function focusAtX(x, last) {
+        if (properties) {
+            focusAt(0);
+            return;
+        }
         if (kind === "rule") {
             editor.selectBlocks(index, index);
             return;

@@ -372,6 +372,7 @@ ApplicationWindow {
         "new-note": { on: () => true, run: () => win.newNote() },
         "today": { on: () => true, run: () => win.openToday() },
         "rename-note": { on: () => win.note !== "", run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
+        "add-property": { on: () => win.note !== "", run: () => { win.showView("blocks"); editor.addProperty(); } },
         "toggle-pin": { on: () => win.note !== "", run: () => win.togglePin() },
         "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },
         "capture": { on: () => true, run: () => Fili.openCapture() },
@@ -448,6 +449,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
     Shortcut { sequence: "Ctrl+Shift+N"; onActivated: win.runAction("new-from-template") }
+    Shortcut { sequence: "Ctrl+;"; onActivated: win.runAction("add-property") }
     Shortcut { sequence: "Ctrl+Shift+P"; onActivated: win.runAction("toggle-pin") }
     Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }
     Shortcut { sequence: "Delete"; enabled: list.activeFocus; onActivated: win.runAction("trash-note") }
