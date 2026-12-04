@@ -78,7 +78,13 @@ Window {
         () => { ed.saveNow(); src.open(); check("source view shows the file", src.children[0].contentItem.children[0].text, original); },
         () => { const e = src.children[0].contentItem.children[0]; e.insert(e.length, "\nadded\n"); src.saveNow(); ed.reload(); },
         () => { check("back to blocks reads the source edit", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end|para:added"); ed.undo(); },
-        () => { check("the source edit is one undo step", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.saveNow(); check("and the file follows", read(), original); }
+        () => { check("the source edit is one undo step", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.saveNow(); check("and the file follows", read(), original); },
+        // Text without a file (a message being written), and what is sent
+        () => { ed.openText("---\na: secret\n---\n\nHello **you** [[Page|there]]\n"); },
+        () => { check("text opened without a file", ed.model.get(1).text, "Hello **you** [[Page|there]]"); edit(1).insert(edit(1).length, "!"); },
+        () => { check("given back as Markdown", ed.text(), "---\na: secret\n---\n\nHello **you** [[Page|there]]!\n"); check("nothing waits to be written", ed.pending, false); ed.saveNow(); check("the file is not touched", read(), original); },
+        () => { const out = JSON.parse(FiliMarkdown.convert(ed.text(), "")); check("converted to HTML", out.html.indexOf("<strong>you</strong> there!") > 0, true); check("without the properties", out.html.indexOf("secret") + out.text.indexOf("secret"), -2); ed.undo(); },
+        () => { check("undo works in memory", ed.model.get(1).text, "Hello **you** [[Page|there]]"); }
     ]
     Timer {
         interval: 120
