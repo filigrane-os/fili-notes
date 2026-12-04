@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1
+
+- Theme: fili-ui 0.20.0 (the theme's colours by name, secondary and info roles).
+
 ## 0.1.0
 
 First version: the notes of Filigrane.
