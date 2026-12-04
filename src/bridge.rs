@@ -36,6 +36,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "sendCapture"]
         fn send_capture(self: &Fili, thought: &QString) -> QString;
+        // What the capture window starts with (`capture --selection`)
+        #[qinvokable]
+        #[cxx_name = "capturePrefill"]
+        fn capture_prefill(self: &Fili) -> QString;
         // The capture window, a process of its own
         // The people of Rolodex starting with `prefix`, JSON [{name, hint, insert}]
         #[qinvokable]
@@ -382,6 +386,10 @@ impl qobject::Fili {
         QString::from(i18n::tr(&text.to_string()))
     }
 
+    pub fn capture_prefill(&self) -> QString {
+        QString::from(PREFILL.get().map_or("", String::as_str))
+    }
+
     pub fn send_capture(&self, thought: &QString) -> QString {
         QString::from(
             &deliver_capture(&thought.to_string())
@@ -594,6 +602,8 @@ fn daily_settings() -> (String, String) {
         theme::setting("daily_template").unwrap_or_else(|| format!("{}/Daily", templates_folder())),
     )
 }
+
+pub static PREFILL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
 fn capture_into(vault: &vault::Vault, thought: &str) -> Result<PathBuf, String> {
     let (folder, template) = daily_settings();

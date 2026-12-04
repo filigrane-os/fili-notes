@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- `fili-notes capture --selection`: the text selected in any application, or the files chosen in Casier, proposed for
+  today's note with where they come from.
+
 ## 0.1.0
 
 First version: the notes of Filigrane.

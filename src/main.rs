@@ -23,7 +23,7 @@ fn main() {
         }
         Some("-h" | "--help") => {
             println!(
-                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
+                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes capture --selection                     propose what is selected in the focused application\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
                 env!("CARGO_PKG_VERSION")
             );
             return;
@@ -43,7 +43,7 @@ fn main() {
             return;
         }
         // A thought given on the command line is added at once; without one, the small window asks for it
-        Some("capture") if args.len() > 2 => {
+        Some("capture") if args.len() > 2 && args[2] != "--selection" => {
             if let Err(e) = bridge::deliver_capture(&args[2..].join(" ")) {
                 eprintln!("fili-notes capture: {e}");
                 std::process::exit(1);
@@ -53,6 +53,10 @@ fn main() {
         _ => {}
     }
     let capture = args.get(1).is_some_and(|a| a == "capture");
+    // `capture --selection`: asked now, while the application it comes from still has the focus
+    if capture && args.get(2).is_some_and(|a| a == "--selection") {
+        let _ = bridge::PREFILL.set(links::selection());
+    }
     // One window: a second launch brings it to the front (on the note given)
     if let Some(pid) = ctl::windows().first().filter(|_| !capture) {
         let file = bridge::start_file_of(&args[1..]);

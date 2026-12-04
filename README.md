@@ -8,6 +8,8 @@ of every Filigrane window. No database, no daemon, no web engine.
 - Settings of `fili-notes.toml`, all optional: `vault`, `daily_folder`, `templates_folder` (`Templates`), `daily_template`
   (`Templates/Daily`).
 - `fili-notes capture [TEXT]` adds a thought to today's note (a small floating window without TEXT).
+- `fili-notes capture --selection` opens that window with what is selected in the focused application (text, or files of
+  Casier) and its source: "Add to Note".
 - A block the user did not change is written back byte for byte.
 - A file changed by another program is never overwritten: unsaved edits go to a "(conflict)" copy beside it.
 

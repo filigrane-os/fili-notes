@@ -129,9 +129,101 @@ pub fn remind(when: &str, title: &str, note: &str) -> Result<(), String> {
     }
 }
 
+/// A selection is a thought, not a book
+const SELECTION_LIMIT: usize = 20_000;
+
+fn file_link(path: &str) -> String {
+    let name: String = path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or(path)
+        .chars()
+        .filter(|c| !matches!(c, '[' | ']') && !c.is_control())
+        .collect();
+    let mut address = String::from("file://");
+    for b in path.bytes() {
+        if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
+            address.push(b as char);
+        } else {
+            address.push_str(&format!("%{b:02X}"));
+        }
+    }
+    format!("[{name}]({address})")
+}
+
+/// What "Add to Note" proposes: the files chosen in the application, else the text selected, then where it comes from.
+/// `context`: the answer of `fili-context`. Empty when nothing is selected.
+pub fn note_of(selected_text: &str, context: &serde_json::Value) -> String {
+    let files: Vec<String> = context["selection"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|v| v.as_str())
+        .filter(|p| p.starts_with('/'))
+        .map(file_link)
+        .collect();
+    let body = if files.is_empty() {
+        selected_text.trim().chars().take(SELECTION_LIMIT).collect()
+    } else {
+        files.join("\n")
+    };
+    if body.is_empty() {
+        return body;
+    }
+    let one_line = |v: &serde_json::Value| {
+        v.as_str()
+            .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|s| !s.is_empty())
+    };
+    let app = one_line(&context["app"]).or_else(|| one_line(&context["window"]["app_id"]));
+    let title = one_line(&context["window"]["title"]);
+    let from: Vec<String> = [app, title].into_iter().flatten().collect();
+    if from.is_empty() {
+        body
+    } else {
+        format!("{body}\n— {}", from.join(": "))
+    }
+}
+
+/// The selection of the focused application, asked before the capture window takes the focus
+pub fn selection() -> String {
+    let context = output(&program("FILI_NOTES_CONTEXT", "fili-context"), &[])
+        .and_then(|o| serde_json::from_slice(&o).ok())
+        .unwrap_or_default();
+    let text = output(
+        &program("FILI_NOTES_PASTE", "wl-paste"),
+        &["--primary", "--no-newline", "--type", "text/plain"],
+    )
+    .map(|o| String::from_utf8_lossy(&o).into_owned())
+    .unwrap_or_default();
+    note_of(&text, &context)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_selection_says_where_it_comes_from() {
+        let web = serde_json::json!({"window": {"app_id": "chrome", "title": "A  page"}});
+        assert_eq!(
+            note_of(" some words \n", &web),
+            "some words\n— chrome: A page"
+        );
+        assert_eq!(note_of("  ", &web), "");
+        assert_eq!(note_of("alone", &serde_json::json!({})), "alone");
+        // Files chosen win over a text selected earlier somewhere else
+        let casier = serde_json::json!({"app": "Casier", "selection": ["/tmp/a [1].pdf", "not a path"], "window": {}});
+        assert_eq!(
+            note_of("stale", &casier),
+            "[a 1.pdf](file:///tmp/a%20%5B1%5D.pdf)\n— Casier"
+        );
+        assert_eq!(
+            note_of(&"x".repeat(30_000), &serde_json::json!({})).len(),
+            SELECTION_LIMIT
+        );
+    }
 
     #[test]
     fn mentions_are_plain_markdown_links() {

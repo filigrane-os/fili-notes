@@ -76,6 +76,10 @@ Renaming a note updates the links that lead to it.
 - In a line with a date (and a time, if you like), *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda
 - Drop files from Casier on a note: they become links that open them
 
+## From any application
+
+Select some text (or files in Casier), then *Add to Note* in the application menu of the bar: the capture window proposes it with its source, and Enter keeps it in today's note.
+
 ## Finding your way
 
 - The sidebar shows all notes, today's note, your folders and your tags
