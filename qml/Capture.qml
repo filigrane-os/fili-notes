@@ -84,6 +84,13 @@ ApplicationWindow {
                         color: FiliTheme.muted
                     }
                 }
+                KineticScroll {}
+            }
+            FiliScrollBar {
+                flick: flick
+                anchors.top: flick.top
+                anchors.bottom: flick.bottom
+                anchors.right: flick.right
             }
         }
         Text {
