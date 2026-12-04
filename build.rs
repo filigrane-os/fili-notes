@@ -21,13 +21,9 @@ fn main() {
         QmlModule::new("Fili.Carnet")
             .qml_files([
                 "qml/Main.qml",
-                "qml/BlockEditor.qml",
-                "qml/BlockRow.qml",
-                "qml/SlashMenu.qml",
                 "qml/SourceView.qml",
                 "qml/ListFilter.qml",
                 "qml/Capture.qml",
-                "qml/Properties.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")

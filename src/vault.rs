@@ -2,6 +2,7 @@
 // `.obsidian` and `.trash` are left out, links to folders are not followed). Only what the window lists is kept in memory
 // (title, folder, date, tags, links, excerpt); a file is read again only when its date or size changed, and a search reads
 // the files on demand: no index, no database.
+pub use fili_ui::markdown::write_atomic;
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -235,14 +236,6 @@ pub fn with_capture(text: &str, time: &str, thought: &str) -> String {
     let listy = last.starts_with("- ");
     let gap = if listy { "\n" } else { "\n\n" };
     format!("{body}{gap}{item}")
-}
-
-/// Written beside, then renamed: a crash never leaves half a note. A note that is a link to a file stays one.
-pub fn write_atomic(path: &Path, text: &str) -> Result<(), String> {
-    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let tmp = path.with_extension("md.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
 /// The line without its inline code: neither a tag nor a link is read inside backticks

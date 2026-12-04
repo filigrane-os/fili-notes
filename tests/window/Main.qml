@@ -1,6 +1,7 @@
 // Scripted test of the window, without a screen: `make test-window`. It drives the real Main.qml on a scratch vault and
 // checks the files: what is written where when the note changes, renames, links, a change by another program, the trash.
 import QtQuick
+import Fili.UI
 import Fili.Carnet
 
 Item {
@@ -22,10 +23,10 @@ Item {
         }
     }
     function file(rel) {
-        return Note.readText(root + "/" + rel);
+        return FiliMarkdown.readText(root + "/" + rel);
     }
     function exists(rel) {
-        return Note.stamp(root + "/" + rel) !== "";
+        return FiliMarkdown.stamp(root + "/" + rel) !== "";
     }
     function type(text) {
         const e = w.current.view.itemAtIndex(0).editItem;
@@ -48,8 +49,8 @@ Item {
         () => { check("never over another note", rel(), "Renamed note.md"); check("and says so", w.problem !== "", true); check("a kept", file("a.md"), "see [[Later]]\n"); w.openNote(root + "/a.md"); },
         () => { w.current.openLink("Later"); },
         () => { check("a link to a missing note makes it", rel(), "Later.md"); check("which knows who links to it", w.current.backlinks.map(m => m.title).join(","), "a"); type("mine"); },
-        () => { Note.writeText(w.note, "theirs, from another program\n"); w.current.saveNow(); },
-        () => { check("a change from outside is not overwritten", file("Later.md"), "theirs, from another program\n"); check("ours are kept beside", file("Later (conflict).md"), "mine\n"); check("and shown", w.current.view.itemAtIndex(0).plain(), "theirs, from another program"); Note.writeText(w.note, "changed again, longer than before it was\n"); w.current.checkDisk(); },
+        () => { FiliMarkdown.writeText(w.note, "theirs, from another program\n"); w.current.saveNow(); },
+        () => { check("a change from outside is not overwritten", file("Later.md"), "theirs, from another program\n"); check("ours are kept beside", file("Later (conflict).md"), "mine\n"); check("and shown", w.current.view.itemAtIndex(0).plain(), "theirs, from another program"); FiliMarkdown.writeText(w.note, "changed again, longer than before it was\n"); w.current.checkDisk(); },
         () => { check("a change from outside is read back", w.current.view.itemAtIndex(0).plain(), "changed again, longer than before it was"); w.openToday(); },
         () => { check("today's note", /^\d{4}-\d\d-\d\d\.md$/.test(rel()), true); w.showView("source"); },
         () => { copy = rel(); w.current.children[0].contentItem.children[0].insert(0, "from source\n"); w.openNote(root + "/a.md"); },
@@ -61,25 +62,25 @@ Item {
         () => { w.runAction("forward"); check("forward", rel(), "Later.md"); w.rename("Moved"); w.runAction("back"); w.runAction("forward"); check("the history follows a rename", rel(), "Moved.md"); },
         () => { w.openNote(root + "/a.md"); check("a new visit forgets what was ahead", w.ahead.length, 0); },
         () => { const all = w.notes.length; w.listFilter = "zzz-nothing"; check("the list filter hides", w.listed.length, 0); w.listFilter = "MOVÉD"; check("whatever the case and accents", w.listed.map(n => n.title).sort().join(","), "Moved,a"); check("a follows the rename", file("a.md"), "see [[Moved]]\n"); check("the folder is untouched", w.notes.length, all); w.setFilter(""); check("cleared by the sidebar", w.listFilter, ""); },
-        () => { w.runAction("tour"); check("the tour", rel(), "Welcome.md"); check("with its content", file("Welcome.md").indexOf("# Welcome to Carnet") > 0, true); Note.writeText(w.note, "my own\n"); w.openNote(root + "/a.md"); w.runAction("tour"); check("never written over", file("Welcome.md"), "my own\n"); },
-        () => { Note.writeText(root + "/Target.md", "target\n"); Note.writeText(root + "/Linker.md", "to [[Target|it]]\n"); w.rescan(); w.openNote(root + "/Target.md"); type("\u00a0more"); w.rename("Goal"); },
+        () => { w.runAction("tour"); check("the tour", rel(), "Welcome.md"); check("with its content", file("Welcome.md").indexOf("# Welcome to Carnet") > 0, true); FiliMarkdown.writeText(w.note, "my own\n"); w.openNote(root + "/a.md"); w.runAction("tour"); check("never written over", file("Welcome.md"), "my own\n"); },
+        () => { FiliMarkdown.writeText(root + "/Target.md", "target\n"); FiliMarkdown.writeText(root + "/Linker.md", "to [[Target|it]]\n"); w.rescan(); w.openNote(root + "/Target.md"); type("\u00a0more"); w.rename("Goal"); },
         () => { check("links follow a rename", file("Linker.md"), "to [[Goal|it]]\n"); check("and says so", w.notice !== "", true); check("what was typed went along", file("Goal.md"), "target more\n"); type("\u00a0again"); w.runAction("toggle-pin"); },
         () => { check("pinned, with what was typed", file("Goal.md"), "---\npinned: true\n---\ntarget more again\n"); check("first of the list", w.listed[0].title, "Goal"); check("known as pinned", w.pinned, true); w.runAction("toggle-pin"); },
-        () => { check("unpinned", file("Goal.md"), "target more again\n"); w.runAction("new-from-template"); check("no template: says so", w.notice !== "", true); Note.writeText(root + "/Meeting tpl.md", ""); check("capture", w.capture("a thought\nsecond line").ok, true); },
+        () => { check("unpinned", file("Goal.md"), "target more again\n"); w.runAction("new-from-template"); check("no template: says so", w.notice !== "", true); FiliMarkdown.writeText(root + "/Meeting tpl.md", ""); check("capture", w.capture("a thought\nsecond line").ok, true); },
         () => { w.openToday(); check("in today's note", /- \d\d:\d\d a thought\n  second line\n$/.test(file(rel())), true); type("\u00a0typed"); w.capture("later"); },
         () => { check("capture keeps what was being typed", /typed/.test(file(rel())) && /later\n$/.test(file(rel())), true); },
-        () => { Note.writeText(root + "/Props.md", "body\n"); w.rescan(); w.openNote(root + "/Props.md"); w.runAction("add-property"); },
+        () => { FiliMarkdown.writeText(root + "/Props.md", "body\n"); w.rescan(); w.openNote(root + "/Props.md"); w.runAction("add-property"); },
         () => { w.current.editProperties(0, { name: [0, "tags"] }); w.current.editProperties(0, { items: [0, ["x", "y"]] }); w.runAction("add-property"); },
         () => { w.current.editProperties(0, { name: [1, "done"] }); w.current.editProperties(0, { value: [1, "false"] }); w.current.editProperties(0, { check: [1, true] }); w.current.saveNow(); check("properties written as front matter", file("Props.md"), "---\ntags: [x, y]\ndone: true\n---\n\nbody\n"); w.current.moveBlocks(1, 1, 0); check("nothing goes above them", w.current.model.get(0).kind, "front"); },
         () => { w.current.editProperties(0, { remove: 1 }); w.current.editProperties(0, { remove: 0 }); w.current.saveNow(); check("the last one takes the block with it", file("Props.md"), "body\n"); w.current.undo(); w.current.saveNow(); check("undo brings it back", file("Props.md").indexOf("tags: [x, y]") > 0, true); },
-        () => { Note.writeText(root + "/Links.md", "call\n"); w.rescan(); w.openNote(root + "/Links.md"); type("\u00a0@ann"); },
+        () => { FiliMarkdown.writeText(root + "/Links.md", "call\n"); w.rescan(); w.openNote(root + "/Links.md"); type("\u00a0@ann"); },
         () => {},
         () => { w.current.offerPeople(); },
         () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.pickAt({ insert: JSON.parse(Fili.people("ann"))[0].insert }); w.current.saveNow(); check("a mention is a link", file("Links.md"), "call\u00a0[@Ann](mailto:ann@example.org) \n".replace("\u00a0", " ")); },
         () => { type("2026-12-10 14h30 **now**"); w.current.view.itemAtIndex(0).editItem.forceActiveFocus(); },
         () => { const line = w.current.datedLine(); check("the dated line", line.day + " " + line.time + " | " + line.title, "2026-12-10 14:30 | call Ann now"); w.runAction("remind"); check("reminder said", w.notice.indexOf("2026-12-10 14:30") >= 0, true); },
         () => { w.current.addFiles(["file:///tmp/My%20file%20(1).pdf"], 0); w.current.saveNow(); check("a file dropped is a link", file("Links.md").indexOf("\n[My file (1).pdf](file:///tmp/My%20file%20%281%29.pdf)\n") > 0, true); },
-        () => { Note.writeText(root + "/Slash.md", "x\n"); w.rescan(); w.openNote(root + "/Slash.md"); const e = w.current.view.itemAtIndex(0).editItem; e.forceActiveFocus(); e.remove(0, e.length); e.insert(0, "/prop"); },
+        () => { FiliMarkdown.writeText(root + "/Slash.md", "x\n"); w.rescan(); w.openNote(root + "/Slash.md"); const e = w.current.view.itemAtIndex(0).editItem; e.forceActiveFocus(); e.remove(0, e.length); e.insert(0, "/prop"); },
         () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.key(0, { key: Qt.Key_Return, modifiers: 0 }, e); w.current.saveNow(); check("/property adds the first one", file("Slash.md").indexOf("---\nproperty:\n---") === 0, true); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
     ]

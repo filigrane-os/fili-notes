@@ -18,8 +18,8 @@ Item {
         saveTimer.stop();
         error = "";
         edit.ready = false;
-        stamp = Note.stamp(path);
-        edit.text = path === "" ? "" : Note.readText(path);
+        stamp = FiliMarkdown.stamp(path);
+        edit.text = path === "" ? "" : FiliMarkdown.readText(path);
         edit.ready = true;
         pending = false;
         edit.forceActiveFocus();
@@ -27,21 +27,21 @@ Item {
     function saveNow() {
         if (!pending || path === "")
             return;
-        const now = Note.stamp(path);
+        const now = FiliMarkdown.stamp(path);
         // Changed by another program since it was read: theirs stays, ours goes to a copy beside it
         if (now !== "" && now !== stamp) {
-            const copy = Note.conflictPath(path);
-            error = Note.writeText(copy, edit.text);
+            const copy = FiliMarkdown.conflictPath(path, FiliHost.tr("conflict"));
+            error = FiliMarkdown.writeText(copy, edit.text);
             if (error !== "")
                 return;
             open();
             conflicted(copy);
             return;
         }
-        error = Note.writeText(path, edit.text);
+        error = FiliMarkdown.writeText(path, edit.text);
         pending = error !== "";
         if (!pending) {
-            stamp = Note.stamp(path);
+            stamp = FiliMarkdown.stamp(path);
             saved();
         }
     }
@@ -50,7 +50,7 @@ Item {
         pending = false;
     }
     function checkDisk() {
-        if (path !== "" && !pending && Note.stamp(path) !== stamp)
+        if (path !== "" && !pending && FiliMarkdown.stamp(path) !== stamp)
             open();
     }
     Timer {

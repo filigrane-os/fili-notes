@@ -1,6 +1,5 @@
 // Objects exposed to QML (module Fili.Carnet): Fili, the environment of the window (live theme, translations, window
-// management, the log, the context for the assistant), host of the Fili.UI kit; Vault, the folder of notes (vault.rs); Note, the Markdown of a note as blocks (doc.rs) and the inline text
-// of a block as rich text for the blocks that are not being edited.
+// management, the log, the context for the assistant), host of the Fili.UI kit; Vault, the folder of notes (vault.rs). The Markdown of a note as blocks is the kit's (FiliBlockEditor, FiliMarkdown).
 #[cxx_qt::bridge]
 pub mod qobject {
     unsafe extern "C++" {
@@ -193,53 +192,7 @@ pub mod qobject {
         fn trash_note(self: Pin<&mut Vault>, path: &QString) -> QString;
     }
 
-    extern "RustQt" {
-        #[qobject]
-        #[qml_element]
-        #[qml_singleton]
-        type Note = super::NoteRust;
-
-        // The note at `path` as JSON {lead, no_final_newline, blocks: [...]} (doc.rs), or {"error": "..."}
-        #[qinvokable]
-        fn load(self: &Note, path: &QString) -> QString;
-        // Writes the note (JSON as given by load, blocks edited) to `path`; the error, empty when written
-        #[qinvokable]
-        fn save(self: &Note, path: &QString, json: &QString) -> QString;
-        // Date and size of a file, to notice a change made by another program; "" when it is gone
-        // The properties of a front matter, JSON [{key, kind, value, items}], and the front matter after an edit
-        // ({"add"}, {"value": [i, text]}, {"items": [i, [...]]}, {"check": [i, bool]}, {"name": [i, text]}, {"remove": i})
-        #[qinvokable]
-        fn properties(self: &Note, text: &QString) -> QString;
-        #[qinvokable]
-        #[cxx_name = "editProperties"]
-        fn edit_properties(self: &Note, text: &QString, change: &QString) -> QString;
-        #[qinvokable]
-        fn stamp(self: &Note, path: &QString) -> QString;
-        // A free name beside a note, for the copy kept when the file changed under the window
-        #[qinvokable]
-        #[cxx_name = "conflictPath"]
-        fn conflict_path(self: &Note, path: &QString) -> QString;
-        // The file as it is, and the file written as given (the Markdown source view); the error, empty when written
-        #[qinvokable]
-        #[cxx_name = "readText"]
-        fn read_text(self: &Note, path: &QString) -> QString;
-        #[qinvokable]
-        #[cxx_name = "writeText"]
-        fn write_text(self: &Note, path: &QString, text: &QString) -> QString;
-        // Markdown of the note or of some blocks (the same JSON)
-        #[qinvokable]
-        fn markdown(self: &Note, json: &QString) -> QString;
-        // Markdown pasted or dropped, as a JSON list of blocks
-        #[qinvokable]
-        fn blocks(self: &Note, markdown: &QString) -> QString;
-        // Inline Markdown of a block as the rich text of a Qt Text item
-        #[qinvokable]
-        fn html(self: &Note, text: &QString, accent: &QString) -> QString;
-        // Inline Markdown of the block being edited as rich text with one character per source character: the formatting
-        // shows while typing, the marks stay, greyed
-        #[qinvokable]
-        fn highlight(self: &Note, text: &QString, accent: &QString, muted: &QString) -> QString;
-    }
+    extern "RustQt" {}
 
     impl cxx_qt::Threading for Fili {}
     impl cxx_qt::Initialize for Fili {}
@@ -255,7 +208,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{doc, i18n, links, logs, props, state, theme, vault, window};
+use crate::{i18n, links, logs, state, theme, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -859,105 +812,5 @@ impl qobject::Vault {
             Err(e) => e.to_string(),
         };
         QString::from(&error)
-    }
-}
-
-#[derive(Default)]
-pub struct NoteRust;
-
-fn doc_of(json: &QString) -> Result<doc::Doc, String> {
-    serde_json::from_str(&json.to_string()).map_err(|e| e.to_string())
-}
-
-impl qobject::Note {
-    pub fn load(&self, path: &QString) -> QString {
-        let out = match std::fs::read_to_string(path.to_string()) {
-            Ok(text) => serde_json::to_string(&doc::parse(&text)).unwrap_or_default(),
-            Err(e) => serde_json::json!({ "error": e.to_string() }).to_string(),
-        };
-        QString::from(&out)
-    }
-
-    pub fn save(&self, path: &QString, json: &QString) -> QString {
-        let result = doc_of(json)
-            .and_then(|d| vault::write_atomic(&PathBuf::from(path.to_string()), &doc::write(&d)));
-        QString::from(&result.err().unwrap_or_default())
-    }
-
-    pub fn properties(&self, text: &QString) -> QString {
-        let list = props::read(&text.to_string());
-        QString::from(&serde_json::to_string(&list).unwrap_or_default())
-    }
-
-    pub fn edit_properties(&self, text: &QString, change: &QString) -> QString {
-        let text = text.to_string();
-        let out = match serde_json::from_str::<props::Edit>(&change.to_string()) {
-            Ok(change) => props::edit(&text, &change),
-            Err(_) => text,
-        };
-        QString::from(&out)
-    }
-
-    pub fn stamp(&self, path: &QString) -> QString {
-        let stamp = std::fs::metadata(path.to_string()).ok().map(|m| {
-            let t = m
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .unwrap_or_default();
-            format!("{}:{}", t.as_nanos(), m.len())
-        });
-        QString::from(&stamp.unwrap_or_default())
-    }
-
-    pub fn conflict_path(&self, path: &QString) -> QString {
-        let path = PathBuf::from(path.to_string());
-        let name = path
-            .file_stem()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .into_owned();
-        let dir = path.parent().unwrap_or(&path).to_path_buf();
-        let label = i18n::tr("conflict");
-        let mut copy = dir.join(format!("{name} ({label}).md"));
-        let mut n = 2;
-        while copy.symlink_metadata().is_ok() {
-            copy = dir.join(format!("{name} ({label} {n}).md"));
-            n += 1;
-        }
-        QString::from(&copy.to_string_lossy().into_owned())
-    }
-
-    pub fn read_text(&self, path: &QString) -> QString {
-        QString::from(&std::fs::read_to_string(path.to_string()).unwrap_or_default())
-    }
-
-    pub fn write_text(&self, path: &QString, text: &QString) -> QString {
-        QString::from(
-            &vault::write_atomic(&PathBuf::from(path.to_string()), &text.to_string())
-                .err()
-                .unwrap_or_default(),
-        )
-    }
-
-    pub fn markdown(&self, json: &QString) -> QString {
-        QString::from(&doc_of(json).map(|d| doc::write(&d)).unwrap_or_default())
-    }
-
-    pub fn blocks(&self, markdown: &QString) -> QString {
-        let d = doc::parse(&markdown.to_string());
-        QString::from(&serde_json::to_string(&d.blocks).unwrap_or_default())
-    }
-
-    pub fn highlight(&self, text: &QString, accent: &QString, muted: &QString) -> QString {
-        QString::from(&doc::highlight(
-            &text.to_string(),
-            &accent.to_string(),
-            &muted.to_string(),
-        ))
-    }
-
-    pub fn html(&self, text: &QString, accent: &QString) -> QString {
-        QString::from(&doc::inline_html(&text.to_string(), &accent.to_string()))
     }
 }

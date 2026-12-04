@@ -120,7 +120,7 @@ ApplicationWindow {
         const left = stack.slice();
         while (left.length > 0) {
             const path = left.pop();
-            if (path !== note && Note.stamp(path) !== "")
+            if (path !== note && FiliMarkdown.stamp(path) !== "")
                 return { path: path, left: left };
         }
         return { path: "", left: left };
@@ -449,7 +449,7 @@ ApplicationWindow {
             } else if (verb === "open") {
                 win.current.saveNow();
                 win.rescan();
-                answer = arg.endsWith(".md") && Note.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
+                answer = arg.endsWith(".md") && FiliMarkdown.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
             } else
                 answer = { ok: false, error: "unknown command: " + verb };
             Fili.reply(id, JSON.stringify(answer));
@@ -781,11 +781,15 @@ ApplicationWindow {
         Item {
             id: page
             anchors { top: toolbar.bottom; bottom: debug.top; left: listPane.right; right: parent.right }
-            BlockEditor {
+            FiliBlockEditor {
                 id: editor
                 anchors.fill: parent
                 visible: win.note !== "" && win.view === "blocks"
                 onRenameRequested: name => win.rename(name)
+                people: prefix => JSON.parse(Fili.people(prefix))
+                linkDays: true
+                onDayClicked: day => Fili.openDay(day)
+                onPersonClicked: link => Fili.openPerson(link)
                 onOpenLink: target => { win.current.saveNow(); win.openAnswer(vault.resolve(target)); }
                 onOpenNote: path => win.openNote(path)
                 onSaved: reload_.restart()

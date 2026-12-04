@@ -4,11 +4,9 @@ use fili_ui as _;
 
 mod bridge;
 mod ctl;
-mod doc;
 mod i18n;
 mod links;
 mod logs;
-mod props;
 mod state;
 mod theme;
 mod vault;
@@ -83,6 +81,7 @@ fn main() {
         theme::incidents_on(),
     );
     logs::capture_qt();
+    fili_ui::init_editor();
     let mut app = QGuiApplication::new();
     // Wayland app-id (niri rules, fili-notes.desktop)
     // The capture window has its own app-id: the bar does not give it the menu of the window of notes
@@ -199,7 +198,7 @@ mod tests {
     #[test]
     fn every_function_called_by_the_qml_is_exposed() {
         let exposed = exposed_in(&read("src/bridge.rs"));
-        for obj in ["Fili.", "vault.", "Note."] {
+        for obj in ["Fili.", "vault."] {
             for path in qml_files() {
                 let text = fs::read_to_string(&path).unwrap();
                 for (i, _) in text.match_indices(obj) {

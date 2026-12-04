@@ -14,7 +14,7 @@ Window {
     property int failures: 0
     property int stepNo: 0
 
-    BlockEditor { id: ed; anchors.fill: parent; path: win.file }
+    FiliBlockEditor { id: ed; anchors.fill: parent; path: win.file }
     SourceView { id: src; anchors.fill: parent; path: win.file; visible: false }
 
     function read() {
@@ -69,7 +69,7 @@ Window {
         () => { ed.moveBlocks(2, 2, 1); check("move blocks up", texts(), "heading:Title|bullet:a|bullet:b|para:Para one|para:end"); },
         () => { ed.saveNow(); check("moved blocks written", read(), "# Title\n\n- a\n- b\n\nPara one\n\nend\n"); ed.undo(); },
         () => { ed.selectBlocks(1, 2); ed.deleteSelection(); check("delete blocks", texts(), "heading:Title|bullet:b|para:end"); ed.undo(); },
-        () => { ed.insertBlocks(4, JSON.parse(Note.blocks("> quoted\n\n- [ ] task\n"))); ed.changed("struct", 4); check("paste markdown", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|quote:quoted|todo:task|para:end"); },
+        () => { ed.insertBlocks(4, JSON.parse(FiliMarkdown.blocks("> quoted\n\n- [ ] task\n"))); ed.changed("struct", 4); check("paste markdown", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|quote:quoted|todo:task|para:end"); },
         () => { ed.saveNow(); check("pasted blocks written", read(), "# Title\n\nPara one\n\n- a\n- b\n\n> quoted\n\n- [ ] task\n\nend\n"); ed.undo(); },
         () => { ed.saveNow(); check("back to the original", read(), original); },
         () => { edit(1).cursorPosition = 0; edit(1).select(0, 4); key(1, Qt.Key_B, Qt.ControlModifier); },
