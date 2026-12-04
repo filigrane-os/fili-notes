@@ -119,6 +119,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "startFile"]
         fn start_file(self: &Fili) -> QString;
+        // `--end FILE`: the window opens with the cursor at the end of the note
+        #[qinvokable]
+        #[cxx_name = "startAtEnd"]
+        fn start_at_end(self: &Fili) -> bool;
         // The context of the window for the assistant ($XDG_RUNTIME_DIR/fili/context/<pid>.json); "" removes it
         #[qinvokable]
         #[cxx_name = "publishContext"]
@@ -202,6 +206,7 @@ pub mod qobject {
     impl cxx_qt::Initialize for Fili {}
 }
 
+use std::os::unix::process::CommandExt;
 use std::{
     io::Write,
     path::PathBuf,
@@ -535,6 +540,10 @@ impl qobject::Fili {
         spawn_and_wait(Command::new("xdg-open").arg(path));
     }
 
+    pub fn start_at_end(&self) -> bool {
+        args().iter().any(|a| a == "--end")
+    }
+
     pub fn start_file(&self) -> QString {
         QString::from(&start_file_of(&args()))
     }
@@ -637,6 +646,34 @@ pub fn deliver_capture(thought: &str) -> Result<(), String> {
     capture_into(&vault, thought)
         .map(|_| ())
         .map_err(|e| i18n::tr(&e).to_string())
+}
+
+/// A capture the user then sees: the open window shows the note of the day and takes the focus, else a new window opens on
+/// it. Either way the cursor is after what was added, and this returns at once (the caller may be waiting).
+pub fn capture_and_show(thought: &str) -> Result<(), String> {
+    if let Some(pid) = crate::ctl::windows().first().copied() {
+        deliver_capture(thought)?;
+        crate::ctl::client(&[
+            "--pid".into(),
+            pid.to_string(),
+            "action".into(),
+            "today".into(),
+        ])?;
+        crate::window::focus_pid(pid);
+        return Ok(());
+    }
+    if thought.trim().is_empty() {
+        return Err(i18n::tr("nothing to capture").to_string());
+    }
+    let mut vault = vault::Vault::new(vault_root());
+    vault.scan();
+    let path = capture_into(&vault, thought).map_err(|e| i18n::tr(&e).to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // A process group of its own: the window outlives who asked for it
+    quiet(Command::new(exe).arg("--end").arg(path).process_group(0))
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
 }
 
 /// A program started and left to itself, reaped when it ends

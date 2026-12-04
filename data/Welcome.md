@@ -75,7 +75,7 @@ Renaming a note updates the links that lead to it.
 - Type `@today`, `@tomorrow`, a weekday or `@2026-12-10` for a date. A click on a date opens Agenda
 - In a line with a date (and a time, if you like), *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda
 - Drop files from Casier on a note: they become links that open them
-- In Facteur, *Copy Message Link* (or *Add to Note*) gives a link to a mail. A click on it shows the mail, wherever it was filed since
+- In Facteur, *Copy Message Link* (or *Add to Note*) gives a link to a mail (*Add to Note* also shows it here, in today's note). A click on it shows the mail, wherever it was filed since
 
 ## From any application
 

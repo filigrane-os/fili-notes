@@ -358,6 +358,8 @@ ApplicationWindow {
             openNote(last);
         else if (notes.length > 0)
             openNote(notes[0].path);
+        if (asked !== "" && Fili.startAtEnd())
+            Qt.callLater(() => editor.focusBlock(editor.model.count - 1, -1));
         publishContext();
     }
 

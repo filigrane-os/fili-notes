@@ -5,6 +5,8 @@
 - `fili-notes capture --selection`: the text selected in any application, or the files chosen in Casier, proposed for
   today's note with where they come from.
 - A click on a link to a mail (`message:`, copied from Facteur) opens it.
+- `fili-notes capture --open TEXT`: adds the text to today's note and shows it, the cursor after it (Add to Note of
+  Facteur).
 
 ## 0.1.0
 

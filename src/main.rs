@@ -23,7 +23,7 @@ fn main() {
         }
         Some("-h" | "--help") => {
             println!(
-                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes capture --selection                     propose what is selected in the focused application\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
+                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes capture --open TEXT                     add it, and show it in Carnet\n       fili-notes capture --selection                     propose what is selected in the focused application\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
                 env!("CARGO_PKG_VERSION")
             );
             return;
@@ -39,6 +39,14 @@ fn main() {
                     eprintln!("fili-notes ctl: {e}");
                     std::process::exit(1);
                 }
+            }
+            return;
+        }
+        // `capture --open TEXT` (Add to Note of Facteur): added, then shown in Carnet, the cursor after it
+        Some("capture") if args.len() > 3 && args[2] == "--open" => {
+            if let Err(e) = bridge::capture_and_show(&args[3..].join(" ")) {
+                eprintln!("fili-notes capture: {e}");
+                std::process::exit(1);
             }
             return;
         }
