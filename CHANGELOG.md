@@ -10,6 +10,10 @@
 - Folders: New Folder (File menu and sidebar), Move to Folder; empty folders show.
 - Export a note (web page, Markdown, plain text) and share it (the Share sheet of the other applications).
 - Turn Into: the kind of the selected blocks (Format menu, "/" or right click on a handle). Properties show their type.
+- Views: a section of the sidebar with tables of notes (title and properties as columns, sorted by a click), saved as
+  `.base` files that Obsidian Bases reads.
+- Right click menu on the text and the blocks; Turn Into merges the selected blocks; a click on the type of a property
+  changes it.
 - Several selected blocks are deleted at once; text of several lines pasted in a callout, a quote or code stays inside
   (kit 0.21.0).
 

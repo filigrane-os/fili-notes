@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use fili_ui::markdown::props;
 use serde::Serialize;
+
+use crate::views;
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Meta {
@@ -31,12 +34,31 @@ pub struct Meta {
     nanos: u128,
 }
 
+#[derive(Serialize)]
+pub struct Row {
+    pub path: String,
+    pub title: String,
+    pub values: BTreeMap<String, String>,
+}
+
+#[derive(Serialize)]
+pub struct Table {
+    pub columns: Vec<String>,
+    pub rows: Vec<Row>,
+    /// The view asks for something that is not applied
+    pub partial: bool,
+    /// The filter of the sidebar nearest to the view ("" all notes)
+    pub source: String,
+}
+
 #[derive(Default)]
 pub struct Vault {
     pub root: PathBuf,
     notes: Vec<Meta>,
     /// Every folder, the empty ones too (relative, with "/")
     dirs: Vec<String>,
+    /// The views: the `.base` files (relative)
+    bases: Vec<String>,
 }
 
 /// `~/x` and `$HOME/x` as paths of the user
@@ -423,6 +445,7 @@ impl Vault {
             root,
             notes: Vec::new(),
             dirs: Vec::new(),
+            bases: Vec::new(),
         }
     }
 
@@ -438,6 +461,7 @@ impl Vault {
             .collect();
         let mut stack = vec![self.root.clone()];
         self.dirs.clear();
+        self.bases.clear();
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
                 continue;
@@ -457,6 +481,11 @@ impl Vault {
                     }
                     stack.push(path);
                     continue;
+                }
+                if name.ends_with(".base")
+                    && let Ok(rel) = path.strip_prefix(&self.root)
+                {
+                    self.bases.push(rel.to_string_lossy().into_owned());
                 }
                 let Some(title) = name.strip_suffix(".md") else {
                     continue;
@@ -758,6 +787,96 @@ impl Vault {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         std::fs::rename(from, &to).map_err(|e| e.to_string())?;
         Ok(to)
+    }
+
+    /// The views of the vault: (relative path, name), by name
+    pub fn views(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .bases
+            .iter()
+            .map(|rel| {
+                let name = rel.rsplit('/').next().unwrap_or(rel);
+                (rel.clone(), name.trim_end_matches(".base").to_string())
+            })
+            .collect();
+        out.sort_by_key(|(_, name)| name.to_lowercase());
+        out
+    }
+
+    /// A new view of the notes of a filter, at the root of the vault: its relative path. Never over a file
+    pub fn create_view(&self, name: &str, filter: &str) -> Result<String, String> {
+        let name = clean_name(name).ok_or("not a name for a view")?;
+        let rel = format!("{name}.base");
+        let path = self.root.join(&rel);
+        if path.symlink_metadata().is_ok() {
+            return Err("a view of this name exists".into());
+        }
+        create_new(&path, &views::render(filter))?;
+        Ok(rel)
+    }
+
+    /// The table of a view, for the notes that hold every word of the search
+    pub fn table(&self, rel: &str, query: &str) -> Result<Table, String> {
+        if !self.bases.iter().any(|b| b == rel) {
+            return Err("not a view of the vault".into());
+        }
+        let text = std::fs::read_to_string(self.root.join(rel)).map_err(|e| e.to_string())?;
+        let view = views::parse(&text);
+        let under = |value: &str, wanted: &str| {
+            let (v, w) = (value.to_lowercase(), wanted.to_lowercase());
+            v == w || v.strip_prefix(&w).is_some_and(|r| r.starts_with('/'))
+        };
+        let mut found: BTreeMap<String, usize> = BTreeMap::new();
+        let mut first: Vec<String> = Vec::new();
+        let rows: Vec<Row> = self
+            .view(query, "")
+            .into_iter()
+            .filter(|m| view.folders.iter().all(|f| under(&m.folder, f)))
+            .filter(|m| view.tags.iter().all(|t| m.tags.iter().any(|x| under(x, t))))
+            .map(|m| {
+                let note = std::fs::read_to_string(&m.path).unwrap_or_default();
+                let front = split_front(&note).0.join("\n");
+                let mut values = BTreeMap::new();
+                for p in props::read(&front).into_iter().filter(|p| p.kind != "raw") {
+                    if !found.contains_key(&p.key) {
+                        first.push(p.key.clone());
+                    }
+                    *found.entry(p.key.clone()).or_insert(0) += 1;
+                    let value = match p.kind.as_str() {
+                        "list" => p.items.join(", "),
+                        "check" if p.value == "true" => "✓".into(),
+                        "check" => "✗".into(),
+                        _ => p.value,
+                    };
+                    values.insert(p.key, value);
+                }
+                Row {
+                    path: m.path.clone(),
+                    title: m.title.clone(),
+                    values,
+                }
+            })
+            .collect();
+        let columns = if view.order.is_empty() {
+            // The properties most notes have come first
+            first.sort_by_key(|k| std::cmp::Reverse(found[k]));
+            std::iter::once("file.name".to_string())
+                .chain(first)
+                .collect()
+        } else {
+            view.order.clone()
+        };
+        Ok(Table {
+            columns,
+            rows,
+            partial: view.partial,
+            source: view
+                .folders
+                .first()
+                .map(|f| format!("folder:{f}"))
+                .or_else(|| view.tags.first().map(|t| format!("tag:{t}")))
+                .unwrap_or_default(),
+        })
     }
 
     /// A new empty note "Untitled" in a folder of the vault: its path
@@ -1127,6 +1246,45 @@ mod tests {
         v.scan();
         assert!(v.move_note(&a, "Work").is_err(), "never over another note");
         assert_eq!(std::fs::read_to_string(moved).unwrap(), "x");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_view_is_a_table_of_the_notes_and_their_properties() {
+        let root = std::env::temp_dir().join(format!("fili-notes-views-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Books")).unwrap();
+        std::fs::write(
+            root.join("Books/a.md"),
+            "---\nauthor: X\nread: true\ntags: [s, t]\n---\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("Books/b.md"), "---\nauthor: Y\n---\n").unwrap();
+        std::fs::write(root.join("c.md"), "---\nother: 1\n---\n").unwrap();
+        let mut v = Vault::new(root.clone());
+        v.scan();
+        assert_eq!(
+            v.create_view("Library", "folder:Books").unwrap(),
+            "Library.base"
+        );
+        assert!(v.create_view("Library", "").is_err());
+        v.scan();
+        assert_eq!(
+            v.views(),
+            [("Library.base".to_string(), "Library".to_string())]
+        );
+        let t = v.table("Library.base", "").unwrap();
+        assert_eq!(t.rows.len(), 2);
+        assert_eq!(t.columns[..2], ["file.name", "author"]);
+        assert_eq!(t.columns.len(), 4);
+        let a = t.rows.iter().find(|r| r.title == "a").unwrap();
+        assert_eq!(
+            (a.values["read"].as_str(), a.values["tags"].as_str()),
+            ("✓", "s, t")
+        );
+        assert_eq!(t.source, "folder:Books");
+        assert_eq!(v.table("Library.base", "X").unwrap().rows.len(), 1);
+        assert!(v.table("../x.base", "").is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

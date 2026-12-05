@@ -48,6 +48,10 @@
      "exec": "fili-notes ctl --pid %pid action new-folder"
     },
     {
+     "label": "New View\u2026",
+     "exec": "fili-notes ctl --pid %pid action new-view"
+    },
+    {
      "label": "Today's Note",
      "exec": "fili-notes ctl --pid %pid action today",
      "keys": "Ctrl+T"

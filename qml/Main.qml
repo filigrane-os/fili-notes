@@ -82,7 +82,17 @@ ApplicationWindow {
     property string problem: ""
     Timer { interval: 4000; running: win.notice !== ""; onTriggered: win.notice = "" }
 
-    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
+    // A view (table) takes the place of the list and of the note
+    readonly property bool inView: filter.startsWith("view:")
+    property var views: []
+    property var tableData: ({ columns: [], rows: [], partial: false, source: "" })
+    function readTable() {
+        const t = JSON.parse(vault.table(filter.slice(5), query));
+        tableData = t.error ? { columns: [], rows: [], partial: false, source: "" } : t;
+    }
+    // A note is on screen: what its commands act on
+    function has() { return note !== "" && !inView; }
+    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
     function countText(n) { return n === 1 ? Fili.tr("1 note") : Fili.tr("%1 notes").replace("%1", n); }
 
     // The folder again, then everything shown from it
@@ -95,21 +105,31 @@ ApplicationWindow {
         folders = JSON.parse(vault.folders());
         tags = JSON.parse(vault.tags());
         total = vault.total();
-        // A folder or a tag that is gone
-        if (filter !== "" && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
+        views = JSON.parse(vault.views());
+        // A folder, a tag or a view that is gone
+        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
             filter = "";
-        notes = JSON.parse(vault.view(query, filter));
+        if (inView)
+            readTable();
+        else
+            notes = JSON.parse(vault.view(query, filter));
         allPinned = JSON.parse(vault.view("", "")).filter(n => n.pinned).map(n => n.path);
         editor.titles = JSON.parse(vault.titles());
         editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
     }
-    onQueryChanged: notes = JSON.parse(vault.view(query, filter))
+    onQueryChanged: inView ? readTable() : notes = JSON.parse(vault.view(query, filter))
     function setFilter(f) {
         filter = f;
         listFilter = "";
         Fili.setUiState("filter", f);
-        notes = JSON.parse(vault.view(query, filter));
+        if (inView) {
+            // What waits is written before the table reads the notes
+            current.saveNow();
+            readTable();
+        } else {
+            notes = JSON.parse(vault.view(query, filter));
+        }
         list.positionViewAtBeginning();
     }
 
@@ -143,6 +163,9 @@ ApplicationWindow {
 
     // Shows a note; false when the one shown could not be written and stays. `travelling`: the history is already handled
     function openNote(path, travelling) {
+        // From a view: back to the notes it shows
+        if (inView)
+            setFilter(tableData.source);
         if (path === note)
             return true;
         current.saveNow();
@@ -177,6 +200,8 @@ ApplicationWindow {
         return openNote(r.path);
     }
     function newNote() {
+        if (inView)
+            setFilter(tableData.source);
         current.saveNow();
         if (query !== "") {
             search.text = "";
@@ -349,6 +374,30 @@ ApplicationWindow {
         notice = folder === "" ? Fili.tr("Moved out of its folder") : Fili.tr("Moved to %1").replace("%1", folder);
     }
 
+    // ---- Views -----------------------------------------------------------------------------------------------------
+    // A table of the notes of the list shown now (all, a folder, a tag)
+    function askView() {
+        viewName.text = "";
+        viewDialog.ofFilter = inView ? "" : filter;
+        viewDialog.open();
+        viewName.forceActiveFocus();
+    }
+    function createView(name, source) {
+        const r = JSON.parse(vault.createView(name, source));
+        if (r.error) {
+            problem = r.error;
+            return;
+        }
+        problem = "";
+        reread();
+        setFilter("view:" + r.view);
+    }
+    function trashView(rel) {
+        const error = vault.trashNote(vault.root() + "/" + rel);
+        problem = error;
+        reread();
+    }
+
     // ---- Export and share ------------------------------------------------------------------------------------------
     function exportNote(dest, replace) {
         current.saveNow();
@@ -451,29 +500,30 @@ ApplicationWindow {
         "settings": { on: () => true, run: () => Fili.openSettings() },
         "new-note": { on: () => true, run: () => win.newNote() },
         "today": { on: () => true, run: () => win.openToday() },
-        "rename-note": { on: () => win.note !== "", run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
-        "remind": { on: () => win.note !== "" && win.view === "blocks", run: () => win.remind() },
-        "add-property": { on: () => win.note !== "", run: () => { win.showView("blocks"); editor.addProperty(); } },
-        "toggle-pin": { on: () => win.note !== "", run: () => win.togglePin() },
+        "rename-note": { on: () => win.has(), run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
+        "remind": { on: () => win.has() && win.view === "blocks", run: () => win.remind() },
+        "add-property": { on: () => win.has(), run: () => { win.showView("blocks"); editor.addProperty(); } },
+        "toggle-pin": { on: () => win.has(), run: () => win.togglePin() },
         "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },
         "capture": { on: () => true, run: () => Fili.openCapture() },
+        "new-view": { on: () => true, run: rest => rest !== "" ? win.createView(rest, win.inView ? "" : win.filter) : win.askView() },
         "new-folder": { on: () => true, run: rest => rest !== "" ? win.createFolder("", rest) : win.askFolder() },
-        "move-note": { on: () => win.note !== "", run: () => win.chooseFolder() },
-        "export": { on: () => win.note !== "", run: rest => rest !== "" ? win.exportNote(rest) : win.askExport() },
-        "share": { on: () => win.note !== "", run: () => win.shareNote() },
-        "turn-text": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("text") },
-        "turn-h1": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("h1") },
-        "turn-h2": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("h2") },
-        "turn-h3": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("h3") },
-        "turn-bullet": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("bullet") },
-        "turn-number": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("number") },
-        "turn-todo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("todo") },
-        "turn-quote": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("quote") },
-        "turn-callout": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("callout") },
-        "turn-code": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("code") },
-        "trash-note": { on: () => win.note !== "", run: () => win.trash() },
+        "move-note": { on: () => win.has(), run: () => win.chooseFolder() },
+        "export": { on: () => win.has(), run: rest => rest !== "" ? win.exportNote(rest) : win.askExport() },
+        "share": { on: () => win.has(), run: () => win.shareNote() },
+        "turn-text": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("text") },
+        "turn-h1": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("h1") },
+        "turn-h2": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("h2") },
+        "turn-h3": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("h3") },
+        "turn-bullet": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("bullet") },
+        "turn-number": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("number") },
+        "turn-todo": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("todo") },
+        "turn-quote": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("quote") },
+        "turn-callout": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("callout") },
+        "turn-code": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("code") },
+        "trash-note": { on: () => win.has(), run: () => win.trash() },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
-        "filter": { on: () => win.listShown, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
+        "filter": { on: () => win.listShown && !win.inView, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
         "tour": { on: () => true, run: () => { search.text = ""; win.setFilter(""); win.openAnswer(vault.tour()); } },
         "refresh": { on: () => true, run: () => { current.checkDisk(); win.rescan(); } },
         "show-all": { on: () => true, run: () => win.setFilter("") },
@@ -481,15 +531,15 @@ ApplicationWindow {
         "previous-note": { on: () => win.listed.length > 0, run: () => win.step(-1) },
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
-        "toggle-source": { on: () => win.note !== "", run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
-        "undo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.undo() },
-        "redo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.redo() },
+        "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
+        "undo": { on: () => win.has() && win.view === "blocks", run: () => editor.undo() },
+        "redo": { on: () => win.has() && win.view === "blocks", run: () => editor.redo() },
         "bold": { on: () => win.writing, run: () => editor.format("**") },
         "italic": { on: () => win.writing, run: () => editor.format("_") },
         "code": { on: () => win.writing, run: () => editor.format("`") },
-        "move-up": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.moveCurrent(-1) },
-        "move-down": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.moveCurrent(1) },
-        "duplicate-block": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.duplicateCurrent() },
+        "move-up": { on: () => win.has() && win.view === "blocks", run: () => editor.moveCurrent(-1) },
+        "move-down": { on: () => win.has() && win.view === "blocks", run: () => editor.moveCurrent(1) },
+        "duplicate-block": { on: () => win.has() && win.view === "blocks", run: () => editor.duplicateCurrent() },
         "toggle-sidebar": { on: () => true, run: () => sideState.toggle() },
         "toggle-header": { on: () => true, run: () => win.showHeader = !win.showHeader },
         "toggle-footer": { on: () => true, run: () => win.showFooter = !win.showFooter },
@@ -624,7 +674,7 @@ ApplicationWindow {
                 }
                 Text {
                     width: parent.width
-                    text: win.query !== "" || (win.listShown && win.listFilter !== "") ? Fili.tr("%1 of %2").replace("%1", win.listed.length).replace("%2", win.total) : win.countText(win.notes.length)
+                    text: win.query !== "" || (win.listShown && win.listFilter !== "") ? Fili.tr("%1 of %2").replace("%1", win.listed.length).replace("%2", win.total) : win.countText(win.inView ? (win.tableData.rows || []).length : win.notes.length)
                     elide: Text.ElideRight
                     font.family: FiliTheme.mono
                     font.pixelSize: FiliTheme.sizeSmall
@@ -741,6 +791,38 @@ ApplicationWindow {
             }
             FiliSidebarSection {
                 width: parent.width
+                title: Fili.tr("Views")
+                visible: !side.folded
+                Repeater {
+                    model: win.views
+                    FiliSidebarRow {
+                        id: viewRow
+                        required property var modelData
+                        width: parent.width
+                        label: modelData.name
+                        iconName: "grid"
+                        selected: win.filter === "view:" + modelData.rel
+                        onClicked: win.setFilter("view:" + modelData.rel)
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => {
+                                const p = mapToItem(scene, mouse.x, mouse.y);
+                                viewMenu.rel = viewRow.modelData.rel;
+                                viewMenu.open(p.x, p.y, [{ id: "trash", label: Fili.tr("Move View to Trash"), danger: true }]);
+                            }
+                        }
+                    }
+                }
+                FiliSidebarRow {
+                    width: parent.width
+                    label: Fili.tr("New View…")
+                    iconName: "plus"
+                    onClicked: win.runAction("new-view")
+                }
+            }
+            FiliSidebarSection {
+                width: parent.width
                 title: Fili.tr("Tags")
                 visible: win.tags.length > 0 && !side.folded
                 Repeater {
@@ -758,11 +840,18 @@ ApplicationWindow {
             }
         }
 
+        NoteTable {
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
+            visible: win.inView
+            data_: win.tableData
+            onOpened: path => win.openNote(path)
+        }
+
         // ---- The list of notes ----------------------------------------------------------------------------------------
         Item {
             id: listPane
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
-            visible: win.listShown
+            visible: win.listShown && !win.inView
             width: win.listShown ? Math.max(200, Math.min(300, (win.width - side.width) * 0.3)) : 0
             Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: FiliTheme.borderWidth; color: FiliTheme.divider }
             ListFilter {
@@ -870,6 +959,7 @@ ApplicationWindow {
         Item {
             id: page
             anchors { top: toolbar.bottom; bottom: debug.top; left: listPane.right; right: parent.right }
+            visible: !win.inView
             FiliBlockEditor {
                 id: editor
                 anchors.fill: parent
@@ -943,14 +1033,14 @@ ApplicationWindow {
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideMiddle
                 textFormat: Text.PlainText
-                text: win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
+                text: win.inView ? win.filter.slice(5) : win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
                 font.family: FiliTheme.font
                 font.pixelSize: FiliTheme.sizeSmall
                 color: FiliTheme.textSecondary
             }
             Text {
                 anchors { right: parent.right; rightMargin: FiliTheme.margin; left: parent.horizontalCenter; top: parent.top; topMargin: 1; bottom: parent.bottom }
-                visible: statusbar.quiet && win.note !== ""
+                visible: statusbar.quiet && win.has()
                 verticalAlignment: Text.AlignVCenter
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideMiddle
@@ -989,6 +1079,27 @@ ApplicationWindow {
                 id: folderName
                 width: parent.width
                 placeholder: Fili.tr("Name of the folder")
+            }
+        }
+        FiliMenu {
+            id: viewMenu
+            property string rel
+            onActivated: win.trashView(rel)
+        }
+        FiliDialog {
+            id: viewDialog
+            property string ofFilter: ""
+            title: ofFilter === "" ? Fili.tr("New View of All Notes") : Fili.tr("New View of %1").replace("%1", ofFilter.startsWith("tag:") ? "#" + ofFilter.slice(4) : ofFilter.slice(7))
+            confirmLabel: Fili.tr("Create")
+            confirmEnabled: viewName.text.trim() !== ""
+            onAccepted: {
+                close();
+                win.createView(viewName.text, ofFilter);
+            }
+            FiliTextField {
+                id: viewName
+                width: parent.width
+                placeholder: Fili.tr("Name of the view")
             }
         }
         FiliShareSheet {

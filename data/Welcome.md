@@ -72,7 +72,9 @@ Renaming a note updates the links that lead to it.
 ## Folders, blocks, sharing
 
 - *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note
-- Select blocks (drag across them, or Esc then Shift+arrows), then press `/` or right click a handle to turn them into something else
+- Select blocks (drag across them, or Esc then Shift+arrows), then press `/` or right click to turn them, merged into one, into something else
+- Right click the text for copy, formats, links and *Turn Into*; click the type of a property to change it
+- *Views* in the sidebar are tables of notes: their title and properties as columns. *New View* makes one of the list shown
 - *Export* writes the note as a web page, Markdown or plain text, without its properties and `%% comments %%` (the Markdown copy keeps everything)
 - *Share* sends the note's file as it is, properties included
 

@@ -83,6 +83,10 @@
       "label": "Capture a Thought…"
     },
     {
+      "name": "new-view",
+      "label": "New View…"
+    },
+    {
       "name": "new-folder",
       "label": "New Folder…"
     },

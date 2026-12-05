@@ -45,6 +45,12 @@ Window {
     }
 
     property string original: ""
+    // The keyboard leaves the text of the blocks
+    function title() {
+        ed.selectBlocks(0, 0);
+        ed.clearSelection();
+    }
+
     readonly property var steps: [
         () => { ed.grabToImage(r => r.saveToFile(file + ".png")); },
         () => { original = read(); ed.pending = true; ed.saveNow(); check("save without change keeps the file", read(), original); },
@@ -81,13 +87,30 @@ Window {
         () => { FiliMarkdown.copyText("one\ntwo\n"); edit(4).forceActiveFocus(); edit(4).cursorPosition = 4; check("paste is taken", key(4, Qt.Key_V, Qt.ControlModifier), true); },
         () => { check("pasted inside the callout", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|callout:in: one\ntwo|para:end"); ed.undo(); },
         () => { ed.undo(); },
-        // The kind of the selected blocks changed at once
+        // The selected blocks become one block of the kind chosen
         () => { ed.selectBlocks(2, 3); ed.turnInto("todo"); },
-        () => { check("selected blocks turned into to-dos", texts(), "heading:Title|para:Para one|todo:a|todo:b|para:end"); ed.undo(); },
-        () => { check("one undo step", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.clearSelection(); },
-        () => { ed.insertBlocks(4, [Object.assign(ed.blank("code"), { fence: "```", text: "x\ny" })]); ed.changed("struct", 4); ed.selectBlocks(4, 4); ed.turnInto("bullet"); },
-        () => { check("lines of code become one item each", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|bullet:x|bullet:y|para:end"); ed.undo(); },
-        () => { ed.undo(); },
+        () => { check("selected blocks merged into one to-do", texts(), "heading:Title|para:Para one|todo:a\nb|para:end"); ed.saveNow(); check("written as one item", FiliMarkdown.readText(ed.path).indexOf("- [ ] a\n  b\n") > 0, true); check("read back as one", FiliMarkdown.parse(FiliMarkdown.readText(ed.path)).indexOf("a\\nb") > 0, true); ed.undo(); },
+        () => { check("one undo step", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.selectBlocks(1, 3); ed.turnInto("code"); },
+        () => { check("several kinds into one block of code", texts(), "heading:Title|code:Para one\na\nb|para:end"); ed.undo(); },
+        () => { ed.selectBlocks(2, 3); ed.turnInto("h2"); },
+        () => { check("a heading is one line", texts(), "heading:Title|para:Para one|heading:a b|para:end"); ed.undo(); },
+        // The context menu: on the text being edited, then on a block
+        () => { ed.clearSelection(); edit(1).forceActiveFocus(); edit(1).select(0, 4); },
+        () => { ed.openContextMenu(1, edit(1).mapToItem(null, 5, 5)); },
+        () => { check("the text keeps its selection under the menu", edit(1).selectedText, "Para"); ed.runContext("mark:~~"); },
+        () => { check("formatted from the menu", texts().split("|")[1], "para:~~Para~~ one"); ed.undo(); },
+        () => { edit(1).forceActiveFocus(); edit(1).select(0, 4); ed.openContextMenu(1, edit(1).mapToItem(null, 5, 5)); ed.runContext("copy"); },
+        () => { check("copied", FiliMarkdown.clipboardText(), "Para"); ed.runContext("turn:quote"); },
+        () => { check("only the block of the text turns", texts(), "heading:Title|quote:Para one|bullet:a|bullet:b|para:end"); ed.undo(); },
+        () => { ed.clearSelection(); title(); ed.openContextMenu(2, Qt.point(300, 300)); },
+        () => { check("on a block not being edited: the block menu", ed.selFrom + "-" + ed.selTo, "2-2"); ed.runContext("duplicate"); },
+        () => { check("duplicated", texts(), "heading:Title|para:Para one|bullet:a|bullet:a|bullet:b|para:end"); ed.undo(); ed.clearSelection(); },
+        // The type of a property
+        () => { ed.insertBlocks(0, [Object.assign(ed.blank("front"), { text: "due: 2026-12-10\ntags: [a, b]" })]); ed.changed("struct", 0); },
+        () => { ed.openTypeMenu(0, 0, "date", Qt.point(100, 100)); ed.setPropertyType("text"); ed.openTypeMenu(0, 1, "list", Qt.point(100, 100)); ed.setPropertyType("text"); },
+        () => { check("made text", ed.model.get(0).text, "due: \"2026-12-10\"\ntags: a, b"); ed.openTypeMenu(0, 1, "text", Qt.point(100, 100)); ed.setPropertyType("list"); ed.openTypeMenu(0, 0, "text", Qt.point(100, 100)); ed.setPropertyType("check"); },
+        () => { check("made a list and a box", ed.model.get(0).text, "due: false\ntags: [a, b]"); ed.undo(); ed.undo(); ed.undo(); ed.undo(); ed.undo(); },
+        () => { check("all undone", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); },
         () => { edit(1).cursorPosition = 0; edit(1).select(0, 4); key(1, Qt.Key_B, Qt.ControlModifier); },
         () => { check("Ctrl+B wraps the selection", ed.model.get(1).text, "**Para** one"); check("selection kept inside the marks", edit(1).selectedText, "Para"); },
         () => { check("the edited block keeps its source", ed.view.itemAtIndex(1).plain(), "**Para** one"); ed.undo(); },

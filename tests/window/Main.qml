@@ -85,7 +85,10 @@ Item {
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); },
         () => { w.runAction("new-folder", "Work"); check("a new folder is listed and shown", w.folders.map(f => f.name).join() + " " + w.filter, "Work folder:Work"); w.setFilter(""); w.openNote(root + "/a.md"); w.moveNote("Work"); },
         () => { check("moved into the folder", rel(), "Work/a.md"); check("with its text", file("Work/a.md"), "see [[Moved]]\n"); check("gone from the root", exists("a.md"), false); w.moveNote(""); },
-        () => { check("and back", rel(), "a.md"); w.runAction("export", root + "/out.html"); check("exported", file("out.html").indexOf("<h1>a</h1>") > 0, true); w.runAction("export", root + "/Goal.md"); check("never over a file from ctl", file("Goal.md"), "target more again\n"); check("and says so", w.problem !== "", true); }
+        () => { check("and back", rel(), "a.md"); w.runAction("export", root + "/out.html"); check("exported", file("out.html").indexOf("<h1>a</h1>") > 0, true); w.runAction("export", root + "/Goal.md"); check("never over a file from ctl", file("Goal.md"), "target more again\n"); check("and says so", w.problem !== "", true); },
+        () => { FiliMarkdown.writeText(root + "/Work/Task.md", "---\nstatus: open\n---\n"); w.rescan(); w.runAction("new-view", "Board"); },
+        () => { check("a view is a file of the vault", file("Board.base").indexOf("type: table") > 0, true); check("shown", w.filter, "view:Board.base"); check("with the properties as columns", w.tableData.columns.indexOf("status") > 0, true); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.openNote(root + "/Work/Task.md"); },
+        () => { check("a row opens its note", rel(), "Work/Task.md"); check("and leaves the view", w.inView, false); }
     ]
     Timer {
         interval: 200

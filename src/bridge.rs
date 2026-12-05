@@ -222,6 +222,15 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "moveNote"]
         fn move_note(self: Pin<&mut Vault>, path: &QString, folder: &QString) -> QString;
+        // The views: JSON [{rel, name}]; the table of one: JSON {columns, rows, partial, source} or {error}; a new view of
+        // a filter: {"view": rel} or {"error"}
+        #[qinvokable]
+        fn views(self: &Vault) -> QString;
+        #[qinvokable]
+        fn table(self: &Vault, rel: &QString, query: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "createView"]
+        fn create_view(self: Pin<&mut Vault>, name: &QString, filter: &QString) -> QString;
         // To the trash (`gio trash`); the error, empty when done
         #[qinvokable]
         #[cxx_name = "trashNote"]
@@ -951,6 +960,36 @@ impl qobject::Vault {
     pub fn move_note(self: Pin<&mut Self>, path: &QString, folder: &QString) -> QString {
         let result = self.vault.move_note(&path.to_string(), &folder.to_string());
         self.changed(result)
+    }
+
+    pub fn views(&self) -> QString {
+        let list: Vec<serde_json::Value> = self
+            .vault
+            .views()
+            .into_iter()
+            .map(|(rel, name)| serde_json::json!({ "rel": rel, "name": name }))
+            .collect();
+        QString::from(&serde_json::Value::from(list).to_string())
+    }
+
+    pub fn table(&self, rel: &QString, query: &QString) -> QString {
+        let out = match self.vault.table(&rel.to_string(), &query.to_string()) {
+            Ok(t) => serde_json::to_string(&t).unwrap_or_default(),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }).to_string(),
+        };
+        QString::from(&out)
+    }
+
+    pub fn create_view(mut self: Pin<&mut Self>, name: &QString, filter: &QString) -> QString {
+        let result = self
+            .vault
+            .create_view(&name.to_string(), &filter.to_string());
+        self.as_mut().rust_mut().vault.scan();
+        let v = match result {
+            Ok(view) => serde_json::json!({ "view": view }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&v.to_string())
     }
 
     pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {

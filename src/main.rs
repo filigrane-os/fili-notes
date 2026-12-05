@@ -11,6 +11,7 @@ mod logs;
 mod state;
 mod theme;
 mod vault;
+mod views;
 mod window;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
