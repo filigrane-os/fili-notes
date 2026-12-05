@@ -94,7 +94,8 @@ Item {
         () => { check("renamed and filtered", w.filter + " " + w.tableData.rows.length, "view:Open.base 0"); w.newNote(); },
         () => { check("a new note of the view, filed in it", /^Work\/Untitled/.test(rel()), true); check("with what the filters ask for", file(rel()).indexOf("status: open") > 0, true); w.setFilter("view:Open.base"); },
         () => { check("one of its rows", w.tableData.rows.length, 1); w.runAction("trash-view"); },
-        () => { check("the view to the trash", exists("Open.base"), false); check("its notes stay", exists("Work/Task.md"), true); }
+        () => { check("the view to the trash", exists("Open.base"), false); check("its notes stay", exists("Work/Task.md"), true); w.saveView("", "Free", JSON.stringify({ folders: ["Work"], tags: [], conditions: [] })); },
+        () => { w.tableSort("status"); check("a sort is kept", file("Free.base").indexOf("property: status") > 0, true); check("without fixing the columns", file("Free.base").indexOf("order:"), -1); }
     ]
     Timer {
         interval: 200

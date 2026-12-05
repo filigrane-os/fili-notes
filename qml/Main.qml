@@ -85,7 +85,7 @@ ApplicationWindow {
     // A view (table) takes the place of the list and of the note
     readonly property bool inView: filter.startsWith("view:")
     property var views: []
-    readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false })
+    readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, ordered: false })
     property var tableData: noTable
     function readTable() {
         const t = JSON.parse(vault.table(filter.slice(5), query));
@@ -439,6 +439,7 @@ ApplicationWindow {
         problem = vault.trashNote(vault.root() + "/" + rel);
         reread();
     }
+    function tableSort(column) { table.sort(column); }
     function arrange(order, sort, descending) {
         problem = vault.arrangeView(viewRel, JSON.stringify(order), sort, descending);
         if (problem === "")

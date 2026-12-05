@@ -74,7 +74,8 @@ Item {
         descending = sortBy === column && !descending;
         sortBy = column;
         if (data_.editable)
-            arranged(data_.columns, sortBy, descending);
+            // The columns stay free if none was chosen
+            arranged(data_.ordered ? data_.columns : [], sortBy, descending);
     }
     function move(column, delta) {
         const list = columns.slice(), i = list.indexOf(column), j = i + delta;

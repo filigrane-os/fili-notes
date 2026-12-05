@@ -1573,6 +1573,7 @@ mod tests {
             (t.columns.len(), t.sort.as_str(), t.descending, t.rows.len()),
             (3, "author", true, 0)
         );
+        assert!(t.ordered);
 
         // A new note of the view is one of its rows
         let new = v.new_in_view("Mine.base").unwrap();
