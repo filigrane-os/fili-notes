@@ -119,6 +119,27 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "startFile"]
         fn start_file(self: &Fili) -> QString;
+        // The note written to another file (.html, .md, .txt): the error, empty when done. `replace`: the user chose to
+        // write over an existing one (the file dialog asked)
+        #[qinvokable]
+        #[cxx_name = "exportNote"]
+        fn export_note(self: &Fili, note: &QString, dest: &QString, replace: bool) -> QString;
+        // Share sheet of the kit (FiliShareSheet): fili-share, off the interface thread
+        #[qinvokable]
+        #[cxx_name = "shareProtocols"]
+        fn share_protocols(self: Pin<&mut Fili>);
+        #[qsignal]
+        #[cxx_name = "shareProtocolsReady"]
+        fn share_protocols_ready(self: Pin<&mut Fili>, json: &QString);
+        #[qinvokable]
+        #[cxx_name = "sharePeers"]
+        fn share_peers(self: Pin<&mut Fili>, proto: &QString, tag: &QString);
+        #[qsignal]
+        #[cxx_name = "sharePeersReady"]
+        fn share_peers_ready(self: Pin<&mut Fili>, proto: &QString, tag: &QString, json: &QString);
+        #[qinvokable]
+        #[cxx_name = "shareSend"]
+        fn share_send(self: &Fili, proto: &QString, id: &QString, name: &QString, paths: &QString);
         // `--end FILE`: the window opens with the cursor at the end of the note
         #[qinvokable]
         #[cxx_name = "startAtEnd"]
@@ -194,6 +215,13 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "renameNote"]
         fn rename_note(self: Pin<&mut Vault>, path: &QString, name: &QString) -> QString;
+        // A folder made in `parent`: JSON {"folder"} or {"error"}; a note moved to a folder: {"path"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "createFolder"]
+        fn create_folder(self: Pin<&mut Vault>, parent: &QString, name: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "moveNote"]
+        fn move_note(self: Pin<&mut Vault>, path: &QString, folder: &QString) -> QString;
         // To the trash (`gio trash`); the error, empty when done
         #[qinvokable]
         #[cxx_name = "trashNote"]
@@ -423,6 +451,52 @@ impl qobject::Fili {
                 .map(|e| i18n::tr(&e).to_string())
                 .unwrap_or_default(),
         )
+    }
+
+    pub fn export_note(&self, note: &QString, dest: &QString, replace: bool) -> QString {
+        let (note, dest) = (note.to_string(), dest.to_string());
+        let result = crate::export::export(note.as_ref(), dest.as_ref(), replace);
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn share_protocols(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = share_list(&["protocols", "--apps"]);
+            let _ = qt.queue(move |mut f| f.as_mut().share_protocols_ready(&QString::from(&json)));
+        });
+    }
+
+    pub fn share_peers(self: Pin<&mut Self>, proto: &QString, tag: &QString) {
+        let (proto, tag) = (proto.to_string(), tag.to_string());
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = share_list(&["peers", &proto]);
+            let _ = qt.queue(move |mut f| {
+                f.as_mut().share_peers_ready(
+                    &QString::from(&proto),
+                    &QString::from(&tag),
+                    &QString::from(&json),
+                )
+            });
+        });
+    }
+
+    pub fn share_send(&self, proto: &QString, id: &QString, name: &QString, paths: &QString) {
+        let mut command = Command::new("fili-share");
+        command.args([
+            "send-files",
+            &proto.to_string(),
+            &id.to_string(),
+            &name.to_string(),
+        ]);
+        command.args(paths.to_string().lines());
+        spawn_and_wait(command.process_group(0));
     }
 
     pub fn open_capture(&self) {
@@ -676,6 +750,21 @@ pub fn capture_and_show(thought: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// A list `fili-share` answers with, empty without it
+fn share_list(args: &[&str]) -> String {
+    Command::new("fili-share")
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map_or_else(
+            || "[]".to_string(),
+            |o| String::from_utf8_lossy(&o.stdout).into_owned(),
+        )
+}
+
 /// A program started and left to itself, reaped when it ends
 fn spawn_and_wait(c: &mut Command) {
     if let Ok(mut child) = quiet(c).spawn() {
@@ -845,6 +934,23 @@ impl qobject::Vault {
             ),
             Err(e) => path_answer(Err(e)),
         }
+    }
+
+    pub fn create_folder(mut self: Pin<&mut Self>, parent: &QString, name: &QString) -> QString {
+        let result = self
+            .vault
+            .create_folder(&parent.to_string(), &name.to_string());
+        self.as_mut().rust_mut().vault.scan();
+        let v = match result {
+            Ok(folder) => serde_json::json!({ "folder": folder }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&v.to_string())
+    }
+
+    pub fn move_note(self: Pin<&mut Self>, path: &QString, folder: &QString) -> QString {
+        let result = self.vault.move_note(&path.to_string(), &folder.to_string());
+        self.changed(result)
     }
 
     pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {

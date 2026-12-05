@@ -69,6 +69,13 @@ Renaming a note updates the links that lead to it.
 - Put notes in a `Templates` folder, then *New from Template* (Ctrl+Shift+N). In a template, `{{title}}`, `{{date}}` and `{{time}}` are filled in. A note named `Daily` there starts each daily note
 - *Capture a Thought* opens a small field whose text is added to today's note. From a terminal or a keyboard shortcut: `fili-notes capture`, or `fili-notes capture buy bread`
 
+## Folders, blocks, sharing
+
+- *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note
+- Select blocks (drag across them, or Esc then Shift+arrows), then press `/` or right click a handle to turn them into something else
+- *Export* writes the note as a web page, Markdown or plain text, without its properties and `%% comments %%` (the Markdown copy keeps everything)
+- *Share* sends the note's file as it is, properties included
+
 ## People, days, files
 
 - Type `@` then a name to mention someone of your address book (Rolodex). A click on the mention shows them

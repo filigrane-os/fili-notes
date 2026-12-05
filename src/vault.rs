@@ -35,6 +35,8 @@ pub struct Meta {
 pub struct Vault {
     pub root: PathBuf,
     notes: Vec<Meta>,
+    /// Every folder, the empty ones too (relative, with "/")
+    dirs: Vec<String>,
 }
 
 /// `~/x` and `$HOME/x` as paths of the user
@@ -420,6 +422,7 @@ impl Vault {
         Vault {
             root,
             notes: Vec::new(),
+            dirs: Vec::new(),
         }
     }
 
@@ -434,6 +437,7 @@ impl Vault {
             .map(|m| (m.rel.clone(), m))
             .collect();
         let mut stack = vec![self.root.clone()];
+        self.dirs.clear();
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
                 continue;
@@ -448,6 +452,9 @@ impl Vault {
                     continue;
                 };
                 if kind.is_dir() {
+                    if let Ok(rel) = path.strip_prefix(&self.root) {
+                        self.dirs.push(rel.to_string_lossy().into_owned());
+                    }
                     stack.push(path);
                     continue;
                 }
@@ -542,9 +549,9 @@ impl Vault {
         found
     }
 
-    /// Folders of the vault that hold notes, their parents included, with the notes below each
+    /// Folders of the vault, empty ones included, with the notes below each
     pub fn folders(&self) -> BTreeMap<String, usize> {
-        let mut out = BTreeMap::new();
+        let mut out: BTreeMap<String, usize> = self.dirs.iter().map(|d| (d.clone(), 0)).collect();
         for m in &self.notes {
             let mut path = String::new();
             for part in m.folder.split('/').filter(|p| !p.is_empty()) {
@@ -717,6 +724,40 @@ impl Vault {
         let title = path.file_stem().unwrap_or_default().to_string_lossy();
         create_new(&path, &fill_template(&text, &title, day, time))?;
         Ok(path)
+    }
+
+    /// A folder made in a folder of the vault ("" the root): its name as a filter knows it. Never over a file
+    pub fn create_folder(&self, parent: &str, name: &str) -> Result<String, String> {
+        let parent = safe_rel(parent).ok_or("not a folder of the vault")?;
+        let name = clean_name(name).ok_or("not a name for a folder")?;
+        let rel = parent.join(name);
+        let path = self.root.join(&rel);
+        if path.symlink_metadata().is_ok() {
+            return Err("a folder of this name exists".into());
+        }
+        std::fs::create_dir_all(path).map_err(|e| e.to_string())?;
+        Ok(rel.to_string_lossy().into_owned())
+    }
+
+    /// Moves a note to another folder of the vault ("" the root), its name kept: links by name still lead to it
+    pub fn move_note(&self, path: &str, folder: &str) -> Result<PathBuf, String> {
+        let folder = safe_rel(folder).ok_or("not a folder of the vault")?;
+        let from = Path::new(path);
+        if !self.notes.iter().any(|m| m.path == path) {
+            return Err("not a note of the vault".into());
+        }
+        let name = from.file_name().ok_or("not a note of the vault")?;
+        let dir = self.root.join(folder);
+        let to = dir.join(name);
+        if to == from {
+            return Ok(to);
+        }
+        if to.symlink_metadata().is_ok() {
+            return Err("a note of this name exists".into());
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::rename(from, &to).map_err(|e| e.to_string())?;
+        Ok(to)
     }
 
     /// A new empty note "Untitled" in a folder of the vault: its path
@@ -1056,5 +1097,36 @@ mod tests {
             "text\n\n- 9:00 a\n"
         );
         assert_eq!(with_capture("text", "9:00", "a"), "text\n\n- 9:00 a\n");
+    }
+
+    #[test]
+    fn folders_are_made_and_notes_moved_into_them() {
+        let root = std::env::temp_dir().join(format!("fili-notes-folders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.md"), "x").unwrap();
+        let mut v = Vault::new(root.clone());
+        v.scan();
+        assert_eq!(v.create_folder("", " Work ").unwrap(), "Work");
+        assert_eq!(v.create_folder("Work", "Old").unwrap(), "Work/Old");
+        assert!(v.create_folder("", "Work").is_err());
+        assert!(v.create_folder("..", "x").is_err());
+        assert!(v.create_folder("", "..").is_err());
+        v.scan();
+        assert_eq!(
+            v.folders().get("Work/Old"),
+            Some(&0),
+            "an empty folder shows"
+        );
+        let a = root.join("a.md").to_string_lossy().into_owned();
+        assert!(v.move_note(&a, "../out").is_err());
+        assert!(v.move_note("/etc/hostname", "Work").is_err());
+        let moved = v.move_note(&a, "Work").unwrap();
+        assert_eq!(moved, root.join("Work/a.md"));
+        std::fs::write(&a, "y").unwrap();
+        v.scan();
+        assert!(v.move_note(&a, "Work").is_err(), "never over another note");
+        assert_eq!(std::fs::read_to_string(moved).unwrap(), "x");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

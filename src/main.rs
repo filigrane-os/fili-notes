@@ -4,6 +4,7 @@ use fili_ui as _;
 
 mod bridge;
 mod ctl;
+mod export;
 mod i18n;
 mod links;
 mod logs;

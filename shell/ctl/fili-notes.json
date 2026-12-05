@@ -83,6 +83,62 @@
       "label": "Capture a Thought…"
     },
     {
+      "name": "new-folder",
+      "label": "New Folder…"
+    },
+    {
+      "name": "move-note",
+      "label": "Move to Folder…"
+    },
+    {
+      "name": "export",
+      "label": "Export…"
+    },
+    {
+      "name": "share",
+      "label": "Share…"
+    },
+    {
+      "name": "turn-text",
+      "label": "Text"
+    },
+    {
+      "name": "turn-h1",
+      "label": "Heading 1"
+    },
+    {
+      "name": "turn-h2",
+      "label": "Heading 2"
+    },
+    {
+      "name": "turn-h3",
+      "label": "Heading 3"
+    },
+    {
+      "name": "turn-bullet",
+      "label": "Bulleted List"
+    },
+    {
+      "name": "turn-number",
+      "label": "Numbered List"
+    },
+    {
+      "name": "turn-todo",
+      "label": "To-do List"
+    },
+    {
+      "name": "turn-quote",
+      "label": "Quote"
+    },
+    {
+      "name": "turn-callout",
+      "label": "Callout"
+    },
+    {
+      "name": "turn-code",
+      "label": "Code"
+    },
+    {
       "name": "trash-note",
       "label": "Move Note to Trash",
       "keys": "Delete"

@@ -7,6 +7,11 @@
 - A click on a link to a mail (`message:`, copied from Facteur) opens it.
 - `fili-notes capture --open TEXT`: adds the text to today's note and shows it, the cursor after it (Add to Note of
   Facteur).
+- Folders: New Folder (File menu and sidebar), Move to Folder; empty folders show.
+- Export a note (web page, Markdown, plain text) and share it (the Share sheet of the other applications).
+- Turn Into: the kind of the selected blocks (Format menu, "/" or right click on a handle). Properties show their type.
+- Several selected blocks are deleted at once; text of several lines pasted in a callout, a quote or code stays inside
+  (kit 0.21.0).
 
 ## 0.1.1
 

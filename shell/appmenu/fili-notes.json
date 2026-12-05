@@ -44,6 +44,10 @@
      "keys": "Ctrl+Shift+N"
     },
     {
+     "label": "New Folder\u2026",
+     "exec": "fili-notes ctl --pid %pid action new-folder"
+    },
+    {
      "label": "Today's Note",
      "exec": "fili-notes ctl --pid %pid action today",
      "keys": "Ctrl+T"
@@ -64,6 +68,18 @@
      "label": "Rename Note",
      "exec": "fili-notes ctl --pid %pid action rename-note",
      "keys": "F2"
+    },
+    {
+     "label": "Move to Folder\u2026",
+     "exec": "fili-notes ctl --pid %pid action move-note"
+    },
+    {
+     "label": "Export\u2026",
+     "exec": "fili-notes ctl --pid %pid action export"
+    },
+    {
+     "label": "Share\u2026",
+     "exec": "fili-notes ctl --pid %pid action share"
     },
     {
      "label": "Move Note to Trash",
@@ -136,6 +152,51 @@
     },
     {
      "sep": true
+    },
+    {
+     "label": "Turn Into",
+     "children": [
+      {
+       "label": "Text",
+       "exec": "fili-notes ctl --pid %pid action turn-text"
+      },
+      {
+       "label": "Heading 1",
+       "exec": "fili-notes ctl --pid %pid action turn-h1"
+      },
+      {
+       "label": "Heading 2",
+       "exec": "fili-notes ctl --pid %pid action turn-h2"
+      },
+      {
+       "label": "Heading 3",
+       "exec": "fili-notes ctl --pid %pid action turn-h3"
+      },
+      {
+       "label": "Bulleted List",
+       "exec": "fili-notes ctl --pid %pid action turn-bullet"
+      },
+      {
+       "label": "Numbered List",
+       "exec": "fili-notes ctl --pid %pid action turn-number"
+      },
+      {
+       "label": "To-do List",
+       "exec": "fili-notes ctl --pid %pid action turn-todo"
+      },
+      {
+       "label": "Quote",
+       "exec": "fili-notes ctl --pid %pid action turn-quote"
+      },
+      {
+       "label": "Callout",
+       "exec": "fili-notes ctl --pid %pid action turn-callout"
+      },
+      {
+       "label": "Code",
+       "exec": "fili-notes ctl --pid %pid action turn-code"
+      }
+     ]
     },
     {
      "label": "Move Block Up",

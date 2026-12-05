@@ -65,7 +65,10 @@ T = $(abspath $(TARGET_DIR))/test-editor
 test-editor: dev
 	@mkdir -p $(T)/run $(T)/state $(T)/config $(T)/vault && chmod 700 $(T)/run
 	@printf '# Title\n\nPara one\n\n- a\n- b\n\nend\n' > $(T)/vault/t.md
-	XDG_RUNTIME_DIR=$(T)/run XDG_STATE_HOME=$(T)/state XDG_CONFIG_HOME=$(T)/config FILI_NOTES_VAULT=$(T)/vault \
+	@# A clipboard of its own: the one of the session is never read nor written
+	@mkdir -p $(T)/bin && printf '#!/bin/sh\ncat > %s\n' '$(T)/clipboard' > $(T)/bin/wl-copy && \
+		printf '#!/bin/sh\ncat %s\n' '$(T)/clipboard' > $(T)/bin/wl-paste && chmod +x $(T)/bin/wl-copy $(T)/bin/wl-paste
+	PATH=$(T)/bin:$$PATH XDG_RUNTIME_DIR=$(T)/run XDG_STATE_HOME=$(T)/state XDG_CONFIG_HOME=$(T)/config FILI_NOTES_VAULT=$(T)/vault \
 	QT_QPA_PLATFORM=offscreen QML_XHR_ALLOW_FILE_READ=1 FILI_QML_DIR=$(CURDIR)/tests $(TARGET_DIR)/fast/fili-notes $(T)/vault/t.md
 
 # The window driven by a script (tests/window/Main.qml), on a vault of one note. A new folder under TARGET_DIR each run

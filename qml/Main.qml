@@ -4,6 +4,7 @@
 // is in `actions` below: the menu of the fili-bar (shell/appmenu/fili-notes.json) and `fili-notes ctl` run them by name.
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import Fili.Carnet
 import Fili.UI
 
@@ -306,6 +307,69 @@ ApplicationWindow {
         return { ok: true };
     }
 
+    // ---- Folders ---------------------------------------------------------------------------------------------------
+    // A new folder, inside the one shown
+    function askFolder() {
+        folderName.text = "";
+        folderDialog.parentFolder = filter.startsWith("folder:") ? filter.slice(7) : "";
+        folderDialog.open();
+        folderName.forceActiveFocus();
+    }
+    function createFolder(parent, name) {
+        const r = JSON.parse(vault.createFolder(parent, name));
+        if (r.error) {
+            problem = r.error;
+            return;
+        }
+        problem = "";
+        reread();
+        setFilter("folder:" + r.folder);
+    }
+    // The folders the note can go to, as a menu in the middle of the window
+    function chooseFolder() {
+        const root = Fili.tr("Notes (no folder)");
+        const entries = [{ id: "/", label: root }].concat(folders.map(f => ({ id: "/" + f.name, label: f.name })));
+        folderMenu.open(Math.round(width / 2 - 110), toolbar.height + 8, entries);
+    }
+    function moveNote(folder) {
+        current.saveNow();
+        if (current.pending)
+            return;
+        const r = JSON.parse(vault.moveNote(note, folder));
+        if (r.error) {
+            problem = r.error;
+            return;
+        }
+        problem = "";
+        past = past.map(p => p === note ? r.path : p);
+        ahead = ahead.map(p => p === note ? r.path : p);
+        note = "";
+        reread();
+        openNote(r.path, true);
+        notice = folder === "" ? Fili.tr("Moved out of its folder") : Fili.tr("Moved to %1").replace("%1", folder);
+    }
+
+    // ---- Export and share ------------------------------------------------------------------------------------------
+    function exportNote(dest, replace) {
+        current.saveNow();
+        const error = Fili.exportNote(note, dest, replace === true);
+        problem = error === "" ? "" : Fili.tr("Not exported: %1").replace("%1", error);
+        if (error === "")
+            notice = Fili.tr("Exported to %1").replace("%1", dest.split("/").pop());
+    }
+    function askExport() {
+        current.saveNow();
+        const folder = note.slice(0, note.lastIndexOf("/"));
+        exportDialog.currentFolder = "file://" + encodeURI(folder);
+        exportDialog.selectedFile = "file://" + encodeURI(folder + "/" + noteName + ".html").replace(/#/g, "%23");
+        exportDialog.open();
+    }
+    function shareNote() {
+        current.saveNow();
+        if (!current.pending)
+            shareSheet.open([note]);
+    }
+
     // A reminder in Agenda from the dated line the cursor is in
     function remind() {
         const line = editor.datedLine();
@@ -393,6 +457,20 @@ ApplicationWindow {
         "toggle-pin": { on: () => win.note !== "", run: () => win.togglePin() },
         "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },
         "capture": { on: () => true, run: () => Fili.openCapture() },
+        "new-folder": { on: () => true, run: rest => rest !== "" ? win.createFolder("", rest) : win.askFolder() },
+        "move-note": { on: () => win.note !== "", run: () => win.chooseFolder() },
+        "export": { on: () => win.note !== "", run: rest => rest !== "" ? win.exportNote(rest) : win.askExport() },
+        "share": { on: () => win.note !== "", run: () => win.shareNote() },
+        "turn-text": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("text") },
+        "turn-h1": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("h1") },
+        "turn-h2": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("h2") },
+        "turn-h3": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("h3") },
+        "turn-bullet": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("bullet") },
+        "turn-number": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("number") },
+        "turn-todo": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("todo") },
+        "turn-quote": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("quote") },
+        "turn-callout": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("callout") },
+        "turn-code": { on: () => win.note !== "" && win.view === "blocks", run: () => editor.turnInto("code") },
         "trash-note": { on: () => win.note !== "", run: () => win.trash() },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
         "filter": { on: () => win.listShown, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
@@ -640,7 +718,7 @@ ApplicationWindow {
                 id: folderSection
                 width: parent.width
                 title: Fili.tr("Folders")
-                visible: win.folders.length > 0 && !side.folded
+                visible: !side.folded
                 Repeater {
                     model: win.folders
                     FiliSidebarRow {
@@ -653,6 +731,12 @@ ApplicationWindow {
                         selected: win.filter === "folder:" + modelData.name
                         onClicked: win.setFilter("folder:" + modelData.name)
                     }
+                }
+                FiliSidebarRow {
+                    width: parent.width
+                    label: Fili.tr("New Folder…")
+                    iconName: "plus"
+                    onClicked: win.runAction("new-folder")
                 }
             }
             FiliSidebarSection {
@@ -761,6 +845,9 @@ ApplicationWindow {
                                 noteMenu.open(p.x, p.y, [
                                     { id: "toggle-pin", label: row.modelData.pinned ? Fili.tr("Unpin") : Fili.tr("Pin"), hint: "Ctrl+Shift+P" },
                                     { id: "rename-note", label: Fili.tr("Rename"), hint: "F2" },
+                                    { id: "move-note", label: Fili.tr("Move to Folder…") },
+                                    { id: "export", label: Fili.tr("Export…") },
+                                    { id: "share", label: Fili.tr("Share…") },
                                     { separator: true },
                                     { id: "trash-note", label: Fili.tr("Move to Trash"), hint: Fili.tr("Del"), danger: true }
                                 ]);
@@ -882,6 +969,38 @@ ApplicationWindow {
         FiliMenu {
             id: templateMenu
             onActivated: id => win.fromTemplate(id)
+        }
+        FiliMenu {
+            id: folderMenu
+            // The id of a folder is "/name", "/" alone being the root
+            onActivated: id => win.moveNote(id.slice(1))
+        }
+        FiliDialog {
+            id: folderDialog
+            property string parentFolder: ""
+            title: parentFolder === "" ? Fili.tr("New Folder") : Fili.tr("New Folder in %1").replace("%1", parentFolder)
+            confirmLabel: Fili.tr("Create")
+            confirmEnabled: folderName.text.trim() !== ""
+            onAccepted: {
+                close();
+                win.createFolder(parentFolder, folderName.text);
+            }
+            FiliTextField {
+                id: folderName
+                width: parent.width
+                placeholder: Fili.tr("Name of the folder")
+            }
+        }
+        FiliShareSheet {
+            id: shareSheet
+            onSent: name => win.notice = Fili.tr("Sent to %1").replace("%1", name)
+        }
+        FileDialog {
+            id: exportDialog
+            title: Fili.tr("Export Note")
+            fileMode: FileDialog.SaveFile
+            nameFilters: [Fili.tr("Web page (*.html)"), Fili.tr("Markdown (*.md)"), Fili.tr("Plain text (*.txt)")]
+            onAccepted: win.exportNote(decodeURIComponent(String(selectedFile).replace(/^file:\/\//, "")), true)
         }
         FiliWindowPanel {
             id: windowPanel
