@@ -52,6 +52,18 @@
      "exec": "fili-notes ctl --pid %pid action new-view"
     },
     {
+     "label": "Edit View\u2026",
+     "exec": "fili-notes ctl --pid %pid action edit-view"
+    },
+    {
+     "label": "Columns\u2026",
+     "exec": "fili-notes ctl --pid %pid action view-columns"
+    },
+    {
+     "label": "Move View to Trash",
+     "exec": "fili-notes ctl --pid %pid action trash-view"
+    },
+    {
      "label": "Today's Note",
      "exec": "fili-notes ctl --pid %pid action today",
      "keys": "Ctrl+T"

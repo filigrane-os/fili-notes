@@ -87,6 +87,18 @@
       "label": "New View…"
     },
     {
+      "name": "edit-view",
+      "label": "Edit View…"
+    },
+    {
+      "name": "view-columns",
+      "label": "Columns…"
+    },
+    {
+      "name": "trash-view",
+      "label": "Move View to Trash"
+    },
+    {
       "name": "new-folder",
       "label": "New Folder…"
     },

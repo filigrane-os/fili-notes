@@ -86,9 +86,15 @@ Item {
         () => { w.runAction("new-folder", "Work"); check("a new folder is listed and shown", w.folders.map(f => f.name).join() + " " + w.filter, "Work folder:Work"); w.setFilter(""); w.openNote(root + "/a.md"); w.moveNote("Work"); },
         () => { check("moved into the folder", rel(), "Work/a.md"); check("with its text", file("Work/a.md"), "see [[Moved]]\n"); check("gone from the root", exists("a.md"), false); w.moveNote(""); },
         () => { check("and back", rel(), "a.md"); w.runAction("export", root + "/out.html"); check("exported", file("out.html").indexOf("<h1>a</h1>") > 0, true); w.runAction("export", root + "/Goal.md"); check("never over a file from ctl", file("Goal.md"), "target more again\n"); check("and says so", w.problem !== "", true); },
-        () => { FiliMarkdown.writeText(root + "/Work/Task.md", "---\nstatus: open\n---\n"); w.rescan(); w.runAction("new-view", "Board"); },
-        () => { check("a view is a file of the vault", file("Board.base").indexOf("type: table") > 0, true); check("shown", w.filter, "view:Board.base"); check("with the properties as columns", w.tableData.columns.indexOf("status") > 0, true); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.openNote(root + "/Work/Task.md"); },
-        () => { check("a row opens its note", rel(), "Work/Task.md"); check("and leaves the view", w.inView, false); }
+        () => { FiliMarkdown.writeText(root + "/Work/Task.md", "---\nstatus: open\ndone: false\n---\nbody\n"); w.rescan(); w.setFilter("folder:Work"); w.runAction("new-view", "Board"); },
+        () => { check("a view is a file of the vault", file("Board.base").indexOf('file.inFolder("Work")') > 0, true); check("shown", w.filter, "view:Board.base"); check("with the properties as columns", w.tableData.columns.join(), "file.name,status,done"); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.setCell(root + "/Work/Task.md", "status", "text", "closed"); },
+        () => { check("a cell writes its property only", file("Work/Task.md"), "---\nstatus: closed\ndone: false\n---\nbody\n"); check("and the table shows it", w.tableData.rows.filter(r => r.title === "Task")[0].values.status.text, "closed"); w.arrange(["file.name", "status"], "status", true); },
+        () => { check("columns and sort are written in the view", /order:\n      - file.name\n      - status\n    sort:\n      - property: status\n        direction: DESC/.test(file("Board.base")), true); w.runAction("edit-view"); },
+        () => { check("the filters, ready to be changed", w.runAction("edit-view").ok, true); w.saveView("Board.base", "Open", JSON.stringify({ folders: ["Work"], tags: [], conditions: [{ prop: "status", op: "is", value: "open" }] })); },
+        () => { check("renamed and filtered", w.filter + " " + w.tableData.rows.length, "view:Open.base 0"); w.newNote(); },
+        () => { check("a new note of the view, filed in it", /^Work\/Untitled/.test(rel()), true); check("with what the filters ask for", file(rel()).indexOf("status: open") > 0, true); w.setFilter("view:Open.base"); },
+        () => { check("one of its rows", w.tableData.rows.length, 1); w.runAction("trash-view"); },
+        () => { check("the view to the trash", exists("Open.base"), false); check("its notes stay", exists("Work/Task.md"), true); }
     ]
     Timer {
         interval: 200

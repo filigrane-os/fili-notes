@@ -85,10 +85,11 @@ ApplicationWindow {
     // A view (table) takes the place of the list and of the note
     readonly property bool inView: filter.startsWith("view:")
     property var views: []
-    property var tableData: ({ columns: [], rows: [], partial: false, source: "" })
+    readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false })
+    property var tableData: noTable
     function readTable() {
         const t = JSON.parse(vault.table(filter.slice(5), query));
-        tableData = t.error ? { columns: [], rows: [], partial: false, source: "" } : t;
+        tableData = t.error ? noTable : t;
     }
     // A note is on screen: what its commands act on
     function has() { return note !== "" && !inView; }
@@ -120,6 +121,8 @@ ApplicationWindow {
     }
     onQueryChanged: inView ? readTable() : notes = JSON.parse(vault.view(query, filter))
     function setFilter(f) {
+        table.commit();
+        const other = f !== filter;
         filter = f;
         listFilter = "";
         Fili.setUiState("filter", f);
@@ -127,6 +130,8 @@ ApplicationWindow {
             // What waits is written before the table reads the notes
             current.saveNow();
             readTable();
+            if (other)
+                table.reset();
         } else {
             notes = JSON.parse(vault.view(query, filter));
         }
@@ -165,7 +170,7 @@ ApplicationWindow {
     function openNote(path, travelling) {
         // From a view: back to the notes it shows
         if (inView)
-            setFilter(tableData.source);
+            setFilter(folderOf(path));
         if (path === note)
             return true;
         current.saveNow();
@@ -200,8 +205,15 @@ ApplicationWindow {
         return openNote(r.path);
     }
     function newNote() {
-        if (inView)
-            setFilter(tableData.source);
+        // In a view: a new row of it, filed and filled as its filters ask
+        if (inView) {
+            table.commit();
+            if (openAnswer(vault.newInView(filter.slice(5)))) {
+                showView("blocks");
+                Qt.callLater(editor.focusTitle);
+            }
+            return;
+        }
         current.saveNow();
         if (query !== "") {
             search.text = "";
@@ -375,27 +387,93 @@ ApplicationWindow {
     }
 
     // ---- Views -----------------------------------------------------------------------------------------------------
-    // A table of the notes of the list shown now (all, a folder, a tag)
-    function askView() {
-        viewName.text = "";
-        viewDialog.ofFilter = inView ? "" : filter;
-        viewDialog.open();
-        viewName.forceActiveFocus();
+    // The filter of the sidebar for the folder of a note ("" at the root)
+    function folderOf(path) {
+        const rel = path.slice(vault.root().length + 1), at = rel.lastIndexOf("/");
+        return at < 0 ? "" : "folder:" + rel.slice(0, at);
     }
-    function createView(name, source) {
-        const r = JSON.parse(vault.createView(name, source));
-        if (r.error) {
-            problem = r.error;
-            return;
+    readonly property string viewRel: inView ? filter.slice(5) : ""
+    function viewName(rel) { return rel.split("/").pop().replace(/\.base$/, ""); }
+    // The filters a view of the list shown starts with
+    function filtersOfList() {
+        return {
+            folders: filter.startsWith("folder:") ? [filter.slice(7)] : [],
+            tags: filter.startsWith("tag:") ? [filter.slice(4)] : [],
+            conditions: []
+        };
+    }
+    // The dialog of a view: a new one (`rel` empty) or the filters of one
+    function showViewDialog(rel) {
+        table.commit();
+        current.saveNow();
+        let filters = filtersOfList();
+        if (rel !== "") {
+            const r = JSON.parse(vault.viewDef(rel));
+            if (r.error || !r.editable) {
+                problem = r.error || Fili.tr("This view was made elsewhere: change it there");
+                return;
+            }
+            filters = r.def;
         }
         problem = "";
+        viewDialog.folderNames = folders.map(f => f.name);
+        viewDialog.tagNames = tags.map(t => t.name);
+        viewDialog.propertyNames = JSON.parse(vault.properties());
+        viewDialog.show(rel, rel === "" ? "" : viewName(rel), filters);
+    }
+    function saveView(rel, name, def) {
+        const r = JSON.parse(vault.saveView(rel, name, def));
+        if (r.error) {
+            problem = r.error;
+            return false;
+        }
+        problem = "";
+        // The view may have another file now
+        if (rel !== "" && filter === "view:" + rel)
+            filter = "view:" + r.view;
         reread();
         setFilter("view:" + r.view);
+        return true;
     }
     function trashView(rel) {
-        const error = vault.trashNote(vault.root() + "/" + rel);
-        problem = error;
+        problem = vault.trashNote(vault.root() + "/" + rel);
         reread();
+    }
+    function arrange(order, sort, descending) {
+        problem = vault.arrangeView(viewRel, JSON.stringify(order), sort, descending);
+        if (problem === "")
+            readTable();
+    }
+    function setCell(path, key, kind, value) {
+        problem = vault.setProperty(path, key, kind, value);
+        // The note of the editor, changed under it: read again
+        if (path === note)
+            current.checkDisk();
+        tags = JSON.parse(vault.tags());
+        if (inView)
+            readTable();
+    }
+    function askColumns() {
+        table.commit();
+        if (!tableData.editable) {
+            problem = Fili.tr("This view was made elsewhere: change it there");
+            return;
+        }
+        const shown = tableData.columns.slice();
+        const others = JSON.parse(vault.properties()).filter(p => shown.indexOf(p) < 0);
+        columnsDialog.names = shown.concat(others);
+        columnsDialog.shown = shown;
+        columnsDialog.open();
+    }
+    function columnEntries(column) {
+        const i = tableData.columns.indexOf(column), on = tableData.editable;
+        return [
+            { id: "left:" + column, label: Fili.tr("Move Column Left"), enabled: on && i > 0 },
+            { id: "right:" + column, label: Fili.tr("Move Column Right"), enabled: on && i < tableData.columns.length - 1 },
+            { id: "hide:" + column, label: Fili.tr("Hide Column"), enabled: on && column !== "file.name" },
+            { separator: true },
+            { id: "columns", label: Fili.tr("Columns…"), enabled: on }
+        ];
     }
 
     // ---- Export and share ------------------------------------------------------------------------------------------
@@ -506,7 +584,10 @@ ApplicationWindow {
         "toggle-pin": { on: () => win.has(), run: () => win.togglePin() },
         "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },
         "capture": { on: () => true, run: () => Fili.openCapture() },
-        "new-view": { on: () => true, run: rest => rest !== "" ? win.createView(rest, win.inView ? "" : win.filter) : win.askView() },
+        "new-view": { on: () => true, run: rest => rest !== "" ? win.saveView("", rest, JSON.stringify(win.filtersOfList())) : win.showViewDialog("") },
+        "edit-view": { on: () => win.inView, run: () => win.showViewDialog(win.viewRel) },
+        "view-columns": { on: () => win.inView, run: () => win.askColumns() },
+        "trash-view": { on: () => win.inView, run: () => win.trashView(win.viewRel) },
         "new-folder": { on: () => true, run: rest => rest !== "" ? win.createFolder("", rest) : win.askFolder() },
         "move-note": { on: () => win.has(), run: () => win.chooseFolder() },
         "export": { on: () => win.has(), run: rest => rest !== "" ? win.exportNote(rest) : win.askExport() },
@@ -808,8 +889,13 @@ ApplicationWindow {
                             acceptedButtons: Qt.RightButton
                             onClicked: mouse => {
                                 const p = mapToItem(scene, mouse.x, mouse.y);
-                                viewMenu.rel = viewRow.modelData.rel;
-                                viewMenu.open(p.x, p.y, [{ id: "trash", label: Fili.tr("Move View to Trash"), danger: true }]);
+                                win.setFilter("view:" + viewRow.modelData.rel);
+                                viewMenu.open(p.x, p.y, [
+                                    { id: "edit-view", label: Fili.tr("Edit View…") },
+                                    { id: "view-columns", label: Fili.tr("Columns…") },
+                                    { separator: true },
+                                    { id: "trash-view", label: Fili.tr("Move View to Trash"), danger: true }
+                                ]);
                             }
                         }
                     }
@@ -841,10 +927,17 @@ ApplicationWindow {
         }
 
         NoteTable {
+            id: table
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
             visible: win.inView
             data_: win.tableData
             onOpened: path => win.openNote(path)
+            onChanged: (path, column, kind, value) => win.setCell(path, column, kind, value)
+            onArranged: (order, sort, descending) => win.arrange(order, sort, descending)
+            onColumnMenu: (column, at) => {
+                const p = scene.mapFromItem(null, at.x, at.y);
+                columnMenu.open(p.x, p.y, win.columnEntries(column));
+            }
         }
 
         // ---- The list of notes ----------------------------------------------------------------------------------------
@@ -1033,7 +1126,7 @@ ApplicationWindow {
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideMiddle
                 textFormat: Text.PlainText
-                text: win.inView ? win.filter.slice(5) : win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
+                text: win.inView ? win.filterLabel : win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
                 font.family: FiliTheme.font
                 font.pixelSize: FiliTheme.sizeSmall
                 color: FiliTheme.textSecondary
@@ -1083,23 +1176,84 @@ ApplicationWindow {
         }
         FiliMenu {
             id: viewMenu
-            property string rel
-            onActivated: win.trashView(rel)
+            onActivated: id => win.runAction(id)
+        }
+        FiliMenu {
+            id: columnMenu
+            onActivated: id => {
+                if (id === "columns")
+                    win.askColumns();
+                else if (id.startsWith("hide:"))
+                    table.hide(id.slice(5));
+                else
+                    table.move(id.slice(id.indexOf(":") + 1), id.startsWith("left:") ? -1 : 1);
+            }
+        }
+        ViewDialog {
+            id: viewDialog
+            vault: vault
+            menu: choiceMenu
+            onSave: (rel, name, def) => win.saveView(rel, name, def)
+        }
+        // The choices of the view dialog: over it, and not disabled with what it covers
+        FiliMenu {
+            id: choiceMenu
+            readonly property bool isFiliDialog: true
+            z: 300
         }
         FiliDialog {
-            id: viewDialog
-            property string ofFilter: ""
-            title: ofFilter === "" ? Fili.tr("New View of All Notes") : Fili.tr("New View of %1").replace("%1", ofFilter.startsWith("tag:") ? "#" + ofFilter.slice(4) : ofFilter.slice(7))
-            confirmLabel: Fili.tr("Create")
-            confirmEnabled: viewName.text.trim() !== ""
+            id: columnsDialog
+            property var names: []
+            property var shown: []
+            title: Fili.tr("Columns")
+            confirmLabel: Fili.tr("Save")
             onAccepted: {
-                close();
-                win.createView(viewName.text, ofFilter);
+                // Those shown keep their order, the ones added come after
+                const kept = win.tableData.columns.filter(c => shown.indexOf(c) >= 0);
+                win.arrange(kept.concat(shown.filter(c => kept.indexOf(c) < 0)), table.sortBy, table.descending);
             }
-            FiliTextField {
-                id: viewName
+            Item {
                 width: parent.width
-                placeholder: Fili.tr("Name of the view")
+                height: Math.min(columnList.contentHeight, 24 * 10)
+                ListView {
+                    id: columnList
+                    anchors.fill: parent
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    interactive: contentHeight > height
+                    model: columnsDialog.names
+                    KineticScroll {}
+                    delegate: Item {
+                        id: columnRow
+                        required property string modelData
+                        readonly property bool fixed: modelData === "file.name"
+                        function flip() {
+                            const list = columnsDialog.shown;
+                            columnsDialog.shown = list.indexOf(modelData) >= 0 ? list.filter(c => c !== modelData) : list.concat([modelData]);
+                        }
+                        width: columnList.width
+                        height: 24
+                        FiliCheckBox {
+                            id: columnBox
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: columnsDialog.shown.indexOf(columnRow.modelData) >= 0
+                            enabledState: !columnRow.fixed
+                            onToggled: columnRow.flip()
+                            Accessible.name: columnRow.modelData
+                        }
+                        Text {
+                            anchors { left: columnBox.right; right: parent.right; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
+                            text: columnRow.fixed ? Fili.tr("Title") : columnRow.modelData
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            font.family: FiliTheme.font
+                            font.pixelSize: FiliTheme.size
+                            color: columnRow.fixed ? FiliTheme.muted : FiliTheme.text
+                            MouseArea { anchors.fill: parent; enabled: !columnRow.fixed; onClicked: columnRow.flip() }
+                        }
+                    }
+                }
+                FiliScrollBar { flick: columnList; anchors { top: columnList.top; bottom: columnList.bottom; right: columnList.right } }
             }
         }
         FiliShareSheet {
@@ -1128,6 +1282,7 @@ ApplicationWindow {
     }
 
     onClosing: close => {
+        table.commit();
         current.saveNow();
         // A note that could not be written keeps the window, once: closing again gives up
         if (current.pending && !gaveUp) {

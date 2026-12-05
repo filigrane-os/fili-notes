@@ -172,7 +172,8 @@ mod tests {
             let Some(rest) = l
                 .strip_prefix("fn ")
                 .or_else(|| l.strip_prefix("unsafe fn "))
-                .filter(|_| l.ends_with(';'))
+                // One line, or a long one cut after its "("
+                .filter(|_| l.ends_with(';') || l.ends_with('('))
             else {
                 continue;
             };

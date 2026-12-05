@@ -222,15 +222,51 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "moveNote"]
         fn move_note(self: Pin<&mut Vault>, path: &QString, folder: &QString) -> QString;
-        // The views: JSON [{rel, name}]; the table of one: JSON {columns, rows, partial, source} or {error}; a new view of
-        // a filter: {"view": rel} or {"error"}
+        // The views: JSON [{rel, name}]; the table of one: JSON of Table (vault.rs) or {error}
         #[qinvokable]
         fn views(self: &Vault) -> QString;
         #[qinvokable]
         fn table(self: &Vault, rel: &QString, query: &QString) -> QString;
+        // The filters of a view: JSON {def: {folders, tags, conditions}, editable}; the number of notes filters hold;
+        // the properties of all notes
         #[qinvokable]
-        #[cxx_name = "createView"]
-        fn create_view(self: Pin<&mut Vault>, name: &QString, filter: &QString) -> QString;
+        #[cxx_name = "viewDef"]
+        fn view_def(self: &Vault, rel: &QString) -> QString;
+        #[qinvokable]
+        fn count(self: &Vault, def: &QString) -> i32;
+        #[qinvokable]
+        fn properties(self: &Vault) -> QString;
+        // A view made (`rel` empty) or changed: {"view": rel} or {"error"}; its columns and sort: the error
+        #[qinvokable]
+        #[cxx_name = "saveView"]
+        fn save_view(
+            self: Pin<&mut Vault>,
+            rel: &QString,
+            name: &QString,
+            def: &QString,
+        ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "arrangeView"]
+        fn arrange_view(
+            self: &Vault,
+            rel: &QString,
+            order: &QString,
+            sort: &QString,
+            descending: bool,
+        ) -> QString;
+        // A property of a note written from a table: the error. A new note of a view: {"path"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "setProperty"]
+        fn set_property(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            key: &QString,
+            kind: &QString,
+            value: &QString,
+        ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "newInView"]
+        fn new_in_view(self: Pin<&mut Vault>, rel: &QString) -> QString;
         // To the trash (`gio trash`); the error, empty when done
         #[qinvokable]
         #[cxx_name = "trashNote"]
@@ -759,6 +795,16 @@ pub fn capture_and_show(thought: &str) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// The error of a command, translated; empty when done
+fn error_text(result: Result<(), String>) -> QString {
+    QString::from(
+        &result
+            .err()
+            .map(|e| i18n::tr(&e).to_string())
+            .unwrap_or_default(),
+    )
+}
+
 /// A list `fili-share` answers with, empty without it
 fn share_list(args: &[&str]) -> String {
     Command::new("fili-share")
@@ -980,16 +1026,77 @@ impl qobject::Vault {
         QString::from(&out)
     }
 
-    pub fn create_view(mut self: Pin<&mut Self>, name: &QString, filter: &QString) -> QString {
-        let result = self
-            .vault
-            .create_view(&name.to_string(), &filter.to_string());
+    pub fn view_def(&self, rel: &QString) -> QString {
+        let out = match self.vault.view_def(&rel.to_string()) {
+            Ok((def, editable)) => serde_json::json!({ "def": def, "editable": editable }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&out.to_string())
+    }
+
+    pub fn count(&self, def: &QString) -> i32 {
+        let def = serde_json::from_str(&def.to_string()).unwrap_or_default();
+        self.vault.count(&def) as i32
+    }
+
+    pub fn properties(&self) -> QString {
+        QString::from(&serde_json::to_string(&self.vault.properties()).unwrap_or_default())
+    }
+
+    pub fn save_view(
+        mut self: Pin<&mut Self>,
+        rel: &QString,
+        name: &QString,
+        def: &QString,
+    ) -> QString {
+        let result = serde_json::from_str(&def.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|def| {
+                self.vault
+                    .save_view(&rel.to_string(), &name.to_string(), &def)
+            });
         self.as_mut().rust_mut().vault.scan();
         let v = match result {
             Ok(view) => serde_json::json!({ "view": view }),
             Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
         };
         QString::from(&v.to_string())
+    }
+
+    pub fn arrange_view(
+        &self,
+        rel: &QString,
+        order: &QString,
+        sort: &QString,
+        descending: bool,
+    ) -> QString {
+        let order = serde_json::from_str(&order.to_string()).unwrap_or_default();
+        let sort = sort.to_string();
+        let sort = (!sort.is_empty()).then_some((sort, descending));
+        let result = self.vault.arrange_view(&rel.to_string(), order, sort);
+        error_text(result)
+    }
+
+    pub fn set_property(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        key: &QString,
+        kind: &QString,
+        value: &QString,
+    ) -> QString {
+        let result = self.vault.set_property(
+            &path.to_string(),
+            &key.to_string(),
+            &kind.to_string(),
+            &value.to_string(),
+        );
+        self.as_mut().rust_mut().vault.scan();
+        error_text(result)
+    }
+
+    pub fn new_in_view(self: Pin<&mut Self>, rel: &QString) -> QString {
+        let result = self.vault.new_in_view(&rel.to_string());
+        self.changed(result)
     }
 
     pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {
