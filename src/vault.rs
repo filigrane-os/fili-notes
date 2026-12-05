@@ -54,6 +54,8 @@ pub struct Row {
 #[derive(Serialize)]
 pub struct Table {
     pub columns: Vec<String>,
+    /// The columns were chosen: otherwise every property shows, those added later too
+    pub ordered: bool,
     /// The kind of each property
     pub kinds: BTreeMap<String, String>,
     pub rows: Vec<Row>,
@@ -1049,6 +1051,7 @@ impl Vault {
             .collect();
         Ok(Table {
             columns,
+            ordered: !view.order.is_empty(),
             kinds,
             rows,
             sort: view.sort.as_ref().map(|s| s.0.clone()).unwrap_or_default(),
