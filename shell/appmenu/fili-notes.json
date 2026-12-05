@@ -103,6 +103,10 @@
      "keys": "Delete"
     },
     {
+     "label": "Restore from Trash",
+     "exec": "fili-notes ctl --pid %pid action restore-note"
+    },
+    {
      "sep": true
     },
     {
@@ -268,6 +272,10 @@
      "label": "All Notes",
      "exec": "fili-notes ctl --pid %pid action show-all",
      "keys": "Ctrl+1"
+    },
+    {
+     "label": "Trash",
+     "exec": "fili-notes ctl --pid %pid action show-trash"
     },
     {
      "label": "Next Note",

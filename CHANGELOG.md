@@ -2,6 +2,7 @@
 
 ## 0.2.0
 
+- Trash: a row of the sidebar lists the notes and views of the vault that are in the trash and puts them back.
 - `fili-notes capture --selection`: the text selected in any application, or the files chosen in Casier, proposed for
   today's note with where they come from.
 - A click on a link to a mail (`message:`, copied from Facteur) opens it.

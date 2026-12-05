@@ -21,8 +21,8 @@ for path in glob.glob(f"{root}/src/*.rs"):
         continue
     for m in re.finditer(r'\btrf?\(\s*"((?:[^"\\]|\\.)*)"', open(path).read()):
         texts.add(json.loads('"' + m.group(1) + '"'))
-# The errors of the vault, of the links and of the export, translated where they are shown
-for source in ["vault.rs", "links.rs", "export.rs"]:
+# The errors of the vault, of the links, of the export and of the trash, translated where they are shown
+for source in ["vault.rs", "links.rs", "export.rs", "trash.rs"]:
     code = open(f"{root}/src/{source}").read()
     for m in re.finditer(r'(?:ok_or\(|Err\()"((?:[^"\\]|\\.)*)"', code):
         texts.add(json.loads('"' + m.group(1) + '"'))

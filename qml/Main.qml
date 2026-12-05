@@ -85,6 +85,9 @@ ApplicationWindow {
     // A view (table) takes the place of the list and of the note
     readonly property bool inView: filter.startsWith("view:")
     property var views: []
+    // The notes of the vault in the trash, which takes the place of the list and of the note as a view does
+    readonly property bool inTrash: filter === "trash"
+    property var trashed: []
     readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, ordered: false })
     property var tableData: noTable
     function readTable() {
@@ -92,8 +95,8 @@ ApplicationWindow {
         tableData = t.error ? noTable : t;
     }
     // A note is on screen: what its commands act on
-    function has() { return note !== "" && !inView; }
-    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
+    function has() { return note !== "" && !inView && !inTrash; }
+    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inTrash ? Fili.tr("Trash") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
     function countText(n) { return n === 1 ? Fili.tr("1 note") : Fili.tr("%1 notes").replace("%1", n); }
 
     // The folder again, then everything shown from it
@@ -107,19 +110,25 @@ ApplicationWindow {
         tags = JSON.parse(vault.tags());
         total = vault.total();
         views = JSON.parse(vault.views());
+        trashed = JSON.parse(vault.trashed());
         // A folder, a tag or a view that is gone
-        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
+        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !inTrash && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
             filter = "";
         if (inView)
             readTable();
-        else
+        else if (!inTrash)
             notes = JSON.parse(vault.view(query, filter));
         allPinned = JSON.parse(vault.view("", "")).filter(n => n.pinned).map(n => n.path);
         editor.titles = JSON.parse(vault.titles());
         editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
     }
-    onQueryChanged: inView ? readTable() : notes = JSON.parse(vault.view(query, filter))
+    onQueryChanged: {
+        if (inView)
+            readTable();
+        else if (!inTrash)
+            notes = JSON.parse(vault.view(query, filter));
+    }
     function setFilter(f) {
         table.commit();
         const other = f !== filter;
@@ -132,6 +141,11 @@ ApplicationWindow {
             readTable();
             if (other)
                 table.reset();
+        } else if (inTrash) {
+            current.saveNow();
+            trashed = JSON.parse(vault.trashed());
+            if (other)
+                trashView_.reset();
         } else {
             notes = JSON.parse(vault.view(query, filter));
         }
@@ -168,8 +182,8 @@ ApplicationWindow {
 
     // Shows a note; false when the one shown could not be written and stays. `travelling`: the history is already handled
     function openNote(path, travelling) {
-        // From a view: back to the notes it shows
-        if (inView)
+        // From a view or the trash: back to the notes
+        if (inView || inTrash)
             setFilter(folderOf(path));
         if (path === note)
             return true;
@@ -215,6 +229,8 @@ ApplicationWindow {
             return;
         }
         current.saveNow();
+        if (inTrash)
+            setFilter("");
         if (query !== "") {
             search.text = "";
         }
@@ -439,6 +455,14 @@ ApplicationWindow {
         problem = vault.trashNote(vault.root() + "/" + rel);
         reread();
     }
+    // A note or a view of the trash put back where it was
+    function restore(id) {
+        const r = JSON.parse(vault.restore(id));
+        problem = r.error || "";
+        if (!r.error)
+            notice = Fili.tr("Restored: %1").replace("%1", r.path.slice(vault.root().length + 1));
+        reread();
+    }
     function tableSort(column) { table.sort(column); }
     function arrange(order, sort, descending) {
         problem = vault.arrangeView(viewRel, JSON.stringify(order), sort, descending);
@@ -604,13 +628,15 @@ ApplicationWindow {
         "turn-callout": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("callout") },
         "turn-code": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("code") },
         "trash-note": { on: () => win.has(), run: () => win.trash() },
+        "show-trash": { on: () => true, run: () => win.setFilter("trash") },
+        "restore-note": { on: () => win.inTrash && trashView_.chosen !== "", run: () => win.restore(trashView_.chosen) },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
-        "filter": { on: () => win.listShown && !win.inView, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
+        "filter": { on: () => win.listShown && !win.inView && !win.inTrash, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
         "tour": { on: () => true, run: () => { search.text = ""; win.setFilter(""); win.openAnswer(vault.tour()); } },
         "refresh": { on: () => true, run: () => { current.checkDisk(); win.rescan(); } },
         "show-all": { on: () => true, run: () => win.setFilter("") },
-        "next-note": { on: () => win.listed.length > 0, run: () => win.step(1) },
-        "previous-note": { on: () => win.listed.length > 0, run: () => win.step(-1) },
+        "next-note": { on: () => !win.inTrash && win.listed.length > 0, run: () => win.step(1) },
+        "previous-note": { on: () => !win.inTrash && win.listed.length > 0, run: () => win.step(-1) },
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
         "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
@@ -756,7 +782,7 @@ ApplicationWindow {
                 }
                 Text {
                     width: parent.width
-                    text: win.query !== "" || (win.listShown && win.listFilter !== "") ? Fili.tr("%1 of %2").replace("%1", win.listed.length).replace("%2", win.total) : win.countText(win.inView ? (win.tableData.rows || []).length : win.notes.length)
+                    text: !win.inTrash && (win.query !== "" || (win.listShown && win.listFilter !== "")) ? Fili.tr("%1 of %2").replace("%1", win.listed.length).replace("%2", win.total) : win.countText(win.inView ? (win.tableData.rows || []).length : win.inTrash ? trashView_.listed.length : win.notes.length)
                     elide: Text.ElideRight
                     font.family: FiliTheme.mono
                     font.pixelSize: FiliTheme.sizeSmall
@@ -925,6 +951,14 @@ ApplicationWindow {
                     }
                 }
             }
+            FiliSidebarRow {
+                width: parent.width
+                label: Fili.tr("Trash")
+                iconName: "trash"
+                count: win.trashed.length > 0 ? String(win.trashed.length) : ""
+                selected: win.inTrash
+                onClicked: win.runAction("show-trash")
+            }
         }
 
         NoteTable {
@@ -941,11 +975,20 @@ ApplicationWindow {
             }
         }
 
+        TrashView {
+            id: trashView_
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
+            visible: win.inTrash
+            entries: win.trashed
+            query: win.query
+            onRestored: id => win.restore(id)
+        }
+
         // ---- The list of notes ----------------------------------------------------------------------------------------
         Item {
             id: listPane
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
-            visible: win.listShown && !win.inView
+            visible: win.listShown && !win.inView && !win.inTrash
             width: win.listShown ? Math.max(200, Math.min(300, (win.width - side.width) * 0.3)) : 0
             Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: FiliTheme.borderWidth; color: FiliTheme.divider }
             ListFilter {
@@ -1053,7 +1096,7 @@ ApplicationWindow {
         Item {
             id: page
             anchors { top: toolbar.bottom; bottom: debug.top; left: listPane.right; right: parent.right }
-            visible: !win.inView
+            visible: !win.inView && !win.inTrash
             FiliBlockEditor {
                 id: editor
                 anchors.fill: parent
@@ -1127,7 +1170,7 @@ ApplicationWindow {
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideMiddle
                 textFormat: Text.PlainText
-                text: win.inView ? win.filterLabel : win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
+                text: win.inView || win.inTrash ? win.filterLabel : win.note === "" ? win.filterLabel : win.note.replace(vault.root() + "/", "")
                 font.family: FiliTheme.font
                 font.pixelSize: FiliTheme.sizeSmall
                 color: FiliTheme.textSecondary

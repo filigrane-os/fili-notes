@@ -160,6 +160,14 @@
       "keys": "Delete"
     },
     {
+      "name": "show-trash",
+      "label": "Trash"
+    },
+    {
+      "name": "restore-note",
+      "label": "Restore from Trash"
+    },
+    {
       "name": "search",
       "label": "Search Notes",
       "keys": "Ctrl+F"

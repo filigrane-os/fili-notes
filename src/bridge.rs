@@ -271,6 +271,11 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "trashNote"]
         fn trash_note(self: Pin<&mut Vault>, path: &QString) -> QString;
+        // The notes of the vault in the trash, JSON of [Trashed] (trash.rs); one put back: {"path"} or {"error"}
+        #[qinvokable]
+        fn trashed(self: &Vault) -> QString;
+        #[qinvokable]
+        fn restore(self: Pin<&mut Vault>, id: &QString) -> QString;
     }
 
     extern "RustQt" {}
@@ -290,7 +295,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{i18n, links, logs, state, theme, vault, window};
+use crate::{i18n, links, logs, state, theme, trash, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -1096,6 +1101,16 @@ impl qobject::Vault {
 
     pub fn new_in_view(self: Pin<&mut Self>, rel: &QString) -> QString {
         let result = self.vault.new_in_view(&rel.to_string());
+        self.changed(result)
+    }
+
+    pub fn trashed(&self) -> QString {
+        let list = trash::list(&self.vault.root);
+        QString::from(&serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()))
+    }
+
+    pub fn restore(self: Pin<&mut Self>, id: &QString) -> QString {
+        let result = trash::restore(&self.vault.root, &id.to_string());
         self.changed(result)
     }
 

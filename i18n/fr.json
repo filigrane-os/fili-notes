@@ -224,5 +224,12 @@
  "nothing to capture": "rien à capturer",
  "this is the note itself": "c’est la note elle-même",
  "this value is changed in the note": "cette valeur se modifie dans la note",
- "this view was made elsewhere: change it there": "cette vue vient d’ailleurs : modifiez-la là-bas"
+ "this view was made elsewhere: change it there": "cette vue vient d’ailleurs : modifiez-la là-bas",
+ "Trash": "Corbeille",
+ "Restore": "Restaurer",
+ "Restored: %1": "Restaurée : %1",
+ "The trash holds no note of this folder": "La corbeille ne contient aucune note de ce dossier",
+ "no longer in the trash": "n’est plus dans la corbeille",
+ "At the root": "À la racine",
+ "View": "Vue"
 }

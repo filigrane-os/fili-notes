@@ -10,6 +10,7 @@ mod links;
 mod logs;
 mod state;
 mod theme;
+mod trash;
 mod vault;
 mod views;
 mod window;
