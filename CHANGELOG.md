@@ -8,6 +8,10 @@
 - `fili-notes capture --open TEXT`: adds the text to today's note and shows it, the cursor after it (Add to Note of
   Facteur).
 
+## 0.1.1
+
+- Theme: fili-ui 0.20.0 (the theme's colours by name, secondary and info roles).
+
 ## 0.1.0
 
 First version: the notes of Filigrane.
