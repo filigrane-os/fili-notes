@@ -3,6 +3,7 @@
 // source: nothing of the chart is written in the `.base` file (the choice is kept in the state of use).
 pragma ComponentBehavior: Bound
 import QtQuick
+import Fili.Carnet
 import Fili.UI
 
 Item {
@@ -15,7 +16,7 @@ Item {
     // The column menu is the window's: it opens at a point of this item
     signal pickColumn(point at)
 
-    readonly property var candidates: (data_.columns || []).filter(c => c !== "file.name" && c !== "file.mtime")
+    readonly property var candidates: (data_.columns || []).filter(c => !c.startsWith("file."))
     readonly property string column: candidates.indexOf(by) >= 0 ? by : (candidates.find(c => ((schema || {})[c] || {}).type === "status") || candidates.find(c => ["select", "multi-select"].indexOf(((schema || {})[c] || {}).type) >= 0) || candidates[0] || "")
 
     function labelOf(c) { return c; }
@@ -85,7 +86,7 @@ Item {
         model: chart.counts
         boundsBehavior: Flickable.StopAtBounds
         KineticScroll {}
-        FiliScrollBar { flickable: bars }
+        FiliScrollBar { flick: bars; anchors { top: bars.top; bottom: bars.bottom; right: bars.right } }
         delegate: Item {
             id: bar
             required property var modelData
@@ -104,7 +105,7 @@ Item {
                 height: 16
                 radius: 3
                 width: Math.max(3, (bar.width - FiliTheme.margin * 2 - bar.labelWidth - 48) * bar.modelData.count / chart.most)
-                color: bar.modelData.none ? FiliTheme.muted : FiliTheme.accent
+                color: bar.modelData.none ? FiliTheme.muted : FiliTheme.accentColor
             }
             Text {
                 anchors { left: fill.right; leftMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }

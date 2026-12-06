@@ -57,12 +57,12 @@ Item {
     function typeOf(column) {
         if (column === "file.name")
             return "text";
-        if (column === "file.mtime")
+        if (column === "file.mtime" || column === "file.ctime")
             return "date";
         return ((schema || {})[column] || {}).type || types.inferred((data_.kinds || {})[column] || "text");
     }
     function labelOf(column) {
-        return column === "file.name" ? Fili.tr("Title") : column === "file.mtime" ? Fili.tr("Last Edited") : column;
+        return column === "file.name" ? Fili.tr("Title") : column === "file.mtime" ? Fili.tr("Updated At") : column === "file.ctime" ? Fili.tr("Created At") : column;
     }
     function optionsOf(column) {
         return ((schema || {})[column] || {}).options || [];

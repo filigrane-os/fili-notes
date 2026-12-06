@@ -614,7 +614,8 @@ ApplicationWindow {
             return;
         }
         const shown = tableData.columns.slice();
-        const others = JSON.parse(vault.properties()).concat(["file.mtime"]).filter(p => shown.indexOf(p) < 0);
+        // The dates of the files come before the properties: the list shows ten rows, the rest is scrolled
+        const others = ["file.ctime", "file.mtime"].concat(JSON.parse(vault.properties())).filter(p => shown.indexOf(p) < 0);
         columnsDialog.names = shown.concat(others);
         columnsDialog.shown = shown;
         columnsDialog.open();
@@ -627,7 +628,7 @@ ApplicationWindow {
         return [
             { id: "asc:" + column, label: Fili.tr("Sort Ascending"), iconName: "chevron-up" },
             { id: "desc:" + column, label: Fili.tr("Sort Descending"), iconName: "chevron-down" },
-            { id: "filter:" + column, label: Fili.tr("Filter"), iconName: "filter", enabled: on && column !== "file.mtime" },
+            { id: "filter:" + column, label: Fili.tr("Filter"), iconName: "filter", enabled: on && column !== "file.mtime" && column !== "file.ctime" },
             { id: "type", label: Fili.tr("Property Type"), iconName: propertyTypes.of(type).icon, enabled: own,
               children: own ? propertyTypes.all.map(t => ({ id: "type:" + t.id + ":" + column, label: t.label, iconName: t.icon, checked: t.id === type })) : undefined },
             { separator: true },
@@ -980,26 +981,22 @@ ApplicationWindow {
                 compact: win.width < 800
                 accented: win.attending
                 ink: win.onAccent
-                mode: win.view
-                modes: [
+                mode: win.inView ? (win.charted ? "chart" : "table") : win.view
+                modes: win.inView ? [
+                    { key: "table", icon: "grid", tip: Fili.tr("Table") },
+                    { key: "chart", icon: "bar-chart", tip: Fili.tr("Chart") }
+                ] : [
                     { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
                     { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
                 ]
-                onChose: m => win.showView(m)
-            }
-            FiliButton {
-                id: presentButton
-                visible: win.inView
-                label: win.charted ? Fili.tr("Table") : Fili.tr("Chart")
-                anchors { right: search.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
-                onClicked: win.setChart(win.viewRel, win.charted ? null : "")
+                onChose: m => win.inView ? win.setChart(win.viewRel, m === "chart" ? "" : null) : win.showView(m)
             }
             FiliButton {
                 id: newButton
                 label: win.width < 800 ? "" : Fili.tr("New")
                 iconName: "plus"
                 filled: !win.attending
-                anchors { right: win.inView ? presentButton.left : switcher.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                anchors { right: switcher.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                 onClicked: win.runAction("new-note")
             }
         }
