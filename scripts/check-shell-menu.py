@@ -8,7 +8,7 @@ import json, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
 menu = json.loads((root / "shell/appmenu/fili-notes.json").read_text())
 qml = (root / "qml/Main.qml").read_text()
-actions = set(re.findall(r'^\s+"([a-z-]+)": \{ on:', qml, re.M))
+actions = set(re.findall(r'^\s+"([a-z0-9-]+)": \{ on:', qml, re.M))
 shortcuts = set(re.findall(r'Shortcut \{ sequence: "([^"]+)"', qml)) | set(re.findall(r'sequence: "([^"]+)"', qml))
 # Actions for the assistant and scripts only (they take an argument): not entries of a menu
 without_menu = {"attention", "attention-clear"}
@@ -28,7 +28,7 @@ def entries(items):
 everything = list(entries(menu["app"] + menu["window"] + [m for top in menu["menus"] for m in top["children"]]))
 used = set()
 for e in everything:
-    m = re.fullmatch(r"fili-notes ctl --pid %pid action ([a-z-]+)", e.get("exec", ""))
+    m = re.fullmatch(r"fili-notes ctl --pid %pid action ([a-z0-9-]+)", e.get("exec", ""))
     if not m or m.group(1) not in actions:
         errors.append(f"command without an action in Main.qml: {e.get('exec')}")
     else:

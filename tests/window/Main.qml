@@ -34,6 +34,23 @@ Item {
         e.cursorPosition = e.length;
         e.insert(e.length, text);
     }
+    function find(item, has, from) {
+        for (let i = 0; i < item.children.length; i++) {
+            const c = item.children[i];
+            if (typeof has === "function" ? has(c) : c[has] !== undefined && c.visible)
+                return c;
+            const r = find(c, has);
+            if (r)
+                return r;
+        }
+        return null;
+    }
+    // The field of property `key` of the open note clicked, as the pointer does: its options picker
+    function choose(key) {
+        const line = find(w.current, c => c.choose !== undefined && c.modelData !== undefined && c.modelData.key === key);
+        line.choose(line);
+        return find(w.current, c => c.canCreate !== undefined && c.multi !== undefined);
+    }
     function rel() {
         return w.note.slice(root.length + 1);
     }
@@ -56,7 +73,9 @@ Item {
         () => { copy = rel(); w.current.children[0].contentItem.children[0].insert(0, "from source\n"); w.openNote(root + "/a.md"); },
         () => { check("the source view writes before leaving", file(copy), "from source\n"); check("and shows the next note", w.current.children[0].contentItem.children[0].text, "see [[Later]]\n"); w.showView("blocks"); },
         () => { w.openNote(root + "/Renamed note.md"); type("\u00a0last"); w.trash(); },
-        () => { check("to the trash", exists("Renamed note.md"), false); check("not written again afterwards", w.rescan() || exists("Renamed note.md"), false); check("another note shown", w.note !== "" && rel() !== "Renamed note.md", true); },
+        () => { check("to the trash", exists("Renamed note.md"), false); check("not written again afterwards", w.rescan() || exists("Renamed note.md"), false); check("another note shown", w.note !== "" && rel() !== "Renamed note.md", true); w.runAction("show-trash"); },
+        () => { check("listed in the trash", w.trashed.map(t => t.title).join(), "Renamed note"); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.restore(w.trashed[0].id); },
+        () => { check("put back", file("Renamed note.md").indexOf("last") > 0, true); check("gone from the trash", w.trashed.length, 0); w.openNote(root + "/Renamed note.md"); check("a note opened leaves the trash", w.inTrash, false); w.trash(); },
         () => { w.past = []; w.ahead = []; w.openNote(root + "/a.md"); w.past = []; w.openNote(root + "/Later.md"); w.openNote(root + "/" + copy); },
         () => { w.runAction("back"); check("back", rel(), "Later.md"); w.runAction("back"); check("back again", rel(), "a.md"); check("nothing further", w.past.length, 0); },
         () => { w.runAction("forward"); check("forward", rel(), "Later.md"); w.rename("Moved"); w.runAction("back"); w.runAction("forward"); check("the history follows a rename", rel(), "Moved.md"); },
@@ -82,7 +101,96 @@ Item {
         () => { w.current.addFiles(["file:///tmp/My%20file%20(1).pdf"], 0); w.current.saveNow(); check("a file dropped is a link", file("Links.md").indexOf("\n[My file (1).pdf](file:///tmp/My%20file%20%281%29.pdf)\n") > 0, true); },
         () => { FiliMarkdown.writeText(root + "/Slash.md", "x\n"); w.rescan(); w.openNote(root + "/Slash.md"); const e = w.current.view.itemAtIndex(0).editItem; e.forceActiveFocus(); e.remove(0, e.length); e.insert(0, "/prop"); },
         () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.key(0, { key: Qt.Key_Return, modifiers: 0 }, e); w.current.saveNow(); check("/property adds the first one", file("Slash.md").indexOf("---\nproperty:\n---") === 0, true); },
-        () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); }
+        () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); },
+        () => { w.runAction("new-folder", "Work"); check("a new folder is listed and shown", w.folders.map(f => f.name).join() + " " + w.filter, "Work folder:Work"); w.setFilter(""); w.openNote(root + "/a.md"); w.moveNote("Work"); },
+        () => { check("moved into the folder", rel(), "Work/a.md"); check("with its text", file("Work/a.md"), "see [[Moved]]\n"); check("gone from the root", exists("a.md"), false); w.moveNote(""); },
+        () => { check("and back", rel(), "a.md"); w.runAction("export", root + "/out.html"); check("exported", file("out.html").indexOf("<h1>a</h1>") > 0, true); w.runAction("export", root + "/Goal.md"); check("never over a file from ctl", file("Goal.md"), "target more again\n"); check("and says so", w.problem !== "", true); },
+        () => { FiliMarkdown.writeText(root + "/Work/Task.md", "---\nstatus: open\ndone: false\n---\nbody\n"); w.rescan(); w.setFilter("folder:Work"); w.runAction("new-view", "Board"); },
+        () => { check("a view is a file of the vault", file("Board.base").indexOf('file.inFolder("Work")') > 0, true); check("shown", w.filter, "view:Board.base"); check("with the properties as columns", w.tableData.columns.join(), "file.name,status,done"); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.setCell(root + "/Work/Task.md", "status", "text", "closed"); },
+        () => { check("a cell writes its property only", file("Work/Task.md"), "---\nstatus: closed\ndone: false\n---\nbody\n"); check("and the table shows it", w.tableData.rows.filter(r => r.title === "Task")[0].values.status.text, "closed"); w.arrange(["file.name", "status"], "status", true); },
+        () => { check("columns and sort are written in the view", /order:\n      - file.name\n      - status\n    sort:\n      - property: status\n        direction: DESC/.test(file("Board.base")), true); w.runAction("edit-view"); },
+        () => { check("the filters, ready to be changed", w.runAction("edit-view").ok, true); w.saveView("Board.base", "Open", JSON.stringify({ folders: ["Work"], tags: [], conditions: [{ prop: "status", op: "is", value: "open" }] })); },
+        () => { check("renamed and filtered", w.filter + " " + w.tableData.rows.length, "view:Open.base 0"); w.newNote(); },
+        () => { check("a new note of the view, filed in it", /^Work\/Untitled/.test(rel()), true); check("with what the filters ask for", file(rel()).indexOf("status: open") > 0, true); w.setFilter("view:Open.base"); },
+        () => { check("one of its rows", w.tableData.rows.length, 1); w.runAction("trash-view"); },
+        () => { check("the view to the trash", exists("Open.base"), false); check("its notes stay", exists("Work/Task.md"), true); w.saveView("", "Free", JSON.stringify({ folders: ["Work"], tags: [], conditions: [] })); },
+        () => { w.tableSort("status"); check("a sort is kept", file("Free.base").indexOf("property: status") > 0, true); check("without fixing the columns", file("Free.base").indexOf("order:"), -1); },
+        () => { w.filterView([{ prop: "status", op: "lacks", value: "clos" }]); check("a filter of a column is kept in the view", file("Free.base").indexOf('!status.contains("clos")') > 0, true); check("and applies", w.tableData.rows.map(r => r.title).join(), "Untitled"); w.filterView([]); check("removed", w.tableData.rows.length, 2); },
+        () => { w.current.propertyTypeChosen("status", "status"); check("a type is kept beside the notes", file(".carnet/properties.json").indexOf('"status"') >= 0, true); check("with its first options, then the values already used", w.schema.status.options.map(o => o.name).join(), "To do,In progress,Done,closed,open"); check("the note is not rewritten", file("Work/Task.md"), "---\nstatus: closed\ndone: false\n---\nbody\n"); },
+        () => { w.setItems(root + "/Work/Task.md", "labels", ["x", "y"]); check("the values of a list", file("Work/Task.md").indexOf("labels: [x, y]") > 0, true); w.arrange(["file.name", "status", "labels"], "", false); },
+        () => { w.setFilter("folder:Work"); w.renameFolder("Work", "Job"); },
+        () => { check("a folder renamed", exists("Job/Task.md") && !exists("Work/Task.md"), true); check("and shown", w.filter, "folder:Job"); check("the view follows", file("Free.base").indexOf('file.inFolder("Job")') > 0, true); w.trashFolder("Job"); },
+        () => { check("a folder to the trash", exists("Job/Task.md"), false); w.runAction("show-trash"); },
+        () => { const dir = w.trashed.filter(t => t.directory)[0]; check("listed as a folder", dir && dir.title, "Job"); w.restore(dir.id); check("and put back", exists("Job/Task.md"), true); w.setFilter(""); w.trashFolder("Job"); w.runAction("show-trash"); },
+        () => { const all = w.trashed.length; w.destroyThrown(w.trashed.filter(t => t.directory)[0].id); check("destroyed for good", w.trashed.length, all - 1); w.destroyThrown(""); },
+        () => { FiliMarkdown.writeText(root + "/Auto.md", "---\nmail:\nwho: [x]\n---\nbody\n"); w.rescan(); w.openNote(root + "/Auto.md"); },
+        () => { w.current.propertyTypeChosen("mail", "email"); w.current.propertyTypeChosen("who", "person"); },
+        () => {
+            const row = w.current.view.itemAtIndex(0);
+            check("a field of the property", !!row, true);
+            // Rolodex finds nobody when nothing is typed: the field still offers the people seen lately
+            const picker = choose("mail");
+            check("a click on the field opens the picker", picker.visible, true);
+            check("the addresses of the contacts are offered", picker.options.map(o => o.name).join(), "ann@example.org,zoe@example.org");
+            check("with whose they are", picker.options.map(o => o.hint).join(), "Ann,Zoé");
+            check("and their picture, when it exists", picker.options.map(o => o.photo !== "").join(), "true,false");
+            check("one address at most", picker.multi, false);
+            check("an address is found as it is typed", picker.lookup("an").map(o => o.name).join(), "ann@example.org");
+            check("with its picture too", picker.lookup("an")[0].photo !== "", true);
+            check("by the start of the address too", picker.lookup("zoe@").map(o => o.name).join(), "zoe@example.org");
+            picker.close();
+            w.current.propertyTypeChosen("mail", "phone");
+        },
+        () => {
+            const picker = choose("mail");
+            check("the numbers, people with an address too", picker.options.map(o => o.name).join(), "+33622334455,+33611223344");
+            check("a number is found by its name", picker.lookup("ann").map(o => o.name).join(), "+33611223344");
+            check("or by its digits", picker.lookup("0622").map(o => o.name).join() + picker.lookup("62233").map(o => o.name).join(), "+33622334455");
+            picker.close();
+            const people = choose("who");
+            check("people may be several", people.multi, true);
+            check("the people seen lately are offered", people.options.map(o => o.name).join(), "x,Bob,Ann,Zoé");
+            check("a person is found as it is typed", people.lookup("an").map(o => o.name).join(), "Ann");
+            people.take("Ann");
+            people.take("Bo");
+            people.close();
+        },
+        () => {
+            const line = find(w.current, c => c.known !== undefined && c.modelData !== undefined && c.modelData.key === "who");
+            check("the people of the field", line.values.join(), "x,Ann,Bo");
+            check("those of the address book, by their very name, can be opened", line.known.map(p => p.name + "=" + p.uid).join(), "Ann=1");
+            w.current.propertyTypeChosen("mail", "email");
+        },
+        () => {
+            const picker = choose("mail");
+            picker.take("zoe@example.org");
+            w.current.saveNow();
+            check("an address chosen is written", file("Auto.md").indexOf("mail: zoe@example.org") > 0, true);
+            check("and the picker closes", picker.visible, false);
+            w.saveView("", "People", JSON.stringify({ folders: [], tags: [], conditions: [] }));
+        },
+        () => {
+            const table = find(w.contentItem, c => c.press !== undefined && c.contacts !== undefined);
+            const row = w.tableData.rows.filter(r => r.title === "Auto")[0];
+            check("a row of the note in a view", !!row && !!table, true);
+            table.press(row, "mail", table);
+            const picker = find(table, c => c.canCreate !== undefined && c.multi !== undefined);
+            check("a cell of type email offers the addresses", picker.visible + " " + picker.options.map(o => o.name).join(), "true ann@example.org,zoe@example.org");
+            check("one address in a cell", picker.multi, false);
+            check("found as typed in a cell", picker.lookup("an").map(o => o.name).join(), "ann@example.org");
+            picker.take("ann@example.org");
+        },
+        () => {
+            check("an address chosen in a cell is written", file("Auto.md").indexOf("mail: ann@example.org") > 0, true);
+            const table = find(w.contentItem, c => c.press !== undefined && c.contacts !== undefined);
+            table.press(w.tableData.rows.filter(r => r.title === "Auto")[0], "who", table);
+            const picker = find(table, c => c.canCreate !== undefined && c.multi !== undefined);
+            check("a cell of type person offers the people", picker.options.map(o => o.name).join(), "Ann,Bo,x,Bob,Zoé");
+            check("several people in a cell", picker.multi, true);
+            picker.close();
+            w.setFilter("");
+        },
+        () => { check("the trash emptied", w.trashed.length, 0); check("without a problem", w.problem, ""); }
     ]
     Timer {
         interval: 200

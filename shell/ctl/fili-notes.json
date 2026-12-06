@@ -83,9 +83,113 @@
       "label": "Capture a Thought…"
     },
     {
+      "name": "new-view",
+      "label": "New View…"
+    },
+    {
+      "name": "edit-view",
+      "label": "Edit View…"
+    },
+    {
+      "name": "view-columns",
+      "label": "Columns…"
+    },
+    {
+      "name": "trash-view",
+      "label": "Move View to Trash"
+    },
+    {
+      "name": "new-folder",
+      "label": "New Folder…"
+    },
+    {
+      "name": "rename-folder",
+      "label": "Rename Folder…"
+    },
+    {
+      "name": "open-folder",
+      "label": "Open Folder in Casier"
+    },
+    {
+      "name": "trash-folder",
+      "label": "Move Folder to Trash"
+    },
+    {
+      "name": "add-filter",
+      "label": "Add Filter…"
+    },
+    {
+      "name": "empty-trash",
+      "label": "Empty Trash…"
+    },
+    {
+      "name": "delete-forever",
+      "label": "Delete Permanently…"
+    },
+    {
+      "name": "move-note",
+      "label": "Move to Folder…"
+    },
+    {
+      "name": "export",
+      "label": "Export…"
+    },
+    {
+      "name": "share",
+      "label": "Share…"
+    },
+    {
+      "name": "turn-text",
+      "label": "Text"
+    },
+    {
+      "name": "turn-h1",
+      "label": "Heading 1"
+    },
+    {
+      "name": "turn-h2",
+      "label": "Heading 2"
+    },
+    {
+      "name": "turn-h3",
+      "label": "Heading 3"
+    },
+    {
+      "name": "turn-bullet",
+      "label": "Bulleted List"
+    },
+    {
+      "name": "turn-number",
+      "label": "Numbered List"
+    },
+    {
+      "name": "turn-todo",
+      "label": "To-do List"
+    },
+    {
+      "name": "turn-quote",
+      "label": "Quote"
+    },
+    {
+      "name": "turn-callout",
+      "label": "Callout"
+    },
+    {
+      "name": "turn-code",
+      "label": "Code"
+    },
+    {
       "name": "trash-note",
       "label": "Move Note to Trash",
       "keys": "Delete"
+    },
+    {
+      "name": "show-trash",
+      "label": "Trash"
+    },
+    {
+      "name": "restore-note",
+      "label": "Restore from Trash"
     },
     {
       "name": "search",

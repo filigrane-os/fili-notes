@@ -7,7 +7,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
+use fili_ui::markdown::props;
 use serde::Serialize;
+
+use crate::{schema, views};
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Meta {
@@ -25,16 +28,70 @@ pub struct Meta {
     pub excerpt: String,
     /// `pinned: true` in the front matter: at the top of every list
     pub pinned: bool,
+    /// The properties of the front matter, for the views
+    #[serde(skip)]
+    props: Vec<props::Prop>,
     #[serde(skip)]
     size: u64,
     #[serde(skip)]
     nanos: u128,
 }
 
+#[derive(Serialize)]
+pub struct Value {
+    pub text: String,
+    /// The values of a list
+    pub items: Vec<String>,
+    /// "text", "date", "list", "check" or "raw"
+    pub kind: String,
+}
+
+#[derive(Serialize)]
+pub struct Row {
+    pub path: String,
+    pub title: String,
+    pub values: BTreeMap<String, Value>,
+}
+
+#[derive(Serialize)]
+pub struct Table {
+    pub columns: Vec<String>,
+    /// The columns were chosen: otherwise every property shows, those added later too
+    pub ordered: bool,
+    /// The kind of each property
+    pub kinds: BTreeMap<String, String>,
+    pub rows: Vec<Row>,
+    /// The column sorted by ("" none)
+    pub sort: String,
+    pub descending: bool,
+    /// The view asks for something that is not applied
+    pub partial: bool,
+    /// Its filters, columns and sort may be changed here
+    pub editable: bool,
+    /// The conditions on the properties, those of the bar above the table
+    pub conditions: Vec<views::Cond>,
+}
+
+/// A property as the whole vault knows it
+#[derive(Debug, Serialize)]
+pub struct Described {
+    /// The type chosen, "" none
+    #[serde(rename = "type")]
+    pub chosen: String,
+    /// How most notes write it
+    pub kind: String,
+    /// The options kept, then the values in use
+    pub options: Vec<schema::Choice>,
+}
+
 #[derive(Default)]
 pub struct Vault {
     pub root: PathBuf,
     notes: Vec<Meta>,
+    /// Every folder, the empty ones too (relative, with "/")
+    dirs: Vec<String>,
+    /// The views: the `.base` files (relative)
+    bases: Vec<String>,
 }
 
 /// `~/x` and `$HOME/x` as paths of the user
@@ -80,6 +137,104 @@ fn split_front(text: &str) -> (Vec<&str>, Vec<&str>) {
         return (lines[1..end + 1].to_vec(), lines[end + 2..].to_vec());
     }
     (Vec::new(), lines)
+}
+
+/// The note `text` with the property `key` set to `value`, the front matter and the property made when missing
+fn with_property(text: &str, key: &str, kind: &str, value: &str) -> Result<String, String> {
+    if text.contains('\r') {
+        return Err("lines ending the Windows way: change it in the note".into());
+    }
+    // The front matter, and what follows its closing line
+    let (front, rest) = match text.strip_prefix("---\n") {
+        Some(body) => {
+            let mut at = 0;
+            let mut found = None;
+            for line in body.split_inclusive('\n') {
+                if matches!(line.trim_end_matches('\n'), "---" | "...") {
+                    found = Some((&body[..at], &body[at..]));
+                    break;
+                }
+                at += line.len();
+            }
+            match found {
+                Some((front, rest)) => (front.strip_suffix('\n').unwrap_or(front), Some(rest)),
+                None => ("", None),
+            }
+        }
+        None => ("", None),
+    };
+    let mut front = front.to_string();
+    let find = |front: &str| props::read(front).iter().position(|p| p.key == key);
+    let at = match find(&front) {
+        Some(at) => at,
+        None => {
+            if !front.is_empty() {
+                front.push('\n');
+            }
+            front.push_str(&format!("{key}:"));
+            find(&front).ok_or("not a name for a property")?
+        }
+    };
+    let change = match kind {
+        "list" => props::Edit::Items(
+            at,
+            value
+                .split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect(),
+        ),
+        "check" => props::Edit::Check(at, value == "true"),
+        // A value chosen stays text, whatever it looks like
+        "option" => props::Edit::Text(at, value.to_string()),
+        "raw" => return Err("this value is changed in the note".into()),
+        _ => props::Edit::Value(at, value.to_string()),
+    };
+    let front = props::edit(&front, &change);
+    Ok(match rest {
+        Some(rest) => format!("---\n{front}\n{rest}"),
+        None if text.is_empty() => format!("---\n{front}\n---\n"),
+        None => format!("---\n{front}\n---\n\n{text}"),
+    })
+}
+
+/// The note `text` with the items of the list `key`, which it already has
+fn with_items(text: &str, key: &str, items: &[String]) -> Result<String, String> {
+    let body = text
+        .strip_prefix("---\n")
+        .ok_or("not a name for a property")?;
+    let mut at = 0;
+    for line in body.split_inclusive('\n') {
+        if matches!(line.trim_end_matches('\n'), "---" | "...") {
+            let front = body[..at].strip_suffix('\n').unwrap_or(&body[..at]);
+            let i = props::read(front)
+                .iter()
+                .position(|p| p.key == key)
+                .ok_or("not a name for a property")?;
+            let front = props::edit(front, &props::Edit::Items(i, items.to_vec()));
+            return Ok(format!("---\n{front}\n{}", &body[at..]));
+        }
+        at += line.len();
+    }
+    Err("not a name for a property".into())
+}
+
+/// Seconds since 1970 as "YYYY-MM-DD HH:MM", local
+fn stamp(seconds: i64) -> String {
+    let time = seconds as libc::time_t;
+    // SAFETY: localtime_r only writes the struct given to it
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&time, &mut tm) }.is_null() {
+        return String::new();
+    }
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min
+    )
 }
 
 /// `tags:` (or `tag:`) of the front matter: `[a, b]`, `a, b`, or a list of `- a` lines
@@ -420,6 +575,8 @@ impl Vault {
         Vault {
             root,
             notes: Vec::new(),
+            dirs: Vec::new(),
+            bases: Vec::new(),
         }
     }
 
@@ -434,6 +591,8 @@ impl Vault {
             .map(|m| (m.rel.clone(), m))
             .collect();
         let mut stack = vec![self.root.clone()];
+        self.dirs.clear();
+        self.bases.clear();
         while let Some(dir) = stack.pop() {
             let Ok(entries) = std::fs::read_dir(&dir) else {
                 continue;
@@ -448,8 +607,16 @@ impl Vault {
                     continue;
                 };
                 if kind.is_dir() {
+                    if let Ok(rel) = path.strip_prefix(&self.root) {
+                        self.dirs.push(rel.to_string_lossy().into_owned());
+                    }
                     stack.push(path);
                     continue;
+                }
+                if name.ends_with(".base")
+                    && let Ok(rel) = path.strip_prefix(&self.root)
+                {
+                    self.bases.push(rel.to_string_lossy().into_owned());
                 }
                 let Some(title) = name.strip_suffix(".md") else {
                     continue;
@@ -482,7 +649,9 @@ impl Vault {
                     .map(|b| String::from_utf8_lossy(&b).into_owned())
                     .unwrap_or_default();
                 let (tags, links, excerpt) = scan_text(title, &text);
-                let pinned = front_pinned(&split_front(&text).0);
+                let front = split_front(&text).0;
+                let pinned = front_pinned(&front);
+                let props = props::read(&front.join("\n"));
                 self.notes.push(Meta {
                     path: path.to_string_lossy().into_owned(),
                     folder: rel
@@ -495,6 +664,7 @@ impl Vault {
                     links,
                     excerpt,
                     pinned,
+                    props,
                     size: info.len(),
                     nanos: since.as_nanos(),
                 });
@@ -542,9 +712,9 @@ impl Vault {
         found
     }
 
-    /// Folders of the vault that hold notes, their parents included, with the notes below each
+    /// Folders of the vault, empty ones included, with the notes below each
     pub fn folders(&self) -> BTreeMap<String, usize> {
-        let mut out = BTreeMap::new();
+        let mut out: BTreeMap<String, usize> = self.dirs.iter().map(|d| (d.clone(), 0)).collect();
         for m in &self.notes {
             let mut path = String::new();
             for part in m.folder.split('/').filter(|p| !p.is_empty()) {
@@ -716,6 +886,477 @@ impl Vault {
         let path = free_path(&dir, &name);
         let title = path.file_stem().unwrap_or_default().to_string_lossy();
         create_new(&path, &fill_template(&text, &title, day, time))?;
+        Ok(path)
+    }
+
+    /// A folder made in a folder of the vault ("" the root): its name as a filter knows it. Never over a file
+    pub fn create_folder(&self, parent: &str, name: &str) -> Result<String, String> {
+        let parent = safe_rel(parent).ok_or("not a folder of the vault")?;
+        let name = clean_name(name).ok_or("not a name for a folder")?;
+        let rel = parent.join(name);
+        let path = self.root.join(&rel);
+        if path.symlink_metadata().is_ok() {
+            return Err("a folder of this name exists".into());
+        }
+        std::fs::create_dir_all(path).map_err(|e| e.to_string())?;
+        Ok(rel.to_string_lossy().into_owned())
+    }
+
+    /// Moves a note to another folder of the vault ("" the root), its name kept: links by name still lead to it
+    pub fn move_note(&self, path: &str, folder: &str) -> Result<PathBuf, String> {
+        let folder = safe_rel(folder).ok_or("not a folder of the vault")?;
+        let from = Path::new(path);
+        if !self.notes.iter().any(|m| m.path == path) {
+            return Err("not a note of the vault".into());
+        }
+        let name = from.file_name().ok_or("not a note of the vault")?;
+        let dir = self.root.join(folder);
+        let to = dir.join(name);
+        if to == from {
+            return Ok(to);
+        }
+        if to.symlink_metadata().is_ok() {
+            return Err("a note of this name exists".into());
+        }
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::rename(from, &to).map_err(|e| e.to_string())?;
+        Ok(to)
+    }
+
+    /// The views of the vault: (relative path, name), by name
+    pub fn views(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .bases
+            .iter()
+            .map(|rel| {
+                let name = rel.rsplit('/').next().unwrap_or(rel);
+                (rel.clone(), name.trim_end_matches(".base").to_string())
+            })
+            .collect();
+        out.sort_by_key(|(_, name)| name.to_lowercase());
+        out
+    }
+
+    fn view_file(&self, rel: &str) -> Result<(PathBuf, views::View), String> {
+        if !self.bases.iter().any(|b| b == rel) {
+            return Err("not a view of the vault".into());
+        }
+        let path = self.root.join(rel);
+        let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+        Ok((path, views::parse(&text)))
+    }
+
+    /// What the dialog of a view shows: its filters, and whether it may be changed here
+    pub fn view_def(&self, rel: &str) -> Result<(views::Def, bool), String> {
+        let (_, view) = self.view_file(rel)?;
+        Ok((view.def().unwrap_or_default(), view.editable()))
+    }
+
+    /// Makes a view at the root of the vault (`rel` empty), or changes the filters and the name of one. Its relative
+    /// path. Never over another file, never a view that holds what would be lost
+    pub fn save_view(&self, rel: &str, name: &str, def: &views::Def) -> Result<String, String> {
+        let name = clean_name(name).ok_or("not a name for a view")?;
+        let (old, mut view) = if rel.is_empty() {
+            (None, views::View::default())
+        } else {
+            let (path, view) = self.view_file(rel)?;
+            if !view.editable() {
+                return Err("this view was made elsewhere: change it there".into());
+            }
+            (Some(path), view)
+        };
+        view.set(def);
+        let folder = rel
+            .rsplit_once('/')
+            .map_or(String::new(), |(f, _)| format!("{f}/"));
+        let new_rel = format!("{folder}{name}.base");
+        let path = self.root.join(&new_rel);
+        if old.as_ref() != Some(&path) && path.symlink_metadata().is_ok() {
+            return Err("a view of this name exists".into());
+        }
+        match old {
+            None => create_new(&path, &view.render())?,
+            Some(old) => {
+                if old != path {
+                    std::fs::rename(&old, &path).map_err(|e| e.to_string())?;
+                }
+                write_atomic(&path, &view.render())?;
+            }
+        }
+        Ok(new_rel)
+    }
+
+    /// The columns and the sort of a view, written in its file
+    pub fn arrange_view(
+        &self,
+        rel: &str,
+        order: Vec<String>,
+        sort: Option<(String, bool)>,
+    ) -> Result<(), String> {
+        let (path, mut view) = self.view_file(rel)?;
+        if !view.editable() {
+            return Err("this view was made elsewhere: change it there".into());
+        }
+        view.order = order;
+        view.sort = sort;
+        write_atomic(&path, &view.render())
+    }
+
+    fn notes_of<'a>(
+        &'a self,
+        view: &'a views::View,
+        query: &str,
+    ) -> impl Iterator<Item = &'a Meta> {
+        self.view(query, "")
+            .into_iter()
+            .filter(move |m| view.holds(&m.folder, &m.title, &m.tags, &m.props))
+    }
+
+    /// How many notes filters would hold
+    pub fn count(&self, def: &views::Def) -> usize {
+        let mut view = views::View::default();
+        view.set(def);
+        self.notes_of(&view, "").count()
+    }
+
+    /// The properties of all the notes, the most used first
+    pub fn properties(&self) -> Vec<String> {
+        let mut found: BTreeMap<&str, usize> = BTreeMap::new();
+        for p in self.notes.iter().flat_map(|m| &m.props) {
+            if p.kind != "raw" {
+                *found.entry(&p.key).or_insert(0) += 1;
+            }
+        }
+        let mut out: Vec<(&str, usize)> = found.into_iter().collect();
+        out.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+        out.into_iter().map(|(k, _)| k.to_string()).collect()
+    }
+
+    /// The table of a view, for the notes that hold every word of the search
+    pub fn table(&self, rel: &str, query: &str) -> Result<Table, String> {
+        let (_, view) = self.view_file(rel)?;
+        let found: Vec<&Meta> = self.notes_of(&view, query).collect();
+        // The kind of a column: the one most of its notes give it, for the cells of the notes without the property
+        let mut kinds: BTreeMap<String, HashMap<String, usize>> = BTreeMap::new();
+        let mut first: Vec<String> = Vec::new();
+        for p in found
+            .iter()
+            .flat_map(|m| &m.props)
+            .filter(|p| p.kind != "raw")
+        {
+            if !kinds.contains_key(&p.key) {
+                first.push(p.key.clone());
+            }
+            let empty = p.value.is_empty() && p.items.is_empty() && p.kind == "text";
+            *kinds
+                .entry(p.key.clone())
+                .or_default()
+                .entry(p.kind.clone())
+                .or_insert(0) += usize::from(!empty);
+        }
+        let columns = if view.order.is_empty() {
+            // The properties most notes have come first
+            first.sort_by_key(|k| std::cmp::Reverse(kinds[k].values().sum::<usize>()));
+            std::iter::once("file.name".to_string())
+                .chain(first)
+                .collect()
+        } else {
+            view.order.clone()
+        };
+        let kinds = kinds
+            .into_iter()
+            .map(|(key, n)| {
+                let kind = n
+                    .into_iter()
+                    .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))
+                    .map_or_else(|| "text".to_string(), |(k, _)| k);
+                (key, kind)
+            })
+            .collect();
+        let rows = found
+            .iter()
+            .map(|m| {
+                let mut values = BTreeMap::new();
+                for p in &m.props {
+                    let value = match p.kind.as_str() {
+                        "list" => p.items.join(", "),
+                        _ => p.value.clone(),
+                    };
+                    // A nested value is shown, never edited here
+                    let (key, value, kind) = if p.kind == "raw" {
+                        let Some((key, _)) = value.split_once(':') else {
+                            continue;
+                        };
+                        (key.to_string(), "…".to_string(), "raw")
+                    } else {
+                        (p.key.clone(), value, p.kind.as_str())
+                    };
+                    values.insert(
+                        key,
+                        Value {
+                            text: value,
+                            items: p.items.clone(),
+                            kind: kind.to_string(),
+                        },
+                    );
+                }
+                if columns.iter().any(|c| c == "file.mtime") {
+                    values.insert(
+                        "file.mtime".into(),
+                        Value {
+                            text: stamp(m.modified),
+                            items: Vec::new(),
+                            kind: "text".into(),
+                        },
+                    );
+                }
+                Row {
+                    path: m.path.clone(),
+                    title: m.title.clone(),
+                    values,
+                }
+            })
+            .collect();
+        Ok(Table {
+            columns,
+            ordered: !view.order.is_empty(),
+            kinds,
+            rows,
+            sort: view.sort.as_ref().map(|s| s.0.clone()).unwrap_or_default(),
+            descending: view.sort.as_ref().is_some_and(|s| s.1),
+            partial: view.partial,
+            editable: view.editable(),
+            conditions: view
+                .groups
+                .iter()
+                .filter_map(|g| match g.as_slice() {
+                    [views::Atom::Cond(c)] => Some(c.clone()),
+                    _ => None,
+                })
+                .collect(),
+        })
+    }
+
+    /// The conditions of a view replaced, its folders and tags kept
+    pub fn filter_view(&self, rel: &str, conditions: Vec<views::Cond>) -> Result<(), String> {
+        let (path, mut view) = self.view_file(rel)?;
+        if !view.editable() {
+            return Err("this view was made elsewhere: change it there".into());
+        }
+        let mut def = view.def().unwrap_or_default();
+        def.conditions = conditions;
+        view.set(&def);
+        write_atomic(&path, &view.render())
+    }
+
+    /// Every property of the vault: its type, and the values a list of options offers
+    pub fn schema(&self) -> BTreeMap<String, Described> {
+        let kept = schema::load(&self.root);
+        let mut kinds: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
+        for p in self
+            .notes
+            .iter()
+            .flat_map(|m| &m.props)
+            .filter(|p| p.kind != "raw")
+        {
+            let empty = p.value.is_empty() && p.items.is_empty() && p.kind == "text";
+            *kinds.entry(&p.key).or_default().entry(&p.kind).or_insert(0) += usize::from(!empty);
+        }
+        let mut out: BTreeMap<String, Described> = BTreeMap::new();
+        let keys: Vec<&str> = kinds
+            .keys()
+            .copied()
+            .chain(kept.keys().map(String::as_str))
+            .collect();
+        for key in keys {
+            if out.contains_key(key) {
+                continue;
+            }
+            let kind = kinds
+                .get(key)
+                .and_then(|n| n.iter().max_by_key(|(_, n)| **n).map(|(k, _)| *k))
+                .unwrap_or("text");
+            let property = kept.get(key).cloned().unwrap_or_default();
+            let chosen = property.kind;
+            let mut options = property.options.clone();
+            let from_values = matches!(chosen.as_str(), "select" | "status" | "multi" | "person")
+                || (chosen.is_empty() && kind == "list");
+            if from_values {
+                let mut used: Vec<&String> = Vec::new();
+                for p in self
+                    .notes
+                    .iter()
+                    .flat_map(|m| &m.props)
+                    .filter(|p| p.key == key && p.kind != "raw")
+                {
+                    if p.kind == "list" {
+                        used.extend(&p.items);
+                    } else if !p.value.is_empty() {
+                        used.push(&p.value);
+                    }
+                }
+                used.sort_by_key(|v| v.to_lowercase());
+                for value in used {
+                    if !options.iter().any(|o| &o.name == value) && !property.hidden.contains(value)
+                    {
+                        options.push(schema::Choice {
+                            name: value.clone(),
+                            color: String::new(),
+                        });
+                    }
+                }
+            }
+            out.insert(
+                key.to_string(),
+                Described {
+                    chosen,
+                    kind: kind.to_string(),
+                    options,
+                },
+            );
+        }
+        out
+    }
+
+    /// The list of a property written from a table
+    pub fn set_items(&self, path: &str, key: &str, items: &[String]) -> Result<(), String> {
+        if !self.notes.iter().any(|m| m.path == path) {
+            return Err("not a note of the vault".into());
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        // The property made when missing, then its items as they are (a value may hold a comma)
+        let made = with_property(&text, key, "list", "x")?;
+        let new = with_items(&made, key, items)?;
+        if new != text {
+            write_atomic(Path::new(path), &new)?;
+        }
+        Ok(())
+    }
+
+    /// A folder renamed: the views that take it and the links written with its path follow. The new folder
+    pub fn rename_folder(&mut self, folder: &str, name: &str) -> Result<String, String> {
+        let name = clean_name(name).ok_or("not a name for a folder")?;
+        if folder.is_empty() || !self.dirs.iter().any(|d| d == folder) {
+            return Err("not a folder of the vault".into());
+        }
+        let to = match folder.rsplit_once('/') {
+            Some((parent, _)) => format!("{parent}/{name}"),
+            None => name,
+        };
+        if to == folder {
+            return Ok(to);
+        }
+        let target = self.root.join(&to);
+        if target.symlink_metadata().is_ok() {
+            return Err("a folder of this name exists".into());
+        }
+        std::fs::rename(self.root.join(folder), &target).map_err(|e| e.to_string())?;
+        self.scan();
+        let moved = |f: &str| -> Option<String> {
+            if f.eq_ignore_ascii_case(folder) {
+                return Some(to.clone());
+            }
+            let head = f.get(..folder.len() + 1)?;
+            head.eq_ignore_ascii_case(&format!("{folder}/"))
+                .then(|| format!("{to}/{}", &f[folder.len() + 1..]))
+        };
+        for rel in &self.bases {
+            let Ok((path, mut view)) = self.view_file(rel) else {
+                continue;
+            };
+            let mut changed = false;
+            for atom in view.groups.iter_mut().flatten() {
+                if let views::Atom::Folder(f) = atom
+                    && let Some(new) = moved(f)
+                {
+                    *f = new;
+                    changed = true;
+                }
+            }
+            if changed && view.editable() {
+                write_atomic(&path, &view.render())?;
+            }
+        }
+        for m in &self.notes {
+            let Ok(text) = std::fs::read_to_string(&m.path) else {
+                continue;
+            };
+            // A bare name is a note, even one named as the folder
+            let linked = |target: &str| target.contains('/').then(|| moved(target)).flatten();
+            if let Some(new) = relink_text(&text, &linked) {
+                write_atomic(Path::new(&m.path), &new)?;
+            }
+        }
+        self.scan();
+        Ok(to)
+    }
+
+    /// A property of a note written from a cell of a table: only its own lines change
+    pub fn set_property(
+        &self,
+        path: &str,
+        key: &str,
+        kind: &str,
+        value: &str,
+    ) -> Result<(), String> {
+        if !self.notes.iter().any(|m| m.path == path) {
+            return Err("not a note of the vault".into());
+        }
+        let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let new = with_property(&text, key, kind, value)?;
+        if new != text {
+            write_atomic(Path::new(path), &new)?;
+        }
+        Ok(())
+    }
+
+    /// A new note that the view holds: in its first folder, with its first tag, the values its filters ask for and
+    /// its columns as empty properties
+    pub fn new_in_view(&self, rel: &str) -> Result<PathBuf, String> {
+        let (_, view) = self.view_file(rel)?;
+        let table = self.table(rel, "")?;
+        let mut folder = String::new();
+        let mut tags: Vec<String> = Vec::new();
+        let mut set: Vec<(String, String, String)> = Vec::new();
+        for group in &view.groups {
+            match group.first() {
+                Some(views::Atom::Folder(f)) if folder.is_empty() => folder = f.clone(),
+                Some(views::Atom::Tag(t)) => tags.push(t.clone()),
+                Some(views::Atom::Cond(c))
+                    if (c.op == "is" || c.op == "contains") && c.prop != "file.name" =>
+                {
+                    let kind = table.kinds.get(&c.prop).map_or("text", |k| k.as_str());
+                    if c.prop == "tags" {
+                        tags.push(c.value.clone());
+                    } else {
+                        set.push((c.prop.clone(), kind.to_string(), c.value.clone()));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut text = String::new();
+        if !tags.is_empty() {
+            text = with_property(&text, "tags", "list", &tags.join(", "))?;
+        }
+        for (key, kind, value) in &set {
+            text = with_property(&text, key, kind, value)?;
+        }
+        for column in table.columns.iter().filter(|c| !c.starts_with("file.")) {
+            if (column == "tags" && !tags.is_empty()) || set.iter().any(|s| s.0 == *column) {
+                continue;
+            }
+            let kind = table.kinds.get(column).map_or("text", |k| k.as_str());
+            text = with_property(
+                &text,
+                column,
+                kind,
+                if kind == "check" { "false" } else { "" },
+            )?;
+        }
+        let folder = safe_rel(&folder).ok_or("not a folder of the vault")?;
+        let path = free_path(&self.root.join(folder), "Untitled");
+        create_new(&path, &text)?;
         Ok(path)
     }
 
@@ -1056,5 +1697,137 @@ mod tests {
             "text\n\n- 9:00 a\n"
         );
         assert_eq!(with_capture("text", "9:00", "a"), "text\n\n- 9:00 a\n");
+    }
+
+    #[test]
+    fn folders_are_made_and_notes_moved_into_them() {
+        let root = std::env::temp_dir().join(format!("fili-notes-folders-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.md"), "x").unwrap();
+        let mut v = Vault::new(root.clone());
+        v.scan();
+        assert_eq!(v.create_folder("", " Work ").unwrap(), "Work");
+        assert_eq!(v.create_folder("Work", "Old").unwrap(), "Work/Old");
+        assert!(v.create_folder("", "Work").is_err());
+        assert!(v.create_folder("..", "x").is_err());
+        assert!(v.create_folder("", "..").is_err());
+        v.scan();
+        assert_eq!(
+            v.folders().get("Work/Old"),
+            Some(&0),
+            "an empty folder shows"
+        );
+        let a = root.join("a.md").to_string_lossy().into_owned();
+        assert!(v.move_note(&a, "../out").is_err());
+        assert!(v.move_note("/etc/hostname", "Work").is_err());
+        let moved = v.move_note(&a, "Work").unwrap();
+        assert_eq!(moved, root.join("Work/a.md"));
+        std::fs::write(&a, "y").unwrap();
+        v.scan();
+        assert!(v.move_note(&a, "Work").is_err(), "never over another note");
+        assert_eq!(std::fs::read_to_string(moved).unwrap(), "x");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_view_is_a_table_of_the_notes_and_their_properties() {
+        let root = std::env::temp_dir().join(format!("fili-notes-views-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Books")).unwrap();
+        let a = "---\nauthor: X\nread: true\ntags: [s, t]\n---\n\nbody\n";
+        std::fs::write(root.join("Books/a.md"), a).unwrap();
+        std::fs::write(root.join("Books/b.md"), "---\nauthor: Y\n---\n").unwrap();
+        std::fs::write(root.join("c.md"), "---\nother: 1\n---\n").unwrap();
+        let mut v = Vault::new(root.clone());
+        v.scan();
+        let mut def = views::Def {
+            folders: vec!["Books".into()],
+            ..views::Def::default()
+        };
+        assert_eq!(v.count(&def), 2);
+        assert_eq!(v.save_view("", "Library", &def).unwrap(), "Library.base");
+        assert!(v.save_view("", "Library", &def).is_err());
+        v.scan();
+        assert_eq!(
+            v.views(),
+            [("Library.base".to_string(), "Library".to_string())]
+        );
+        let t = v.table("Library.base", "").unwrap();
+        assert_eq!((t.rows.len(), t.columns.len(), t.editable), (2, 4, true));
+        assert_eq!(t.columns[..2], ["file.name", "author"]);
+        assert_eq!(
+            (t.kinds["read"].as_str(), t.kinds["tags"].as_str()),
+            ("check", "list")
+        );
+        assert_eq!(v.table("Library.base", "body").unwrap().rows.len(), 1);
+        assert!(v.table("../x.base", "").is_err());
+
+        // A cell: the lines of its property only
+        let path = root.join("Books/a.md").to_string_lossy().into_owned();
+        v.set_property(&path, "author", "text", "Z").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            a.replace("author: X", "author: Z")
+        );
+        v.set_property(&path, "note", "list", "m, n").unwrap();
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("tags: [s, t]\nnote: [m, n]\n---\n\nbody\n")
+        );
+        assert!(v.set_property("/etc/hostname", "a", "text", "b").is_err());
+        assert_eq!(
+            with_property("body\n", "k", "check", "true").unwrap(),
+            "---\nk: true\n---\n\nbody\n"
+        );
+
+        // Filters and columns changed, the file renamed
+        def.conditions = vec![views::Cond {
+            prop: "author".into(),
+            op: "is".into(),
+            value: "Y".into(),
+        }];
+        def.tags = vec!["s".into()];
+        assert_eq!(
+            v.save_view("Library.base", "Mine", &def).unwrap(),
+            "Mine.base"
+        );
+        v.scan();
+        v.arrange_view(
+            "Mine.base",
+            vec!["file.name".into(), "author".into(), "read".into()],
+            Some(("author".into(), true)),
+        )
+        .unwrap();
+        let t = v.table("Mine.base", "").unwrap();
+        assert_eq!(
+            (t.columns.len(), t.sort.as_str(), t.descending, t.rows.len()),
+            (3, "author", true, 0)
+        );
+        assert!(t.ordered);
+
+        // A new note of the view is one of its rows
+        let new = v.new_in_view("Mine.base").unwrap();
+        assert!(new.starts_with(root.join("Books")));
+        v.scan();
+        let t = v.table("Mine.base", "").unwrap();
+        assert_eq!(
+            t.rows.len(),
+            1,
+            "{}",
+            std::fs::read_to_string(&new).unwrap()
+        );
+        assert_eq!(t.rows[0].values["author"].text, "Y");
+
+        // A view of elsewhere is read, not rewritten
+        let other = "filters:\n  and:\n    - file.inFolder(\"Books\")\nviews:\n  - type: table\n    name: T\n    limit: 5\n";
+        std::fs::write(root.join("O.base"), other).unwrap();
+        v.scan();
+        assert!(!v.table("O.base", "").unwrap().editable);
+        assert!(v.arrange_view("O.base", Vec::new(), None).is_err());
+        assert!(v.save_view("O.base", "O", &def).is_err());
+        assert_eq!(std::fs::read_to_string(root.join("O.base")).unwrap(), other);
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

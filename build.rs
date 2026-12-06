@@ -23,6 +23,10 @@ fn main() {
                 "qml/Main.qml",
                 "qml/SourceView.qml",
                 "qml/ListFilter.qml",
+                "qml/NoteTable.qml",
+                "qml/FilterBar.qml",
+                "qml/TrashView.qml",
+                "qml/ViewDialog.qml",
                 "qml/Capture.qml",
             ])
             .depend("Fili.UI")

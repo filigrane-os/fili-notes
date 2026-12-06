@@ -6,13 +6,13 @@
    "exec": "fili-notes ctl --pid %pid action about"
   },
   {
-   "label": "Settings\u2026",
+   "label": "Settings…",
    "exec": "fili-notes ctl --pid %pid action settings"
   }
  ],
  "window": [
   {
-   "label": "Window Actions\u2026",
+   "label": "Window Actions…",
    "exec": "fili-notes ctl --pid %pid action window-actions",
    "keys": "Ctrl+Shift+W"
   },
@@ -39,9 +39,45 @@
      "keys": "Ctrl+N"
     },
     {
-     "label": "New from Template\u2026",
+     "label": "New from Template…",
      "exec": "fili-notes ctl --pid %pid action new-from-template",
      "keys": "Ctrl+Shift+N"
+    },
+    {
+     "label": "New Folder…",
+     "exec": "fili-notes ctl --pid %pid action new-folder"
+    },
+    {
+     "label": "Rename Folder…",
+     "exec": "fili-notes ctl --pid %pid action rename-folder"
+    },
+    {
+     "label": "Open Folder in Casier",
+     "exec": "fili-notes ctl --pid %pid action open-folder"
+    },
+    {
+     "label": "Move Folder to Trash",
+     "exec": "fili-notes ctl --pid %pid action trash-folder"
+    },
+    {
+     "label": "New View…",
+     "exec": "fili-notes ctl --pid %pid action new-view"
+    },
+    {
+     "label": "Edit View…",
+     "exec": "fili-notes ctl --pid %pid action edit-view"
+    },
+    {
+     "label": "Columns…",
+     "exec": "fili-notes ctl --pid %pid action view-columns"
+    },
+    {
+     "label": "Add Filter…",
+     "exec": "fili-notes ctl --pid %pid action add-filter"
+    },
+    {
+     "label": "Move View to Trash",
+     "exec": "fili-notes ctl --pid %pid action trash-view"
     },
     {
      "label": "Today's Note",
@@ -49,7 +85,7 @@
      "keys": "Ctrl+T"
     },
     {
-     "label": "Capture a Thought\u2026",
+     "label": "Capture a Thought…",
      "exec": "fili-notes ctl --pid %pid action capture"
     },
     {
@@ -66,9 +102,33 @@
      "keys": "F2"
     },
     {
+     "label": "Move to Folder…",
+     "exec": "fili-notes ctl --pid %pid action move-note"
+    },
+    {
+     "label": "Export…",
+     "exec": "fili-notes ctl --pid %pid action export"
+    },
+    {
+     "label": "Share…",
+     "exec": "fili-notes ctl --pid %pid action share"
+    },
+    {
      "label": "Move Note to Trash",
      "exec": "fili-notes ctl --pid %pid action trash-note",
      "keys": "Delete"
+    },
+    {
+     "label": "Restore from Trash",
+     "exec": "fili-notes ctl --pid %pid action restore-note"
+    },
+    {
+     "label": "Delete Permanently…",
+     "exec": "fili-notes ctl --pid %pid action delete-forever"
+    },
+    {
+     "label": "Empty Trash…",
+     "exec": "fili-notes ctl --pid %pid action empty-trash"
     },
     {
      "sep": true
@@ -138,6 +198,51 @@
      "sep": true
     },
     {
+     "label": "Turn Into",
+     "children": [
+      {
+       "label": "Text",
+       "exec": "fili-notes ctl --pid %pid action turn-text"
+      },
+      {
+       "label": "Heading 1",
+       "exec": "fili-notes ctl --pid %pid action turn-h1"
+      },
+      {
+       "label": "Heading 2",
+       "exec": "fili-notes ctl --pid %pid action turn-h2"
+      },
+      {
+       "label": "Heading 3",
+       "exec": "fili-notes ctl --pid %pid action turn-h3"
+      },
+      {
+       "label": "Bulleted List",
+       "exec": "fili-notes ctl --pid %pid action turn-bullet"
+      },
+      {
+       "label": "Numbered List",
+       "exec": "fili-notes ctl --pid %pid action turn-number"
+      },
+      {
+       "label": "To-do List",
+       "exec": "fili-notes ctl --pid %pid action turn-todo"
+      },
+      {
+       "label": "Quote",
+       "exec": "fili-notes ctl --pid %pid action turn-quote"
+      },
+      {
+       "label": "Callout",
+       "exec": "fili-notes ctl --pid %pid action turn-callout"
+      },
+      {
+       "label": "Code",
+       "exec": "fili-notes ctl --pid %pid action turn-code"
+      }
+     ]
+    },
+    {
      "label": "Move Block Up",
      "exec": "fili-notes ctl --pid %pid action move-up",
      "keys": "Ctrl+Shift+Up"
@@ -191,6 +296,10 @@
      "label": "All Notes",
      "exec": "fili-notes ctl --pid %pid action show-all",
      "keys": "Ctrl+1"
+    },
+    {
+     "label": "Trash",
+     "exec": "fili-notes ctl --pid %pid action show-trash"
     },
     {
      "label": "Next Note",

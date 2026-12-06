@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.2.0
+
+- Trash: a row of the sidebar lists the notes and views of the vault that are in the trash and puts them back.
+- `fili-notes capture --selection`: the text selected in any application, or the files chosen in Casier, proposed for
+  today's note with where they come from.
+- A click on a link to a mail (`message:`, copied from Facteur) opens it.
+- `fili-notes capture --open TEXT`: adds the text to today's note and shows it, the cursor after it (Add to Note of
+  Facteur).
+- Folders: New Folder (File menu and sidebar), Move to Folder; empty folders show.
+- Export a note (web page, Markdown, plain text) and share it (the Share sheet of the other applications).
+- Turn Into: the kind of the selected blocks (Format menu, "/" or right click on a handle). Properties show their type.
+- Views: a section of the sidebar with tables of notes, saved as `.base` files (the format of Obsidian Bases). A
+  dialog chooses their folders, tags and filters on properties; cells are edited in place, a new note of a view is
+  filed and filled as it asks, columns are chosen and moved, the sort is kept.
+- Right click menu on the text and the blocks; Turn Into merges the selected blocks; a click on the type of a property
+  changes it.
+- Right click on the rows of the sidebar (folders: rename, new view, open in Casier, to the trash). The trash can be
+  emptied, or one entry deleted for good, after a confirmation.
+- Views: columns are moved by dragging; "Filter" on a column adds a condition to the filter bar above the table, with
+  more operators (is not, does not contain, starts with, ends with); "Last Edited" column.
+- Property types as in Notion: number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files,
+  with coloured values (kit 0.22.0). Types and colours are kept in `.carnet/properties.json`.
+- Person, e-mail and phone properties are filled from Rolodex as they are typed, in the editor and in the cells of a
+  view, with each contact's photo; the button on the right opens the contact (the people of a person field, from a menu
+  when there are several) or makes one from an address or a number.
+- Dates of properties are events of a "Carnet" calendar in Agenda (date picker with a time or a range of days).
+- The first status is "To do"; an option taken out of a property is no longer offered again while notes still use it.
+- Several selected blocks are deleted at once; text of several lines pasted in a callout, a quote or code stays inside
+  (kit 0.21.0).
+
 ## 0.1.1
 
 - Theme: fili-ui 0.20.0 (the theme's colours by name, secondary and info roles).
