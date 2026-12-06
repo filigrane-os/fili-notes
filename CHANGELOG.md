@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Opening a file that is not a Markdown note says so in the footer instead of doing nothing.
+
 ## 0.1.1
 
 - Theme: fili-ui 0.20.0 (the theme's colours by name, secondary and info roles).

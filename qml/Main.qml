@@ -348,16 +348,24 @@ ApplicationWindow {
     function publishContext() {
         Fili.publishContext(JSON.stringify({ note: note, title: noteName, filter: filter, query: query }));
     }
+    // A file that is not a note (a settings file handed over by xdg-open): said in the footer, never ignored
+    function refuse(path) {
+        problem = Fili.tr("Carnet only edits Markdown notes, it cannot open %1").replace("%1", path.split("/").pop());
+    }
     Component.onDestruction: Fili.publishContext("")
     Component.onCompleted: {
         rescan();
         const asked = Fili.startFile(), last = Fili.uiState("note");
-        if (asked !== "")
+        const refused = asked !== "" && !asked.endsWith(".md");
+        if (asked !== "" && !refused)
             openNote(asked);
         else if (notes.some(n => n.path === last))
             openNote(last);
         else if (notes.length > 0)
             openNote(notes[0].path);
+        // Said last: opening the note shown instead clears the footer
+        if (refused)
+            refuse(asked);
         publishContext();
     }
 
@@ -449,6 +457,8 @@ ApplicationWindow {
             } else if (verb === "open") {
                 win.current.saveNow();
                 win.rescan();
+                if (!arg.endsWith(".md"))
+                    win.refuse(arg);
                 answer = arg.endsWith(".md") && FiliMarkdown.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
             } else
                 answer = { ok: false, error: "unknown command: " + verb };
