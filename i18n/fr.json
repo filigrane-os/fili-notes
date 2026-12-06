@@ -108,6 +108,7 @@
  "Tabbed column": "Colonne en onglets",
  "Tags": "Étiquettes",
  "Text": "Texte",
+ "Carnet only edits Markdown notes, it cannot open %1": "Carnet ne modifie que les notes Markdown, impossible d'ouvrir %1",
  "This note could not be saved: %1": "Impossible d'enregistrer cette note : %1",
  "This note could not be saved: close again to lose the last changes": "Impossible d'enregistrer cette note : fermez à nouveau pour perdre les derniers changements",
  "To-do List": "Liste de tâches",
