@@ -110,6 +110,11 @@
      "exec": "fili-notes ctl --pid %pid action export"
     },
     {
+     "label": "Print…",
+     "exec": "fili-notes ctl --pid %pid action print",
+     "keys": "Ctrl+P"
+    },
+    {
      "label": "Share…",
      "exec": "fili-notes ctl --pid %pid action share"
     },
