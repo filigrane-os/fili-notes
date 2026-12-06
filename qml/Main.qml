@@ -1005,7 +1005,7 @@ ApplicationWindow {
                 mode: win.inView ? (win.charted ? "chart" : win.boarded ? "board" : "table") : win.view
                 modes: win.inView ? [
                     { key: "table", icon: "grid", tip: Fili.tr("Table") },
-                    { key: "board", icon: "sticky-note", tip: Fili.tr("Board") },
+                    { key: "board", icon: "kanban", tip: Fili.tr("Board") },
                     { key: "chart", icon: "bar-chart", tip: Fili.tr("Chart") }
                 ] : [
                     { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
