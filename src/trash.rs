@@ -16,6 +16,8 @@ pub struct Trashed {
     pub deleted: String,
     /// A view (`.base`), not a note
     pub view: bool,
+    /// A folder, with what it holds
+    pub directory: bool,
     #[serde(skip)]
     origin: PathBuf,
     #[serde(skip)]
@@ -97,21 +99,29 @@ fn list_in(root: &Path, bins: Vec<(PathBuf, PathBuf)>) -> Vec<Trashed> {
             let Ok(rel) = origin.strip_prefix(root) else {
                 continue;
             };
-            let view = rel.extension().is_some_and(|e| e == "base");
-            if !(view || rel.extension().is_some_and(|e| e == "md"))
-                || rel
-                    .components()
-                    .any(|c| c.as_os_str().to_string_lossy().starts_with(['.']))
+            if rel
+                .components()
+                .any(|c| c.as_os_str().to_string_lossy().starts_with(['.']))
             {
                 continue;
             }
-            let (Some(name), Some(title)) = (info.file_stem(), rel.file_stem()) else {
+            let Some(name) = info.file_stem() else {
                 continue;
             };
             let file = bin.join("files").join(name);
-            if !file.is_file() {
+            let directory = file.symlink_metadata().is_ok_and(|m| m.is_dir());
+            let view = !directory && rel.extension().is_some_and(|e| e == "base");
+            let note = view || rel.extension().is_some_and(|e| e == "md");
+            if !(directory || (note && file.is_file())) {
                 continue;
             }
+            let Some(title) = (if directory {
+                rel.file_name()
+            } else {
+                rel.file_stem()
+            }) else {
+                continue;
+            };
             found.push(Trashed {
                 id: info.to_string_lossy().into_owned(),
                 title: title.to_string_lossy().into_owned(),
@@ -126,6 +136,7 @@ fn list_in(root: &Path, bins: Vec<(PathBuf, PathBuf)>) -> Vec<Trashed> {
                     .map(|c| if c == 'T' { ' ' } else { c })
                     .collect(),
                 view,
+                directory,
                 origin,
                 file,
             });
@@ -147,17 +158,51 @@ fn restore_from(listed: Vec<Trashed>, id: &str) -> Result<PathBuf, String> {
         .ok_or("no longer in the trash")?;
     let folder = entry.origin.parent().ok_or("no longer in the trash")?;
     std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
-    let extension = if entry.view { "base" } else { "md" };
+    let extension = match (entry.directory, entry.view) {
+        (true, _) => "",
+        (_, true) => ".base",
+        _ => ".md",
+    };
     let mut to = entry.origin.clone();
     let mut n = 1;
     while to.symlink_metadata().is_ok() {
         n += 1;
-        to = folder.join(format!("{} {n}.{extension}", entry.title));
+        to = folder.join(format!("{} {n}{extension}", entry.title));
     }
     std::fs::rename(&entry.file, &to).map_err(|e| e.to_string())?;
     // The file is back: an info file left behind names nothing and is not listed
     let _ = std::fs::remove_file(&entry.id);
     Ok(to)
+}
+
+/// The entry `id` destroyed: nothing brings it back
+pub fn delete(root: &Path, id: &str) -> Result<(), String> {
+    let entry = list(root)
+        .into_iter()
+        .find(|t| t.id == id)
+        .ok_or("no longer in the trash")?;
+    destroy(&entry)
+}
+
+/// Every entry of this vault destroyed; what is in the trash from elsewhere stays
+pub fn empty(root: &Path) -> Result<(), String> {
+    let mut error = Ok(());
+    for entry in list(root) {
+        error = error.and(destroy(&entry));
+    }
+    error
+}
+
+fn destroy(entry: &Trashed) -> Result<(), String> {
+    // A link is removed as a link: what it leads to is not touched
+    if entry.directory {
+        std::fs::remove_dir_all(&entry.file)
+    } else {
+        std::fs::remove_file(&entry.file)
+    }
+    .map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&entry.id);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -201,6 +246,18 @@ mod tests {
         );
         assert!(listed().is_empty());
         assert!(restore_from(listed(), &found[0].id).is_err());
+        // A folder, destroyed with what it holds and nothing else
+        let info = format!(
+            "[Trash Info]\nPath={}\nDeletionDate=2026-12-05T22:00:00\n",
+            root.join("Old v1.2").to_string_lossy().replace(' ', "%20")
+        );
+        std::fs::write(bin.join("info/Old.trashinfo"), info).unwrap();
+        std::fs::create_dir_all(bin.join("files/Old/deep")).unwrap();
+        let found = listed();
+        assert!(found[0].directory && found[0].title == "Old v1.2");
+        destroy(&found[0]).unwrap();
+        assert!(listed().is_empty() && !bin.join("files/Old").exists());
+        assert!(bin.join("files/out.md").exists());
         assert_eq!(decode("a%20b%C3%A9%zz%"), PathBuf::from("a bé%zz%"));
         std::fs::remove_dir_all(&dir).unwrap();
     }

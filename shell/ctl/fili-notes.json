@@ -103,6 +103,30 @@
       "label": "New Folder…"
     },
     {
+      "name": "rename-folder",
+      "label": "Rename Folder…"
+    },
+    {
+      "name": "open-folder",
+      "label": "Open Folder in Casier"
+    },
+    {
+      "name": "trash-folder",
+      "label": "Move Folder to Trash"
+    },
+    {
+      "name": "add-filter",
+      "label": "Add Filter…"
+    },
+    {
+      "name": "empty-trash",
+      "label": "Empty Trash…"
+    },
+    {
+      "name": "delete-forever",
+      "label": "Delete Permanently…"
+    },
+    {
       "name": "move-note",
       "label": "Move to Folder…"
     },

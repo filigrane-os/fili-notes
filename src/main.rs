@@ -8,6 +8,7 @@ mod export;
 mod i18n;
 mod links;
 mod logs;
+mod schema;
 mod state;
 mod theme;
 mod trash;

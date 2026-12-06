@@ -97,7 +97,16 @@ Item {
         () => { check("a new note of the view, filed in it", /^Work\/Untitled/.test(rel()), true); check("with what the filters ask for", file(rel()).indexOf("status: open") > 0, true); w.setFilter("view:Open.base"); },
         () => { check("one of its rows", w.tableData.rows.length, 1); w.runAction("trash-view"); },
         () => { check("the view to the trash", exists("Open.base"), false); check("its notes stay", exists("Work/Task.md"), true); w.saveView("", "Free", JSON.stringify({ folders: ["Work"], tags: [], conditions: [] })); },
-        () => { w.tableSort("status"); check("a sort is kept", file("Free.base").indexOf("property: status") > 0, true); check("without fixing the columns", file("Free.base").indexOf("order:"), -1); }
+        () => { w.tableSort("status"); check("a sort is kept", file("Free.base").indexOf("property: status") > 0, true); check("without fixing the columns", file("Free.base").indexOf("order:"), -1); },
+        () => { w.filterView([{ prop: "status", op: "lacks", value: "clos" }]); check("a filter of a column is kept in the view", file("Free.base").indexOf('!status.contains("clos")') > 0, true); check("and applies", w.tableData.rows.map(r => r.title).join(), "Untitled"); w.filterView([]); check("removed", w.tableData.rows.length, 2); },
+        () => { w.current.propertyTypeChosen("status", "status"); check("a type is kept beside the notes", file(".carnet/properties.json").indexOf('"status"') >= 0, true); check("with its first options, then the values already used", w.schema.status.options.map(o => o.name).join(), "Not started,In progress,Done,closed,open"); check("the note is not rewritten", file("Work/Task.md"), "---\nstatus: closed\ndone: false\n---\nbody\n"); },
+        () => { w.setItems(root + "/Work/Task.md", "labels", ["x", "y"]); check("the values of a list", file("Work/Task.md").indexOf("labels: [x, y]") > 0, true); w.arrange(["file.name", "status", "labels"], "", false); },
+        () => { w.setFilter("folder:Work"); w.renameFolder("Work", "Job"); },
+        () => { check("a folder renamed", exists("Job/Task.md") && !exists("Work/Task.md"), true); check("and shown", w.filter, "folder:Job"); check("the view follows", file("Free.base").indexOf('file.inFolder("Job")') > 0, true); w.trashFolder("Job"); },
+        () => { check("a folder to the trash", exists("Job/Task.md"), false); w.runAction("show-trash"); },
+        () => { const dir = w.trashed.filter(t => t.directory)[0]; check("listed as a folder", dir && dir.title, "Job"); w.restore(dir.id); check("and put back", exists("Job/Task.md"), true); w.setFilter(""); w.trashFolder("Job"); w.runAction("show-trash"); },
+        () => { const all = w.trashed.length; w.destroyThrown(w.trashed.filter(t => t.directory)[0].id); check("destroyed for good", w.trashed.length, all - 1); w.destroyThrown(""); },
+        () => { check("the trash emptied", w.trashed.length, 0); check("without a problem", w.problem, ""); }
     ]
     Timer {
         interval: 200

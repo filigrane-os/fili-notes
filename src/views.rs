@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Cond {
     pub prop: String,
-    /// "is", "not", "contains", "gt", "lt", "empty", "filled"
+    /// "is", "not", "contains", "lacks" (does not contain), "starts", "ends", "gt", "lt", "empty", "filled"
     pub op: String,
     #[serde(default)]
     pub value: String,
@@ -108,9 +108,12 @@ fn identifier(s: &str) -> bool {
         && s.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// `status`, `note.status` or `note["my property"]`
+/// `status`, `note.status` or `note["my property"]`; the name of the note is "file.name" here
 fn property(s: &str) -> Option<String> {
     let s = s.trim();
+    if s == "file.basename" {
+        return Some("file.name".into());
+    }
     if let Some(inner) = s.strip_prefix("note[").and_then(|x| x.strip_suffix(']')) {
         return strings(inner)?.pop();
     }
@@ -132,9 +135,20 @@ fn condition(x: &str) -> Option<Cond> {
             None => cond(property(p)?, "empty", String::new()),
         };
     }
-    if let Some((p, rest)) = x.split_once(".contains(") {
-        let value = strings(rest.strip_suffix(')')?)?;
-        return cond(property(p)?, "contains", value.into_iter().next()?);
+    for (method, op) in [
+        (".contains(", "contains"),
+        (".startsWith(", "starts"),
+        (".endsWith(", "ends"),
+    ] {
+        let Some((p, rest)) = x.split_once(method) else {
+            continue;
+        };
+        let value = strings(rest.strip_suffix(')')?)?.into_iter().next()?;
+        return match p.strip_prefix('!') {
+            Some(p) if op == "contains" => cond(property(p)?, "lacks", value),
+            Some(_) => None,
+            None => cond(property(p)?, op, value),
+        };
     }
     let (sign, op) = OPS
         .iter()
@@ -166,7 +180,9 @@ fn atoms(x: &str) -> Option<Vec<Atom>> {
                 .collect(),
         );
     }
-    if x.starts_with("file.") {
+    if x.trim_start_matches('!').starts_with("file.")
+        && !x.trim_start_matches('!').starts_with("file.basename")
+    {
         return None;
     }
     condition(x).map(|c| vec![Atom::Cond(c)])
@@ -331,7 +347,9 @@ fn is_date(s: &str) -> bool {
 }
 
 fn expression(c: &Cond) -> String {
-    let p = if identifier(&c.prop) {
+    let p = if c.prop == "file.name" {
+        "file.basename".to_string()
+    } else if identifier(&c.prop) {
         c.prop.clone()
     } else {
         format!("note[{}]", text_of(&c.prop))
@@ -354,6 +372,9 @@ fn expression(c: &Cond) -> String {
         "empty" => format!("{p}.isEmpty()"),
         "filled" => format!("!{p}.isEmpty()"),
         "contains" => format!("{p}.contains({})", text_of(&c.value)),
+        "lacks" => format!("!{p}.contains({})", text_of(&c.value)),
+        "starts" => format!("{p}.startsWith({})", text_of(&c.value)),
+        "ends" => format!("{p}.endsWith({})", text_of(&c.value)),
         "not" => format!("{p} != {}", literal()),
         "gt" => format!("{p} > {}", compared()),
         "lt" => format!("{p} < {}", compared()),
@@ -461,23 +482,30 @@ impl View {
         out
     }
 
-    /// Whether a note of this folder, with these tags and properties, is one of the view
-    pub fn holds(&self, folder: &str, tags: &[String], props: &[Prop]) -> bool {
+    /// Whether a note of this folder, with this name, these tags and properties, is one of the view
+    pub fn holds(&self, folder: &str, name: &str, tags: &[String], props: &[Prop]) -> bool {
         self.groups.iter().all(|group| {
             group.is_empty()
                 || group.iter().any(|a| match a {
                     Atom::Folder(f) => under(folder, f),
                     Atom::Tag(t) => tags.iter().any(|x| under(x, t)),
-                    Atom::Cond(c) => matches(c, props),
+                    Atom::Cond(c) => matches(c, name, props),
                 })
         })
     }
 }
 
-pub fn matches(c: &Cond, props: &[Prop]) -> bool {
-    let prop = props.iter().find(|p| p.kind != "raw" && p.key == c.prop);
+pub fn matches(c: &Cond, name: &str, props: &[Prop]) -> bool {
+    let named = c.prop == "file.name";
+    let prop = props
+        .iter()
+        .find(|p| !named && p.kind != "raw" && p.key == c.prop);
     let list = prop.filter(|p| p.kind == "list").map(|p| &p.items);
-    let value = prop.map_or("", |p| p.value.as_str());
+    let value = if named {
+        name
+    } else {
+        prop.map_or("", |p| p.value.as_str())
+    };
     let empty = list.map_or(value.is_empty(), Vec::is_empty);
     let wanted = c.value.to_lowercase();
     let numbers = || Some((value.parse::<f64>().ok()?, c.value.parse::<f64>().ok()?));
@@ -485,13 +513,21 @@ pub fn matches(c: &Cond, props: &[Prop]) -> bool {
         Some(items) => items.len() == 1 && items[0].to_lowercase() == wanted,
         None => numbers().map_or(value.to_lowercase() == wanted, |(a, b)| a == b),
     };
+    let contains = || match list {
+        Some(items) => items.iter().any(|x| x.to_lowercase() == wanted),
+        None => !empty && value.to_lowercase().contains(&wanted),
+    };
+    let any = |holds: &dyn Fn(&str) -> bool| match list {
+        Some(items) => items.iter().any(|x| holds(&x.to_lowercase())),
+        None => !empty && holds(&value.to_lowercase()),
+    };
     match c.op.as_str() {
         "empty" => empty,
         "filled" => !empty,
-        "contains" => match list {
-            Some(items) => items.iter().any(|x| x.to_lowercase() == wanted),
-            None => !empty && value.to_lowercase().contains(&wanted),
-        },
+        "contains" => contains(),
+        "lacks" => !contains(),
+        "starts" => any(&|x| x.starts_with(&wanted)),
+        "ends" => any(&|x| x.ends_with(&wanted)),
         "is" => is(),
         "not" => !is(),
         "gt" => !empty && numbers().map_or(value > c.value.as_str(), |(a, b)| a > b),
@@ -526,6 +562,10 @@ mod tests {
                 cond("done", "empty", ""),
                 cond("read", "filled", ""),
                 cond("n", "lt", "5"),
+                cond("file.name", "contains", "a"),
+                cond("status", "lacks", "x"),
+                cond("file.name", "starts", "b"),
+                cond("my prop", "ends", "c"),
             ],
         };
         let mut v = View {
@@ -558,19 +598,23 @@ mod tests {
         let v = parse(
             "filters:\n  and:\n    - or:\n        - file.hasTag(\"x\")\n        - file.size > 1\n        - file.hasTag(\"y\")\n",
         );
-        assert!(v.partial && v.holds("", &[], &[]), "{v:?}");
+        assert!(v.partial && v.holds("", "", &[], &[]), "{v:?}");
         // Two lines under `and` are both asked: shown, not editable in the dialog
         let v = parse("filters:\n  and:\n    - file.hasTag(\"x\")\n    - file.hasTag(\"y\")\n");
         assert!(!v.partial && v.def().is_none());
-        assert!(!v.holds("", &["x".into()], &[]));
-        assert!(v.holds("", &["x".into(), "y".into()], &[]));
+        assert!(!v.holds("", "", &["x".into()], &[]));
+        assert!(v.holds("", "", &["x".into(), "y".into()], &[]));
     }
 
     #[test]
     fn conditions_on_properties() {
         let p =
             read("status: Open\nrating: 4\ndue: 2026-03-01\nwho: [ann, bob]\ndone: true\nblank:");
-        let yes = |prop: &str, op: &str, value: &str| matches(&cond(prop, op, value), &p);
+        let yes =
+            |prop: &str, op: &str, value: &str| matches(&cond(prop, op, value), "My Note", &p);
+        assert!(yes("file.name", "starts", "my") && yes("file.name", "ends", "NOTE"));
+        assert!(yes("file.name", "lacks", "x") && !yes("status", "lacks", "pe"));
+        assert!(yes("who", "starts", "bo") && !yes("missing", "starts", ""));
         assert!(yes("status", "is", "open") && !yes("status", "not", "open"));
         assert!(yes("rating", "is", "4.0") && yes("rating", "gt", "3"));
         assert!(!yes("rating", "lt", "3"));

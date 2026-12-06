@@ -276,6 +276,43 @@ pub mod qobject {
         fn trashed(self: &Vault) -> QString;
         #[qinvokable]
         fn restore(self: Pin<&mut Vault>, id: &QString) -> QString;
+        // One entry of the trash, or all those of this vault, destroyed: the error
+        #[qinvokable]
+        #[cxx_name = "deleteTrashed"]
+        fn delete_trashed(self: &Vault, id: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "emptyTrash"]
+        fn empty_trash(self: &Vault) -> QString;
+        // A folder renamed: JSON {"folder"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "renameFolder"]
+        fn rename_folder(self: Pin<&mut Vault>, folder: &QString, name: &QString) -> QString;
+        // The conditions of a view (JSON of [Cond]): the error
+        #[qinvokable]
+        #[cxx_name = "filterView"]
+        fn filter_view(self: &Vault, rel: &QString, conditions: &QString) -> QString;
+        // Every property: JSON {key: {type, kind, options: [{name, color}]}}
+        #[qinvokable]
+        fn schema(self: &Vault) -> QString;
+        // The type of a property, an option made or coloured, one forgotten: the error
+        #[qinvokable]
+        #[cxx_name = "setType"]
+        fn set_type(self: &Vault, key: &QString, kind: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "setOption"]
+        fn set_option(self: &Vault, key: &QString, name: &QString, color: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "removeOption"]
+        fn remove_option(self: &Vault, key: &QString, name: &QString) -> QString;
+        // The list of a property of a note (JSON of strings): the error
+        #[qinvokable]
+        #[cxx_name = "setItems"]
+        fn set_items(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            key: &QString,
+            items: &QString,
+        ) -> QString;
     }
 
     extern "RustQt" {}
@@ -295,7 +332,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{i18n, links, logs, state, theme, trash, vault, window};
+use crate::{i18n, links, logs, schema, state, theme, trash, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -1112,6 +1149,75 @@ impl qobject::Vault {
     pub fn restore(self: Pin<&mut Self>, id: &QString) -> QString {
         let result = trash::restore(&self.vault.root, &id.to_string());
         self.changed(result)
+    }
+
+    pub fn delete_trashed(&self, id: &QString) -> QString {
+        error_text(trash::delete(&self.vault.root, &id.to_string()))
+    }
+
+    pub fn empty_trash(&self) -> QString {
+        error_text(trash::empty(&self.vault.root))
+    }
+
+    pub fn rename_folder(mut self: Pin<&mut Self>, folder: &QString, name: &QString) -> QString {
+        let (folder, name) = (folder.to_string(), name.to_string());
+        let v = match self.as_mut().rust_mut().vault.rename_folder(&folder, &name) {
+            Ok(folder) => serde_json::json!({ "folder": folder }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&v.to_string())
+    }
+
+    pub fn filter_view(&self, rel: &QString, conditions: &QString) -> QString {
+        let result = serde_json::from_str(&conditions.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|c| self.vault.filter_view(&rel.to_string(), c));
+        error_text(result)
+    }
+
+    pub fn schema(&self) -> QString {
+        QString::from(&serde_json::to_string(&self.vault.schema()).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn set_type(&self, key: &QString, kind: &QString) -> QString {
+        error_text(schema::set_type(
+            &self.vault.root,
+            &key.to_string(),
+            &kind.to_string(),
+        ))
+    }
+
+    pub fn set_option(&self, key: &QString, name: &QString, color: &QString) -> QString {
+        error_text(schema::set_option(
+            &self.vault.root,
+            &key.to_string(),
+            &name.to_string(),
+            &color.to_string(),
+        ))
+    }
+
+    pub fn remove_option(&self, key: &QString, name: &QString) -> QString {
+        error_text(schema::remove_option(
+            &self.vault.root,
+            &key.to_string(),
+            &name.to_string(),
+        ))
+    }
+
+    pub fn set_items(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        key: &QString,
+        items: &QString,
+    ) -> QString {
+        let result = serde_json::from_str::<Vec<String>>(&items.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|items| {
+                self.vault
+                    .set_items(&path.to_string(), &key.to_string(), &items)
+            });
+        self.as_mut().rust_mut().vault.scan();
+        error_text(result)
     }
 
     pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {

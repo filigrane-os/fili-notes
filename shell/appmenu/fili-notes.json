@@ -6,13 +6,13 @@
    "exec": "fili-notes ctl --pid %pid action about"
   },
   {
-   "label": "Settings\u2026",
+   "label": "Settings…",
    "exec": "fili-notes ctl --pid %pid action settings"
   }
  ],
  "window": [
   {
-   "label": "Window Actions\u2026",
+   "label": "Window Actions…",
    "exec": "fili-notes ctl --pid %pid action window-actions",
    "keys": "Ctrl+Shift+W"
   },
@@ -39,25 +39,41 @@
      "keys": "Ctrl+N"
     },
     {
-     "label": "New from Template\u2026",
+     "label": "New from Template…",
      "exec": "fili-notes ctl --pid %pid action new-from-template",
      "keys": "Ctrl+Shift+N"
     },
     {
-     "label": "New Folder\u2026",
+     "label": "New Folder…",
      "exec": "fili-notes ctl --pid %pid action new-folder"
     },
     {
-     "label": "New View\u2026",
+     "label": "Rename Folder…",
+     "exec": "fili-notes ctl --pid %pid action rename-folder"
+    },
+    {
+     "label": "Open Folder in Casier",
+     "exec": "fili-notes ctl --pid %pid action open-folder"
+    },
+    {
+     "label": "Move Folder to Trash",
+     "exec": "fili-notes ctl --pid %pid action trash-folder"
+    },
+    {
+     "label": "New View…",
      "exec": "fili-notes ctl --pid %pid action new-view"
     },
     {
-     "label": "Edit View\u2026",
+     "label": "Edit View…",
      "exec": "fili-notes ctl --pid %pid action edit-view"
     },
     {
-     "label": "Columns\u2026",
+     "label": "Columns…",
      "exec": "fili-notes ctl --pid %pid action view-columns"
+    },
+    {
+     "label": "Add Filter…",
+     "exec": "fili-notes ctl --pid %pid action add-filter"
     },
     {
      "label": "Move View to Trash",
@@ -69,7 +85,7 @@
      "keys": "Ctrl+T"
     },
     {
-     "label": "Capture a Thought\u2026",
+     "label": "Capture a Thought…",
      "exec": "fili-notes ctl --pid %pid action capture"
     },
     {
@@ -86,15 +102,15 @@
      "keys": "F2"
     },
     {
-     "label": "Move to Folder\u2026",
+     "label": "Move to Folder…",
      "exec": "fili-notes ctl --pid %pid action move-note"
     },
     {
-     "label": "Export\u2026",
+     "label": "Export…",
      "exec": "fili-notes ctl --pid %pid action export"
     },
     {
-     "label": "Share\u2026",
+     "label": "Share…",
      "exec": "fili-notes ctl --pid %pid action share"
     },
     {
@@ -105,6 +121,14 @@
     {
      "label": "Restore from Trash",
      "exec": "fili-notes ctl --pid %pid action restore-note"
+    },
+    {
+     "label": "Delete Permanently…",
+     "exec": "fili-notes ctl --pid %pid action delete-forever"
+    },
+    {
+     "label": "Empty Trash…",
+     "exec": "fili-notes ctl --pid %pid action empty-trash"
     },
     {
      "sep": true

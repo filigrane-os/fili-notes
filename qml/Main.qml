@@ -88,11 +88,39 @@ ApplicationWindow {
     // The notes of the vault in the trash, which takes the place of the list and of the note as a view does
     readonly property bool inTrash: filter === "trash"
     property var trashed: []
-    readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, ordered: false })
+    readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, ordered: false, conditions: [] })
     property var tableData: noTable
     function readTable() {
         const t = JSON.parse(vault.table(filter.slice(5), query));
         tableData = t.error ? noTable : t;
+    }
+    // The types and the options of the properties, for the editor and the tables
+    property var schema: ({})
+    property var propertyNames: []
+    function readSchema() {
+        const found = JSON.parse(vault.schema());
+        const out = {};
+        let people = null;
+        for (const key in found) {
+            const p = found[key];
+            let options = p.options;
+            if (p.type === "person") {
+                // The address book too
+                if (people === null)
+                    people = JSON.parse(Fili.people("")).filter(x => x.name && !/^\d/.test(x.name));
+                options = options.concat(people.filter(x => !options.some(o => o.name === x.name)).map(x => ({ name: x.name, color: "" })));
+            }
+            out[key] = { type: p.type, options: options };
+        }
+        schema = out;
+        propertyNames = JSON.parse(vault.properties());
+    }
+    // A type or an option kept: the error shown, then everything that draws them
+    function kept(error) {
+        problem = error;
+        readSchema();
+        if (inView)
+            readTable();
     }
     // A note is on screen: what its commands act on
     function has() { return note !== "" && !inView && !inTrash; }
@@ -111,6 +139,7 @@ ApplicationWindow {
         total = vault.total();
         views = JSON.parse(vault.views());
         trashed = JSON.parse(vault.trashed());
+        readSchema();
         // A folder, a tag or a view that is gone
         if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !inTrash && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
             filter = "";
@@ -237,7 +266,7 @@ ApplicationWindow {
         listFilter = "";
         if (filter.startsWith("tag:"))
             setFilter("");
-        const folder = filter.startsWith("folder:") ? filter.slice(7) : "";
+        const folder = shownFolder;
         if (openAnswer(vault.create(folder))) {
             showView("blocks");
             Qt.callLater(editor.focusTitle);
@@ -378,6 +407,87 @@ ApplicationWindow {
         reread();
         setFilter("folder:" + r.folder);
     }
+    // The folder shown in the list, "" none
+    readonly property string shownFolder: filter.startsWith("folder:") ? filter.slice(7) : ""
+    function askRenameFolder() {
+        renameFolderName.text = shownFolder.split("/").pop();
+        renameFolderDialog.folder = shownFolder;
+        renameFolderDialog.open();
+        renameFolderName.forceActiveFocus();
+        renameFolderName.selectAll();
+    }
+    function inside(path, folder) { return path.startsWith(vault.root() + "/" + folder + "/"); }
+    function renameFolder(folder, name) {
+        current.saveNow();
+        if (current.pending)
+            return;
+        const shown = note;
+        const r = JSON.parse(vault.renameFolder(folder, name));
+        if (r.error) {
+            problem = r.error;
+            return;
+        }
+        problem = "";
+        const moved = p => inside(p, folder) ? vault.root() + "/" + r.folder + p.slice(vault.root().length + 1 + folder.length) : p;
+        past = past.map(moved);
+        ahead = ahead.map(moved);
+        if (shown !== "") {
+            source.discard();
+            editor.discard();
+            note = "";
+        }
+        filter = "folder:" + r.folder;
+        reread();
+        setFilter("folder:" + r.folder);
+        if (shown !== "")
+            openNote(moved(shown), true);
+    }
+    // To the trash with what it holds: Restore brings it back
+    function trashFolder(folder) {
+        current.saveNow();
+        if (current.pending)
+            return;
+        const shown = note;
+        if (shown !== "" && inside(shown, folder)) {
+            source.discard();
+            editor.discard();
+            note = "";
+        }
+        const error = vault.trashNote(vault.root() + "/" + folder);
+        if (error === "") {
+            past = past.filter(p => !inside(p, folder));
+            ahead = ahead.filter(p => !inside(p, folder));
+            notice = Fili.tr("Moved to the trash: %1").replace("%1", folder);
+            setFilter("");
+        }
+        reread();
+        problem = error;
+        if (note === "" && listed.length > 0)
+            openNote(listed[0].path);
+    }
+
+    // ---- Trash -----------------------------------------------------------------------------------------------------
+    // Destroying is asked first: `id` "" for everything
+    function askDestroy(id) {
+        const entry = trashed.find(t => t.id === id);
+        destroyDialog.entry = id;
+        destroyDialog.title = id === "" ? Fili.tr("Empty the trash of this folder?") : Fili.tr("Delete “%1” permanently?").replace("%1", entry ? entry.title : "");
+        destroyDialog.open();
+    }
+    function destroyThrown(id) {
+        problem = id === "" ? vault.emptyTrash() : vault.deleteTrashed(id);
+        reread();
+        if (problem === "")
+            notice = id === "" ? Fili.tr("Trash emptied") : Fili.tr("Deleted permanently");
+    }
+
+    // The right click menu of a row of the sidebar: of the list it shows, so that the commands act on it
+    function sideMenu(p, filterShown, entries) {
+        if (filterShown !== null)
+            setFilter(filterShown);
+        sidebarMenu.open(p.x, p.y, entries);
+    }
+
     // The folders the note can go to, as a menu in the middle of the window
     function chooseFolder() {
         const root = Fili.tr("Notes (no folder)");
@@ -464,6 +574,15 @@ ApplicationWindow {
         reread();
     }
     function tableSort(column) { table.sort(column); }
+    function filterView(conditions) {
+        problem = vault.filterView(viewRel, JSON.stringify(conditions));
+        if (problem === "")
+            readTable();
+    }
+    function setItems(path, key, items) {
+        problem = vault.setItems(path, key, JSON.stringify(items));
+        cellWritten(path);
+    }
     function arrange(order, sort, descending) {
         problem = vault.arrangeView(viewRel, JSON.stringify(order), sort, descending);
         if (problem === "")
@@ -471,10 +590,14 @@ ApplicationWindow {
     }
     function setCell(path, key, kind, value) {
         problem = vault.setProperty(path, key, kind, value);
+        cellWritten(path);
+    }
+    function cellWritten(path) {
         // The note of the editor, changed under it: read again
         if (path === note)
             current.checkDisk();
         tags = JSON.parse(vault.tags());
+        readSchema();
         if (inView)
             readTable();
     }
@@ -485,14 +608,23 @@ ApplicationWindow {
             return;
         }
         const shown = tableData.columns.slice();
-        const others = JSON.parse(vault.properties()).filter(p => shown.indexOf(p) < 0);
+        const others = JSON.parse(vault.properties()).concat(["file.mtime"]).filter(p => shown.indexOf(p) < 0);
         columnsDialog.names = shown.concat(others);
         columnsDialog.shown = shown;
         columnsDialog.open();
     }
+    FiliPropertyTypes { id: propertyTypes }
     function columnEntries(column) {
         const i = tableData.columns.indexOf(column), on = tableData.editable;
+        const own = !column.startsWith("file.") && column !== "tags" && column !== "aliases";
+        const type = table.typeOf(column);
         return [
+            { id: "asc:" + column, label: Fili.tr("Sort Ascending"), iconName: "chevron-up" },
+            { id: "desc:" + column, label: Fili.tr("Sort Descending"), iconName: "chevron-down" },
+            { id: "filter:" + column, label: Fili.tr("Filter"), iconName: "filter", enabled: on && column !== "file.mtime" },
+            { id: "type", label: Fili.tr("Property Type"), iconName: propertyTypes.of(type).icon, enabled: own,
+              children: own ? propertyTypes.all.map(t => ({ id: "type:" + t.id + ":" + column, label: t.label, iconName: t.icon, checked: t.id === type })) : undefined },
+            { separator: true },
             { id: "left:" + column, label: Fili.tr("Move Column Left"), enabled: on && i > 0 },
             { id: "right:" + column, label: Fili.tr("Move Column Right"), enabled: on && i < tableData.columns.length - 1 },
             { id: "hide:" + column, label: Fili.tr("Hide Column"), enabled: on && column !== "file.name" },
@@ -614,6 +746,12 @@ ApplicationWindow {
         "view-columns": { on: () => win.inView, run: () => win.askColumns() },
         "trash-view": { on: () => win.inView, run: () => win.trashView(win.viewRel) },
         "new-folder": { on: () => true, run: rest => rest !== "" ? win.createFolder("", rest) : win.askFolder() },
+        "rename-folder": { on: () => win.shownFolder !== "", run: rest => rest !== "" ? win.renameFolder(win.shownFolder, rest) : win.askRenameFolder() },
+        "open-folder": { on: () => true, run: () => Fili.openPath(vault.root() + (win.shownFolder !== "" ? "/" + win.shownFolder : "")) },
+        "trash-folder": { on: () => win.shownFolder !== "", run: () => win.trashFolder(win.shownFolder) },
+        "add-filter": { on: () => win.inView && win.tableData.editable, run: rest => rest !== "" ? table.addFilter(rest) : table.pickFilter() },
+        "empty-trash": { on: () => win.trashed.length > 0, run: () => win.askDestroy("") },
+        "delete-forever": { on: () => win.inTrash && trashView_.chosen !== "", run: () => win.askDestroy(trashView_.chosen) },
         "move-note": { on: () => win.has(), run: () => win.chooseFolder() },
         "export": { on: () => win.has(), run: rest => rest !== "" ? win.exportNote(rest) : win.askExport() },
         "share": { on: () => win.has(), run: () => win.shareNote() },
@@ -865,12 +1003,28 @@ ApplicationWindow {
                 count: win.total > 0 ? String(win.total) : ""
                 selected: win.filter === ""
                 onClicked: win.setFilter("")
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), "", [
+                        { id: "new-note", label: Fili.tr("New Note"), hint: "Ctrl+N" },
+                        { id: "new-folder", label: Fili.tr("New Folder…") },
+                        { id: "new-view", label: Fili.tr("New View…") },
+                        { separator: true },
+                        { id: "open-folder", label: Fili.tr("Open in Casier") }
+                    ])
+                }
             }
             FiliSidebarRow {
                 width: parent.width
                 label: Fili.tr("Today")
                 iconName: "calendar"
                 onClicked: win.openToday()
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [{ id: "today", label: Fili.tr("Open Today's Note"), hint: "Ctrl+T" }])
+                }
             }
             FiliSidebarSection {
                 id: folderSection
@@ -880,6 +1034,7 @@ ApplicationWindow {
                 Repeater {
                     model: win.folders
                     FiliSidebarRow {
+                        id: folderRow
                         required property var modelData
                         width: parent.width
                         indent: (modelData.name.split("/").length - 1) * 12
@@ -888,6 +1043,20 @@ ApplicationWindow {
                         count: String(modelData.count)
                         selected: win.filter === "folder:" + modelData.name
                         onClicked: win.setFilter("folder:" + modelData.name)
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), "folder:" + folderRow.modelData.name, [
+                                { id: "new-note", label: Fili.tr("New Note"), hint: "Ctrl+N" },
+                                { id: "new-folder", label: Fili.tr("New Folder Inside…") },
+                                { id: "new-view", label: Fili.tr("New View of Folder…") },
+                                { separator: true },
+                                { id: "rename-folder", label: Fili.tr("Rename…") },
+                                { id: "open-folder", label: Fili.tr("Open in Casier") },
+                                { separator: true },
+                                { id: "trash-folder", label: Fili.tr("Move Folder to Trash"), danger: true }
+                            ])
+                        }
                     }
                 }
                 FiliSidebarRow {
@@ -941,6 +1110,7 @@ ApplicationWindow {
                 Repeater {
                     model: win.tags
                     FiliSidebarRow {
+                        id: tagRow
                         required property var modelData
                         width: parent.width
                         label: modelData.name
@@ -948,6 +1118,11 @@ ApplicationWindow {
                         count: String(modelData.count)
                         selected: win.filter === "tag:" + modelData.name
                         onClicked: win.setFilter("tag:" + modelData.name)
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), "tag:" + tagRow.modelData.name, [{ id: "new-view", label: Fili.tr("New View of Tag…") }])
+                        }
                     }
                 }
             }
@@ -958,6 +1133,13 @@ ApplicationWindow {
                 count: win.trashed.length > 0 ? String(win.trashed.length) : ""
                 selected: win.inTrash
                 onClicked: win.runAction("show-trash")
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), "trash", [
+                        { id: "empty-trash", label: Fili.tr("Empty Trash…"), enabled: win.trashed.length > 0, danger: true }
+                    ])
+                }
             }
         }
 
@@ -966,6 +1148,12 @@ ApplicationWindow {
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
             visible: win.inView
             data_: win.tableData
+            schema: win.schema
+            properties: win.propertyNames
+            onItemsChanged: (path, column, items) => win.setItems(path, column, items)
+            onFiltered: conditions => win.filterView(conditions)
+            onOptionChanged: (key, name, color) => win.kept(vault.setOption(key, name, color))
+            onOptionRemoved: (key, name) => win.kept(vault.removeOption(key, name))
             onOpened: path => win.openNote(path)
             onChanged: (path, column, kind, value) => win.setCell(path, column, kind, value)
             onArranged: (order, sort, descending) => win.arrange(order, sort, descending)
@@ -982,6 +1170,15 @@ ApplicationWindow {
             entries: win.trashed
             query: win.query
             onRestored: id => win.restore(id)
+            onEmptying: win.runAction("empty-trash")
+            onMenuAsked: (id, at) => {
+                const p = scene.mapFromItem(null, at.x, at.y);
+                trashMenu.open(p.x, p.y, [
+                    { id: "restore-note", label: Fili.tr("Restore") },
+                    { separator: true },
+                    { id: "delete-forever", label: Fili.tr("Delete Permanently…"), danger: true }
+                ]);
+            }
         }
 
         // ---- The list of notes ----------------------------------------------------------------------------------------
@@ -1106,6 +1303,14 @@ ApplicationWindow {
                 linkDays: true
                 onDayClicked: day => Fili.openDay(day)
                 onPersonClicked: link => Fili.openPerson(link)
+                propertySchema: win.schema
+                onPropertyTypeChosen: (key, type) => win.kept(vault.setType(key, type))
+                onOptionChanged: (key, name, color) => win.kept(vault.setOption(key, name, color))
+                onOptionRemoved: (key, name) => win.kept(vault.removeOption(key, name))
+                onFilesRequested: prop => {
+                    attachDialog.prop = prop;
+                    attachDialog.open();
+                }
                 onOpenLink: target => { win.current.saveNow(); win.openAnswer(vault.resolve(target)); }
                 onOpenNote: path => win.openNote(path)
                 onSaved: reload_.restart()
@@ -1202,6 +1407,51 @@ ApplicationWindow {
             // The id of a folder is "/name", "/" alone being the root
             onActivated: id => win.moveNote(id.slice(1))
         }
+        FiliMenu {
+            id: sidebarMenu
+            onActivated: id => win.runAction(id)
+        }
+        FiliMenu {
+            id: trashMenu
+            onActivated: id => win.runAction(id)
+        }
+        FiliDialog {
+            id: renameFolderDialog
+            property string folder: ""
+            title: Fili.tr("Rename Folder")
+            confirmLabel: Fili.tr("Rename")
+            confirmEnabled: renameFolderName.text.trim() !== ""
+            onAccepted: {
+                close();
+                win.renameFolder(folder, renameFolderName.text);
+            }
+            FiliTextField {
+                id: renameFolderName
+                width: parent.width
+                placeholder: Fili.tr("Name of the folder")
+            }
+        }
+        FiliDialog {
+            id: destroyDialog
+            property string entry: ""
+            confirmLabel: entry === "" ? Fili.tr("Empty Trash") : Fili.tr("Delete")
+            onAccepted: win.destroyThrown(entry)
+            Text {
+                width: parent.width
+                wrapMode: Text.Wrap
+                text: destroyDialog.entry === "" ? Fili.tr("The notes, views and folders of this folder in the trash are destroyed. What was thrown away from elsewhere stays.") : Fili.tr("This cannot be undone.")
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.size
+                color: FiliTheme.textSecondary
+            }
+        }
+        FileDialog {
+            id: attachDialog
+            property int prop: -1
+            title: Fili.tr("Add Files")
+            fileMode: FileDialog.OpenFiles
+            onAccepted: editor.addPropertyFiles(prop, selectedFiles)
+        }
         FiliDialog {
             id: folderDialog
             property string parentFolder: ""
@@ -1225,12 +1475,20 @@ ApplicationWindow {
         FiliMenu {
             id: columnMenu
             onActivated: id => {
-                if (id === "columns")
+                const verb = id.split(":")[0], rest = id.slice(verb.length + 1);
+                if (verb === "columns")
                     win.askColumns();
-                else if (id.startsWith("hide:"))
-                    table.hide(id.slice(5));
-                else
-                    table.move(id.slice(id.indexOf(":") + 1), id.startsWith("left:") ? -1 : 1);
+                else if (verb === "hide")
+                    table.hide(rest);
+                else if (verb === "asc" || verb === "desc")
+                    table.sortAs(rest, verb === "desc");
+                else if (verb === "filter")
+                    table.addFilter(rest);
+                else if (verb === "type") {
+                    const type = rest.split(":")[0];
+                    win.kept(vault.setType(rest.slice(type.length + 1), type));
+                } else
+                    table.move(rest, verb === "left" ? -1 : 1);
             }
         }
         ViewDialog {
@@ -1287,7 +1545,7 @@ ApplicationWindow {
                         }
                         Text {
                             anchors { left: columnBox.right; right: parent.right; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
-                            text: columnRow.fixed ? Fili.tr("Title") : columnRow.modelData
+                            text: table.labelOf(columnRow.modelData)
                             elide: Text.ElideRight
                             textFormat: Text.PlainText
                             font.family: FiliTheme.font

@@ -22,6 +22,7 @@ FiliDialog {
 
     readonly property var operators: [
         { id: "is", label: Fili.tr("is") }, { id: "not", label: Fili.tr("is not") }, { id: "contains", label: Fili.tr("contains") },
+        { id: "lacks", label: Fili.tr("does not contain") }, { id: "starts", label: Fili.tr("starts with") }, { id: "ends", label: Fili.tr("ends with") },
         { id: "gt", label: Fili.tr("is over") }, { id: "lt", label: Fili.tr("is under") },
         { id: "empty", label: Fili.tr("is empty") }, { id: "filled", label: Fili.tr("is not empty") }
     ]
@@ -230,13 +231,13 @@ FiliDialog {
                     id: propChoice
                     width: 150
                     anchors.verticalCenter: parent.verticalCenter
-                    text: row.prop === "" ? Fili.tr("Property") : row.prop
+                    text: row.prop === "" ? Fili.tr("Property") : row.prop === "file.name" ? Fili.tr("Title") : row.prop
                     onClicked: dlg.choose(propChoice, dlg.propertyNames.map(n => ({ id: n, label: n })), id => conditions.setProperty(row.index, "prop", id))
                 }
                 Choice {
                     id: opChoice
                     anchors { left: propChoice.right; leftMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
-                    width: 110
+                    width: 140
                     text: (dlg.operators.find(o => o.id === row.op) || dlg.operators[0]).label
                     onClicked: dlg.choose(opChoice, dlg.operators, id => conditions.setProperty(row.index, "op", id))
                 }

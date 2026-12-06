@@ -1,6 +1,7 @@
 // A view: the notes as the rows of a table, their name and their properties as columns. A click on a column sorts by it
-// (again: the other way), a click on a title opens the note, a click on a cell changes its property (Enter or a click
-// elsewhere writes, Esc leaves it). A right click on a column moves or hides it.
+// (again: the other way), a drag moves it, a click on a title opens the note, a click on a cell changes its property
+// (typed: Enter or a click elsewhere writes, Esc leaves it; a select, a status or a list: chosen among its options). A
+// right click on a column filters, types, moves or hides it. The filters of the view are above (FilterBar).
 pragma ComponentBehavior: Bound
 import QtQuick
 import Fili.Carnet
@@ -8,9 +9,13 @@ import Fili.UI
 
 Item {
     id: table
-    // Table of vault.rs: {columns, kinds, rows: [{path, title, values: {column: {text, kind}}}], sort, descending,
-    // partial, editable}
-    property var data_: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false })
+    // Table of vault.rs: {columns, kinds, rows: [{path, title, values: {column: {text, items, kind}}}], sort, descending,
+    // partial, editable, conditions}
+    property var data_: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, conditions: [] })
+    // The types and options of the properties: {key: {type, options}}
+    property var schema: ({})
+    // Every property of the vault, for "+ Filter"
+    property var properties: []
     property string sortBy: ""
     property bool descending: false
     // The cell being typed in: {path, column}
@@ -21,6 +26,10 @@ Item {
     // The columns and the sort, to be written in the view
     signal arranged(var order, string sort, bool descending)
     signal columnMenu(string column, point at)
+    signal itemsChanged(string path, string column, var items)
+    signal filtered(var conditions)
+    signal optionChanged(string key, string name, string color)
+    signal optionRemoved(string key, string name)
 
     readonly property var columns: data_.columns || []
     onData_Changed: {
@@ -36,8 +45,57 @@ Item {
         editing = null;
         sortBy = data_.sort || "";
         descending = data_.descending === true;
+        bar.reset();
+        picker.close();
         across.contentX = 0;
         rows.positionViewAtBeginning();
+    }
+
+    FiliPropertyTypes { id: types }
+    function typeOf(column) {
+        if (column === "file.name")
+            return "text";
+        if (column === "file.mtime")
+            return "date";
+        return ((schema || {})[column] || {}).type || types.inferred((data_.kinds || {})[column] || "text");
+    }
+    function labelOf(column) {
+        return column === "file.name" ? Fili.tr("Title") : column === "file.mtime" ? Fili.tr("Last Edited") : column;
+    }
+    function optionsOf(column) {
+        return ((schema || {})[column] || {}).options || [];
+    }
+    // The type of one cell: the one chosen for the column, else what its note writes
+    function cellType(row, column) {
+        return ((schema || {})[column] || {}).type || types.inferred(kindOf(row, column));
+    }
+    function pills(row, column) {
+        if (column.startsWith("file."))
+            return false;
+        const type = cellType(row, column);
+        return types.chosen(type) || type === "files" || kindOf(row, column) === "list";
+    }
+    function valuesOf(row, column) {
+        const v = row.values[column];
+        if (!v)
+            return [];
+        return v.kind === "list" ? v.items : v.text !== "" ? [v.text] : [];
+    }
+    function colourOf(column, name) {
+        const o = optionsOf(column).find(o => o.name === name);
+        return o ? o.color : "";
+    }
+    // "[name](url)" and "[[note]]" show their name
+    function shortName(v) {
+        const m = v.match(/^\[([^\]]*)\]\([^)]*\)$/) || v.match(/^\[\[(?:[^\]|]*\|)?([^\]]*)\]\]$/);
+        return m ? m[1] : v;
+    }
+    function addFilter(column) {
+        commit();
+        bar.add(column);
+    }
+    function pickFilter() {
+        bar.pick();
     }
 
     function cell(row, column) {
@@ -85,6 +143,22 @@ Item {
         list.splice(j, 0, column);
         arranged(list, sortBy, descending);
     }
+    // Dropped before the column at `to` (the count: at the end)
+    function moveTo(column, to) {
+        const list = columns.slice(), i = list.indexOf(column);
+        if (i < 0 || to === i || to === i + 1)
+            return;
+        list.splice(i, 1);
+        list.splice(to > i ? to - 1 : to, 0, column);
+        arranged(list, sortBy, descending);
+    }
+    function sortAs(column, down) {
+        commit();
+        sortBy = column;
+        descending = down;
+        if (data_.editable)
+            arranged(data_.ordered ? data_.columns : [], sortBy, descending);
+    }
     function hide(column) {
         arranged(columns.filter(c => c !== column), sortBy === column ? "" : sortBy, descending);
     }
@@ -94,14 +168,23 @@ Item {
         if (editorItem)
             editorItem.commit();
     }
-    function press(row, column) {
+    function press(row, column, item) {
         commit();
         if (column === "file.name" || column.startsWith("file.")) {
             opened(row.path);
             return;
         }
         const kind = kindOf(row, column);
-        if (kind === "raw")
+        if (kind !== "raw" && pills(row, column) && cellType(row, column) !== "files") {
+            const type = cellType(row, column), values = valuesOf(row, column);
+            const single = type === "select" || type === "status";
+            const known = optionsOf(column);
+            const at = item.mapToItem(table, 0, item.height + 2);
+            picker.target = { path: row.path, column: column, single: single };
+            picker.multi = !single;
+            picker.dot = type === "status";
+            picker.open(at.x, at.y, known.concat(values.filter(v => !known.some(o => o.name === v)).map(v => ({ name: v, color: "" }))), values);
+        } else if (kind === "raw" || cellType(row, column) === "files")
             opened(row.path);
         else if (kind === "check")
             changed(row.path, column, "check", cell(row, column) === "true" ? "false" : "true");
@@ -110,7 +193,7 @@ Item {
     }
 
     function widthOf(column) {
-        return column === "file.name" ? 240 : 160;
+        return column === "file.name" ? 240 : 170;
     }
     readonly property real fullWidth: columns.reduce((a, c) => a + widthOf(c), 0)
 
@@ -127,7 +210,7 @@ Item {
 
     Text {
         id: warning
-        anchors { top: parent.top; left: parent.left; right: parent.right; margins: FiliTheme.space2 }
+        anchors { top: parent.top; topMargin: bar.barHeight + FiliTheme.space2; left: parent.left; right: parent.right; leftMargin: FiliTheme.space2; rightMargin: FiliTheme.space2 }
         visible: table.data_.partial === true
         height: visible ? implicitHeight : 0
         wrapMode: Text.Wrap
@@ -138,7 +221,7 @@ Item {
     }
     Flickable {
         id: across
-        anchors { top: warning.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: warning.visible ? warning.bottom : parent.top; topMargin: warning.visible ? 0 : bar.barHeight; bottom: parent.bottom; left: parent.left; right: parent.right }
         clip: true
         contentWidth: Math.max(width, table.fullWidth)
         contentHeight: height
@@ -149,6 +232,22 @@ Item {
         Row {
             id: head
             height: 32
+            // The column being dragged, and the place it would go
+            property string dragged: ""
+            property int dropAt: -1
+            function placeAt(x) {
+                let left = 0;
+                for (let i = 0; i < table.columns.length; i++) {
+                    const w = table.widthOf(table.columns[i]);
+                    if (x < left + w / 2)
+                        return i;
+                    left += w;
+                }
+                return table.columns.length;
+            }
+            function leftOf(index) {
+                return table.columns.slice(0, index).reduce((a, c) => a + table.widthOf(c), 0);
+            }
             Repeater {
                 model: table.columns
                 Rectangle {
@@ -156,10 +255,18 @@ Item {
                     required property string modelData
                     width: table.widthOf(modelData)
                     height: head.height
-                    color: press.containsMouse ? FiliTheme.hoverFill : "transparent"
+                    color: head.dragged === modelData ? FiliTheme.selection : press.containsMouse ? FiliTheme.hoverFill : "transparent"
+                    FiliIcon {
+                        id: kindIcon
+                        anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                        name: types.of(table.typeOf(title.modelData)).icon
+                        size: 13
+                        color: FiliTheme.muted
+                    }
                     Cell {
-                        anchors.fill: parent
-                        text: (title.modelData === "file.name" ? Fili.tr("Title") : title.modelData) + (table.sortBy === title.modelData ? (table.descending ? "  ↓" : "  ↑") : "")
+                        anchors { left: kindIcon.right; right: parent.right; top: parent.top; bottom: parent.bottom }
+                        leftPadding: FiliTheme.space1
+                        text: table.labelOf(title.modelData) + (table.sortBy === title.modelData ? (table.descending ? "  ↓" : "  ↑") : "")
                         font.weight: FiliTheme.weightAccent
                         color: FiliTheme.textSecondary
                     }
@@ -168,14 +275,48 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
-                        onClicked: mouse => mouse.button === Qt.RightButton
-                                   ? table.columnMenu(title.modelData, mapToItem(null, mouse.x, mouse.y))
-                                   : table.sort(title.modelData)
+                        // The table does not scroll while a column is dragged
+                        preventStealing: true
+                        property real from: 0
+                        property bool moved: false
+                        onPressed: mouse => { from = mouse.x; moved = false; }
+                        onPositionChanged: mouse => {
+                            if (!(pressedButtons & Qt.LeftButton) || !table.data_.editable || (!moved && Math.abs(mouse.x - from) < 8))
+                                return;
+                            moved = true;
+                            head.dragged = title.modelData;
+                            head.dropAt = head.placeAt(mapToItem(head, mouse.x, 0).x);
+                        }
+                        onReleased: {
+                            const column = head.dragged, to = head.dropAt;
+                            head.dragged = "";
+                            head.dropAt = -1;
+                            if (column !== "") {
+                                table.commit();
+                                // The header is made again by the change: after this event
+                                Qt.callLater(table.moveTo, column, to);
+                            }
+                        }
+                        onCanceled: { head.dragged = ""; head.dropAt = -1; }
+                        onClicked: mouse => {
+                            if (mouse.button === Qt.RightButton)
+                                table.columnMenu(title.modelData, mapToItem(null, mouse.x, mouse.y));
+                            else if (!moved)
+                                table.sort(title.modelData);
+                        }
                     }
                     Accessible.role: Accessible.ColumnHeader
-                    Accessible.name: title.modelData
+                    Accessible.name: table.labelOf(title.modelData)
                 }
             }
+        }
+        Rectangle {
+            visible: head.dropAt >= 0
+            x: Math.max(0, head.leftOf(head.dropAt) - 1)
+            z: 1
+            width: 2
+            height: across.height
+            color: FiliTheme.accentColor
         }
         Rectangle { y: head.height; width: across.contentWidth; height: FiliTheme.borderWidth; color: FiliTheme.divider }
         ListView {
@@ -219,23 +360,41 @@ Item {
                             readonly property bool typing: table.editing !== null && table.editing.path === line.modelData.path && table.editing.column === modelData
                             width: table.widthOf(modelData)
                             height: line.height
+                            readonly property bool chips: modelData !== "file.name" && table.pills(line.modelData, modelData)
+                            clip: true
                             Cell {
-                                visible: !box.typing && box.kind !== "check"
+                                visible: !box.typing && !box.chips && box.kind !== "check"
                                 anchors.fill: parent
                                 text: box.value.replace(/\n/g, " ")
+                            }
+                            Row {
+                                visible: box.chips
+                                anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                                spacing: FiliTheme.space1
+                                Repeater {
+                                    model: box.chips ? table.valuesOf(line.modelData, box.modelData) : []
+                                    FiliChip {
+                                        required property string modelData
+                                        readonly property bool file: table.cellType(line.modelData, box.modelData) === "files"
+                                        text: file ? table.shortName(modelData) : modelData
+                                        hue: file ? "gray" : table.colourOf(box.modelData, modelData)
+                                        dot: table.cellType(line.modelData, box.modelData) === "status"
+                                        maxWidth: box.width - 2 * FiliTheme.space3
+                                    }
+                                }
                             }
                             FiliCheckBox {
                                 visible: box.kind === "check"
                                 anchors { left: parent.left; leftMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                                 checked: box.value === "true"
                                 Accessible.name: box.modelData
-                                onToggled: table.press(line.modelData, box.modelData)
+                                onToggled: table.press(line.modelData, box.modelData, box)
                             }
                             MouseArea {
                                 anchors.fill: parent
                                 enabled: !box.typing
                                 cursorShape: box.modelData === "file.name" ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                onClicked: table.press(line.modelData, box.modelData)
+                                onClicked: table.press(line.modelData, box.modelData, box)
                             }
                             Loader {
                                 anchors.fill: parent
@@ -304,5 +463,30 @@ Item {
         visible: table.sorted.length === 0
         markWidth: 0
         text: Fili.tr("No note here")
+    }
+    FilterBar {
+        id: bar
+        anchors.fill: parent
+        z: 2
+        saved: table.data_.conditions || []
+        editable: table.data_.editable === true
+        columns: ["file.name"].concat(table.properties)
+        typeOf: column => table.typeOf(column)
+        labelOf: column => table.labelOf(column)
+        optionsOf: column => table.optionsOf(column)
+        onChanged: conditions => table.filtered(conditions)
+    }
+    FiliOptionPicker {
+        id: picker
+        z: 3
+        onPicked: values => {
+            const t = target;
+            if (t.single)
+                table.changed(t.path, t.column, "option", values.length > 0 ? values[0] : "");
+            else
+                table.itemsChanged(t.path, t.column, values);
+        }
+        onOptionChanged: (name, color) => table.optionChanged(target.column, name, color)
+        onOptionRemoved: name => table.optionRemoved(target.column, name)
     }
 }

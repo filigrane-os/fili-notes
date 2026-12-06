@@ -1,5 +1,6 @@
 // The trash: the notes and views of the vault that were thrown away, the last first, in the place of the list and of the
-// note. A click chooses one, its button (or Enter) puts it back where it was.
+// note. A click chooses one, its button (or Enter) puts it back where it was; a right click also destroys it. "Empty
+// Trash" destroys all of them (asked first, by the window).
 pragma ComponentBehavior: Bound
 import QtQuick
 import Fili.Carnet
@@ -7,7 +8,7 @@ import Fili.UI
 
 Item {
     id: bin
-    // [Trashed] of trash.rs: {id, title, folder, deleted, view}
+    // [Trashed] of trash.rs: {id, title, folder, deleted, view, directory}
     property var entries: []
     property string query: ""
     readonly property var listed: entries.filter(e => (e.title + " " + e.folder).toLowerCase().indexOf(query.toLowerCase()) >= 0)
@@ -15,6 +16,8 @@ Item {
     property string picked: ""
     readonly property string chosen: listed.some(e => e.id === picked) ? picked : ""
     signal restored(string id)
+    signal emptying()
+    signal menuAsked(string id, point at)
 
     function reset() {
         picked = "";
@@ -29,9 +32,22 @@ Item {
         list.positionViewAtIndex(next, ListView.Contain);
     }
 
+    Item {
+        id: top
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: bin.entries.length > 0 ? 44 : 0
+        visible: bin.entries.length > 0
+        FiliButton {
+            anchors { right: parent.right; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+            iconName: "trash"
+            label: Fili.tr("Empty Trash…")
+            onClicked: bin.emptying()
+        }
+        Rectangle { anchors { bottom: parent.bottom; left: parent.left; right: parent.right } height: FiliTheme.borderWidth; color: FiliTheme.divider }
+    }
     ListView {
         id: list
-        anchors.fill: parent
+        anchors { top: top.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
         clip: true
         model: bin.listed
         boundsBehavior: Flickable.StopAtBounds
@@ -51,9 +67,12 @@ Item {
                 id: area
                 anchors.fill: parent
                 hoverEnabled: true
-                onClicked: {
+                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                onClicked: mouse => {
                     bin.picked = row.modelData.id;
                     list.forceActiveFocus();
+                    if (mouse.button === Qt.RightButton)
+                        bin.menuAsked(row.modelData.id, mapToItem(null, mouse.x, mouse.y));
                 }
             }
             Column {
@@ -71,7 +90,7 @@ Item {
                 }
                 Text {
                     width: parent.width
-                    text: (row.modelData.view ? Fili.tr("View") + " · " : "") + (row.modelData.folder !== "" ? row.modelData.folder : Fili.tr("At the root")) + " · " + row.modelData.deleted
+                    text: (row.modelData.directory ? Fili.tr("Folder") + " · " : row.modelData.view ? Fili.tr("View") + " · " : "") + (row.modelData.folder !== "" ? row.modelData.folder : Fili.tr("At the root")) + " · " + row.modelData.deleted
                     elide: Text.ElideMiddle
                     textFormat: Text.PlainText
                     font.family: FiliTheme.font

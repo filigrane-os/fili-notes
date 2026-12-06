@@ -76,7 +76,9 @@ Renaming a note updates the links that lead to it.
 - Right click the text for copy, formats, links and *Turn Into*; click the type of a property to change it
 - *Views* in the sidebar are tables of notes. *New View* asks for their folders, tags and filters on properties
 - In a view, click a cell to change it and a title to open the note; *New* adds a note that fits the view
-- Click a column to sort, right click it to move or hide it
+- Click a column to sort; drag its header to move it; right click it to filter, change its type, move or hide it
+- *Filter* on a column adds a condition to the bar above the table, as *+ Filter* does; click a condition to change or remove it
+- A property can be a select, multi-select, status, date, number, checkbox, link, e-mail, phone, person or files: the values of lists are coloured, and a click on one picks, creates or recolours them
 - *Export* writes the note as a web page, Markdown or plain text, without its properties and `%% comments %%` (the Markdown copy keeps everything)
 - *Share* sends the note's file as it is, properties included
 
@@ -94,7 +96,8 @@ Select some text (or files in Casier), then *Add to Note* in the application men
 
 ## Finding your way
 
-- The sidebar shows all notes, today's note, your folders and your tags
+- The sidebar shows all notes, today's note, your folders and your tags; right click a row for its commands (rename a folder, new view of a tag…)
+- *Trash* restores what was thrown away; right click to delete for good, or *Empty Trash* (this cannot be undone)
 - The field at the top of the list filters the notes shown; the search of the header reads their whole text
 - The chevrons of the header go back and forward through the notes you visited
 - The title at the top of a note renames its file

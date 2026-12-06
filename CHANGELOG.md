@@ -16,6 +16,12 @@
   filed and filled as it asks, columns are chosen and moved, the sort is kept.
 - Right click menu on the text and the blocks; Turn Into merges the selected blocks; a click on the type of a property
   changes it.
+- Right click on the rows of the sidebar (folders: rename, new view, open in Casier, to the trash). The trash can be
+  emptied, or one entry deleted for good, after a confirmation.
+- Views: columns are moved by dragging; "Filter" on a column adds a condition to the filter bar above the table, with
+  more operators (is not, does not contain, starts with, ends with); "Last Edited" column.
+- Property types as in Notion: number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files,
+  with coloured values (kit 0.22.0). Types and colours are kept in `.carnet/properties.json`.
 - Several selected blocks are deleted at once; text of several lines pasted in a callout, a quote or code stays inside
   (kit 0.21.0).
 
