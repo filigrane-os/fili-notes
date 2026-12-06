@@ -296,5 +296,11 @@
  "Time": "Heure",
  "End": "Fin",
  "Done": "Terminé",
- "Search…": "Rechercher…"
+ "Search…": "Rechercher…",
+ "Chart": "Graphique",
+ "Table": "Tableau",
+ "Notes by": "Notes par",
+ "No value": "Sans valeur",
+ "This view has no property to count by": "Cette vue n’a aucune propriété à compter",
+ "No notes in this view": "Aucune note dans cette vue"
 }

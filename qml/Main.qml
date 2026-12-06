@@ -73,6 +73,21 @@ ApplicationWindow {
     // The note shown, "" when none; "blocks" or "source"
     property string note: ""
     property string view: "blocks"
+    // The views shown as a chart (their file names → the column counted by, "" = automatic)
+    property var charts: ({})
+    readonly property bool charted: inView && charts[viewRel] !== undefined
+    function loadCharts() {
+        try { charts = JSON.parse(Fili.uiState("charts") || "{}"); } catch (e) { charts = ({}); }
+    }
+    function setChart(rel, column) {
+        const c = Object.assign({}, charts);
+        if (column === null)
+            delete c[rel];
+        else
+            c[rel] = column;
+        charts = c;
+        Fili.setUiState("charts", JSON.stringify(c));
+    }
     readonly property string noteName: note === "" ? "" : note.split("/").pop().replace(/\.md$/, "")
     // A block is being written
     readonly property bool writing: note !== "" && view === "blocks" && typing
@@ -689,6 +704,7 @@ ApplicationWindow {
     }
     Component.onDestruction: Fili.publishContext("")
     Component.onCompleted: {
+        loadCharts();
         rescan();
         const asked = Fili.startFile(), last = Fili.uiState("note");
         if (asked !== "")
@@ -972,11 +988,18 @@ ApplicationWindow {
                 onChose: m => win.showView(m)
             }
             FiliButton {
+                id: presentButton
+                visible: win.inView
+                label: win.charted ? Fili.tr("Table") : Fili.tr("Chart")
+                anchors { right: search.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                onClicked: win.setChart(win.viewRel, win.charted ? null : "")
+            }
+            FiliButton {
                 id: newButton
                 label: win.width < 800 ? "" : Fili.tr("New")
                 iconName: "plus"
                 filled: !win.attending
-                anchors { right: switcher.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                anchors { right: win.inView ? presentButton.left : switcher.left; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
                 onClicked: win.runAction("new-note")
             }
         }
@@ -1137,7 +1160,7 @@ ApplicationWindow {
         NoteTable {
             id: table
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
-            visible: win.inView
+            visible: win.inView && !win.charted
             data_: win.tableData
             schema: win.schema
             properties: win.propertyNames
@@ -1164,6 +1187,23 @@ ApplicationWindow {
                 const p = scene.mapFromItem(null, at.x, at.y);
                 columnMenu.open(p.x, p.y, win.columnEntries(column));
             }
+        }
+
+        NoteChart {
+            id: chart
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
+            visible: win.charted
+            data_: win.tableData
+            schema: win.schema
+            by: win.charted ? win.charts[win.viewRel] : ""
+            onPickColumn: at => {
+                const p = scene.mapFromItem(null, at.x, at.y);
+                chartMenu.open(p.x, p.y, chart.candidates.map(c => ({ id: "by:" + c, label: c, checked: c === chart.column })));
+            }
+        }
+        FiliMenu {
+            id: chartMenu
+            onActivated: id => win.setChart(win.viewRel, id.slice(3))
         }
 
         TrashView {

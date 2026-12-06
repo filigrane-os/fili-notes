@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Views: a "Chart" button next to the table shows how many notes hold each value of a property (select, status, list…), as
+  bars; the property is chosen from the button on top. Nothing is written in the `.base` file.
+
 ## 0.2.0
 
 - Trash: a row of the sidebar lists the notes and views of the vault that are in the trash and puts them back.
