@@ -146,6 +146,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "exportNote"]
         fn export_note(self: &Fili, note: &QString, dest: &QString, replace: bool) -> QString;
+        // The note in the Print panel (fili-print): the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "printNote"]
+        fn print_note(self: &Fili, note: &QString) -> QString;
         // Share sheet of the kit (FiliShareSheet): fili-share, off the interface thread
         #[qinvokable]
         #[cxx_name = "shareProtocols"]
@@ -607,6 +611,16 @@ impl qobject::Fili {
     pub fn export_note(&self, note: &QString, dest: &QString, replace: bool) -> QString {
         let (note, dest) = (note.to_string(), dest.to_string());
         let result = crate::export::export(note.as_ref(), dest.as_ref(), replace);
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn print_note(&self, note: &QString) -> QString {
+        let result = crate::export::print(note.to_string().as_ref());
         QString::from(
             &result
                 .err()

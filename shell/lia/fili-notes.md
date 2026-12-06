@@ -9,7 +9,7 @@ matter sort them; the daily note is `YYYY-MM-DD.md`.
   note with `fili-tx made` after writing it. To the trash with `fili-tx trash`, never `rm`.
 - `fili-notes ctl [--pid PID] state` says which note is shown; `ctl open /path/to/note.md` shows one; `ctl action NAME`
   runs a command of its menu (new-note, today, search WORDS, toggle-source, new-folder NAME, new-view NAME (of the list shown), export /path.html|.md|.txt,
-  which never writes over a file), add-filter COLUMN, open-folder, rename-folder, trash-folder.
+  which never writes over a file), print (opens the Print panel for the open note; the user chooses and confirms), add-filter COLUMN, open-folder, rename-folder, trash-folder.
 - Never run empty-trash or delete-forever unless the user asks: they destroy for good and no `undo` brings it back.
 - The types and colours of properties are in `.carnet/properties.json` of the vault; the values stay in the notes.
 - The window reads a file changed outside when it comes back to the front; do not write a note the user is typing in.

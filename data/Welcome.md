@@ -115,6 +115,7 @@ Notes
 - Ctrl+;: add a property
 - Ctrl+Shift+R: add a reminder from the date of the line
 - F2: rename the note
+- Ctrl+P: print the note
 - Delete: move to the trash, when the list has the focus. *Trash*, in the sidebar, puts a note back
 - Ctrl+W: close the window
 

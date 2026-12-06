@@ -639,6 +639,11 @@ ApplicationWindow {
         exportDialog.selectedFile = "file://" + encodeURI(folder + "/" + noteName + ".html").replace(/#/g, "%23");
         exportDialog.open();
     }
+    function printNote() {
+        current.saveNow();
+        const error = Fili.printNote(note);
+        problem = error === "" ? "" : Fili.tr("Not printed: %1").replace("%1", error);
+    }
     function shareNote() {
         current.saveNow();
         if (!current.pending)
@@ -745,6 +750,7 @@ ApplicationWindow {
         "delete-forever": { on: () => win.inTrash && trashView_.chosen !== "", run: () => win.askDestroy(trashView_.chosen) },
         "move-note": { on: () => win.has(), run: () => win.chooseFolder() },
         "export": { on: () => win.has(), run: rest => rest !== "" ? win.exportNote(rest) : win.askExport() },
+        "print": { on: () => win.has(), run: () => win.printNote() },
         "share": { on: () => win.has(), run: () => win.shareNote() },
         "turn-text": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("text") },
         "turn-h1": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("h1") },
@@ -829,6 +835,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+W"; onActivated: win.runAction("close") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.runAction("close") }
     Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
+    Shortcut { sequence: "Ctrl+P"; onActivated: win.runAction("print") }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
     Shortcut { sequence: "Ctrl+Shift+N"; onActivated: win.runAction("new-from-template") }
     Shortcut { sequence: "Ctrl+Shift+R"; onActivated: win.runAction("remind") }
@@ -1273,6 +1280,7 @@ ApplicationWindow {
                                     { id: "rename-note", label: Fili.tr("Rename"), hint: "F2" },
                                     { id: "move-note", label: Fili.tr("Move to Folder…") },
                                     { id: "export", label: Fili.tr("Export…") },
+                                    { id: "print", label: Fili.tr("Print…"), hint: "Ctrl+P" },
                                     { id: "share", label: Fili.tr("Share…") },
                                     { separator: true },
                                     { id: "trash-note", label: Fili.tr("Move to Trash"), hint: Fili.tr("Del"), danger: true }

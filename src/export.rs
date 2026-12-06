@@ -77,6 +77,21 @@ pub fn export(note: &Path, dest: &Path, replace: bool) -> Result<(), String> {
     std::fs::write(dest, content).map_err(|e| e.to_string())
 }
 
+/// Opens the Print panel for the note at `note` (nothing private, local pictures embedded); the page is handed to
+/// `fili-print`, which prints it and removes it.
+pub fn print(note: &Path) -> Result<(), String> {
+    let markdown = std::fs::read_to_string(note).map_err(|e| e.to_string())?;
+    let title = note
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let html = fili_ui::markdown::export::print_page(&markdown, note.parent(), &title);
+    fili_ui::print::print_html("fili-notes", &title, &html)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -124,5 +139,20 @@ mod tests {
         assert!(export(&note, &dir.join("out.pdf"), false).is_err());
         assert_eq!(std::fs::read_to_string(&note).unwrap(), source);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn the_printed_page_is_plain_and_private() {
+        let md = "---\nsecret: 1\n---\n\nHello **you** %% hidden %%\n";
+        let html = fili_ui::markdown::export::print_page(md, None, "A note");
+        assert!(
+            html.contains("A note") && html.contains("<strong>you</strong>"),
+            "{html}"
+        );
+        assert!(
+            !html.contains("secret") && !html.contains("hidden"),
+            "{html}"
+        );
+        assert!(!html.contains("flex") && !html.contains("grid"), "{html}");
     }
 }
