@@ -21,13 +21,16 @@ pub struct Property {
     pub kind: String,
     #[serde(default)]
     pub options: Vec<Choice>,
+    /// Values still in use in notes that were taken out of the options: not offered again until chosen anew
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<String>,
 }
 
 pub type Schema = BTreeMap<String, Property>;
 
 /// A status starts with these
 const STATUS: [(&str, &str); 3] = [
-    ("Not started", "gray"),
+    ("To do", "gray"),
     ("In progress", "blue"),
     ("Done", "green"),
 ];
@@ -80,6 +83,7 @@ pub fn set_type(root: &Path, key: &str, kind: &str) -> Result<(), String> {
 pub fn set_option(root: &Path, key: &str, name: &str, color: &str) -> Result<(), String> {
     change(root, |s| {
         let p = s.entry(key.to_string()).or_default();
+        p.hidden.retain(|h| h != name);
         match p.options.iter_mut().find(|o| o.name == name) {
             Some(o) if !color.is_empty() => o.color = color.to_string(),
             Some(_) => {}
@@ -95,6 +99,9 @@ pub fn remove_option(root: &Path, key: &str, name: &str) -> Result<(), String> {
     change(root, |s| {
         if let Some(p) = s.get_mut(key) {
             p.options.retain(|o| o.name != name);
+            if !p.hidden.iter().any(|h| h == name) {
+                p.hidden.push(name.to_string());
+            }
         }
     })
 }
@@ -111,7 +118,7 @@ mod tests {
         set_type(&root, "state", "status").unwrap();
         set_option(&root, "state", "Done", "red").unwrap();
         set_option(&root, "state", "Later", "").unwrap();
-        remove_option(&root, "state", "Not started").unwrap();
+        remove_option(&root, "state", "To do").unwrap();
         let p = &load(&root)["state"];
         assert_eq!(p.kind, "status");
         let names: Vec<(&str, &str)> = p
@@ -123,6 +130,11 @@ mod tests {
             names,
             [("In progress", "blue"), ("Done", "red"), ("Later", "")]
         );
+        // A value in use that was taken out of the options stays out until it is made again
+        remove_option(&root, "state", "Later").unwrap();
+        assert_eq!(load(&root)["state"].hidden, ["To do", "Later"]);
+        set_option(&root, "state", "Later", "").unwrap();
+        assert_eq!(load(&root)["state"].hidden, ["To do"]);
         // A file made by hand and broken stays as it is
         std::fs::write(file(&root), "{ not json").unwrap();
         assert!(set_type(&root, "x", "text").is_err());

@@ -1178,7 +1178,7 @@ impl Vault {
                 .unwrap_or("text");
             let property = kept.get(key).cloned().unwrap_or_default();
             let chosen = property.kind;
-            let mut options = property.options;
+            let mut options = property.options.clone();
             let from_values = matches!(chosen.as_str(), "select" | "status" | "multi" | "person")
                 || (chosen.is_empty() && kind == "list");
             if from_values {
@@ -1197,7 +1197,8 @@ impl Vault {
                 }
                 used.sort_by_key(|v| v.to_lowercase());
                 for value in used {
-                    if !options.iter().any(|o| &o.name == value) {
+                    if !options.iter().any(|o| &o.name == value) && !property.hidden.contains(value)
+                    {
                         options.push(schema::Choice {
                             name: value.clone(),
                             color: String::new(),

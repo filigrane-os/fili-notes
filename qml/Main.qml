@@ -100,18 +100,9 @@ ApplicationWindow {
     function readSchema() {
         const found = JSON.parse(vault.schema());
         const out = {};
-        let people = null;
-        for (const key in found) {
-            const p = found[key];
-            let options = p.options;
-            if (p.type === "person") {
-                // The address book too
-                if (people === null)
-                    people = JSON.parse(Fili.people("")).filter(x => x.name && !/^\d/.test(x.name));
-                options = options.concat(people.filter(x => !options.some(o => o.name === x.name)).map(x => ({ name: x.name, color: "" })));
-            }
-            out[key] = { type: p.type, options: options };
-        }
+        // The people of the address book are offered by the pickers themselves (contacts), as they are typed
+        for (const key in found)
+            out[key] = { type: found[key].type, options: found[key].options };
         schema = out;
         propertyNames = JSON.parse(vault.properties());
     }
@@ -1150,9 +1141,21 @@ ApplicationWindow {
             data_: win.tableData
             schema: win.schema
             properties: win.propertyNames
+            contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
             onItemsChanged: (path, column, items) => win.setItems(path, column, items)
             onFiltered: conditions => win.filterView(conditions)
-            onOptionChanged: (key, name, color) => win.kept(vault.setOption(key, name, color))
+            onOptionChanged: (key, name, color) => {
+                    const type = (win.schema[key] || {}).type;
+                    // Addresses and numbers come from the address book, not from the options; a new person becomes a contact
+                    if (type === "email" || type === "phone")
+                        return;
+                    if (type === "person" && color === "") {
+                        const error = Fili.createContact("person", name);
+                        if (error !== "")
+                            win.notice = error;
+                    }
+                    win.kept(vault.setOption(key, name, color));
+                }
             onOptionRemoved: (key, name) => win.kept(vault.removeOption(key, name))
             onOpened: path => win.openNote(path)
             onChanged: (path, column, kind, value) => win.setCell(path, column, kind, value)
@@ -1300,13 +1303,38 @@ ApplicationWindow {
                 visible: win.note !== "" && win.view === "blocks"
                 onRenameRequested: name => win.rename(name)
                 people: prefix => JSON.parse(Fili.people(prefix))
+                contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
                 linkDays: true
                 onDayClicked: day => Fili.openDay(day)
                 onPersonClicked: link => Fili.openPerson(link)
                 propertySchema: win.schema
                 onPropertyTypeChosen: (key, type) => win.kept(vault.setType(key, type))
-                onOptionChanged: (key, name, color) => win.kept(vault.setOption(key, name, color))
+                onOptionChanged: (key, name, color) => {
+                    const type = (win.schema[key] || {}).type;
+                    // Addresses and numbers come from the address book, not from the options; a new person becomes a contact
+                    if (type === "email" || type === "phone")
+                        return;
+                    if (type === "person" && color === "") {
+                        const error = Fili.createContact("person", name);
+                        if (error !== "")
+                            win.notice = error;
+                    }
+                    win.kept(vault.setOption(key, name, color));
+                }
                 onOptionRemoved: (key, name) => win.kept(vault.removeOption(key, name))
+                contactOf: value => Fili.contactOf(value)
+                personOf: name => Fili.personOf(name)
+                onContactRequested: (type, value) => {
+                    const error = Fili.createContact(type, value);
+                    if (error !== "")
+                        win.notice = error;
+                }
+                onContactOpened: uid => Fili.openContact(uid)
+                onDateChanged: (key, before, after) => {
+                    const error = Fili.syncDate(win.note, key, after);
+                    if (error !== "")
+                        win.notice = error;
+                }
                 onFilesRequested: prop => {
                     attachDialog.prop = prop;
                     attachDialog.open();

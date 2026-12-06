@@ -16,6 +16,8 @@ Item {
     property var schema: ({})
     // Every property of the vault, for "+ Filter"
     property var properties: []
+    // The address book behind the cells of type person, email and phone: function (type, text) → [{name, hint}], null none
+    property var contacts: null
     property string sortBy: ""
     property bool descending: false
     // The cell being typed in: {path, column}
@@ -175,15 +177,23 @@ Item {
             return;
         }
         const kind = kindOf(row, column);
-        if (kind !== "raw" && pills(row, column) && cellType(row, column) !== "files") {
+        const addressed = cellType(row, column) === "email" || cellType(row, column) === "phone";
+        if (kind !== "raw" && (pills(row, column) || addressed) && cellType(row, column) !== "files") {
             const type = cellType(row, column), values = valuesOf(row, column);
-            const single = type === "select" || type === "status";
-            const known = optionsOf(column);
+            const single = type === "select" || type === "status" || addressed;
+            const known = addressed ? [] : optionsOf(column);
+            // The address book offers its people, addresses or numbers, as they are typed too
+            const booked = contacts !== null && (type === "person" || addressed);
+            const asOption = x => ({ name: x.name, color: "", hint: x.hint || "", person: x.person || x.name, photo: x.photo || "" });
+            const book = booked ? contacts(type, "").map(asOption).filter(b => !known.some(o => o.name === b.name)) : [];
             const at = item.mapToItem(table, 0, item.height + 2);
             picker.target = { path: row.path, column: column, single: single };
             picker.multi = !single;
             picker.dot = type === "status";
-            picker.open(at.x, at.y, known.concat(values.filter(v => !known.some(o => o.name === v)).map(v => ({ name: v, color: "" }))), values);
+            picker.editable = !addressed;
+            picker.canCreate = type !== "status";
+            picker.lookup = booked ? q => contacts(type, q).map(asOption) : null;
+            picker.open(at.x, at.y, known.concat(book).concat(values.filter(v => !known.some(o => o.name === v) && !book.some(b => b.name === v)).map(v => ({ name: v, color: "" }))), values);
         } else if (kind === "raw" || cellType(row, column) === "files")
             opened(row.path);
         else if (kind === "check")
@@ -375,10 +385,11 @@ Item {
                                     model: box.chips ? table.valuesOf(line.modelData, box.modelData) : []
                                     FiliChip {
                                         required property string modelData
-                                        readonly property bool file: table.cellType(line.modelData, box.modelData) === "files"
+                                        // The row may be gone first while the table is drawn again
+                                        readonly property bool file: !!line && table.cellType(line.modelData, box.modelData) === "files"
                                         text: file ? table.shortName(modelData) : modelData
                                         hue: file ? "gray" : table.colourOf(box.modelData, modelData)
-                                        dot: table.cellType(line.modelData, box.modelData) === "status"
+                                        dot: !!line && table.cellType(line.modelData, box.modelData) === "status"
                                         maxWidth: box.width - 2 * FiliTheme.space3
                                     }
                                 }

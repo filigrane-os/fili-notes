@@ -36,3 +36,4 @@ Measured on each release (window with one note, resident memory, CPU idle over 2
 | Version | RAM (RSS) | CPU idle |
 |---|---|---|
 | 0.1.0 | 96 MB | 0.0 % |
+| 0.2.0 | 130 MB | 0.3 % |

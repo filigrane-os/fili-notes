@@ -44,6 +44,9 @@ pub mod qobject {
         // The people of Rolodex starting with `prefix`, JSON [{name, hint, insert}]
         #[qinvokable]
         fn people(self: &Fili, prefix: &QString) -> QString;
+        // What a field of type person, email or phone may take from Rolodex, JSON [{name, hint}] ("" query: the recent)
+        #[qinvokable]
+        fn contacts(self: &Fili, kind: &QString, query: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "openPerson"]
         fn open_person(self: &Fili, link: &QString);
@@ -54,6 +57,25 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "addReminder"]
         fn add_reminder(self: &Fili, when: &QString, title: &QString, note: &QString) -> QString;
+        // The uid of the person of Rolodex with this address or number ("" none)
+        #[qinvokable]
+        #[cxx_name = "contactOf"]
+        fn contact_of(self: &Fili, value: &QString) -> QString;
+        // A person made of an address ("email") or a number ("phone"); the error, empty when done
+        // The uid of the person of Rolodex with this name ("" none)
+        #[qinvokable]
+        #[cxx_name = "personOf"]
+        fn person_of(self: &Fili, name: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "createContact"]
+        fn create_contact(self: &Fili, kind: &QString, value: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "openContact"]
+        fn open_contact(self: &Fili, uid: &QString);
+        // The event of a date of a property in the calendar "Carnet"; the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "syncDate"]
+        fn sync_date(self: &Fili, note: &QString, key: &QString, when: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "openCapture"]
         fn open_capture(self: &Fili);
@@ -522,6 +544,10 @@ impl qobject::Fili {
         QString::from(&links::people(&prefix.to_string()))
     }
 
+    pub fn contacts(&self, kind: &QString, query: &QString) -> QString {
+        QString::from(&links::contacts(&kind.to_string(), &query.to_string()))
+    }
+
     pub fn open_person(&self, link: &QString) {
         links::open_person(&link.to_string());
     }
@@ -532,6 +558,44 @@ impl qobject::Fili {
 
     pub fn add_reminder(&self, when: &QString, title: &QString, note: &QString) -> QString {
         let result = links::remind(&when.to_string(), &title.to_string(), &note.to_string());
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn contact_of(&self, value: &QString) -> QString {
+        QString::from(&links::contact_of(&value.to_string()))
+    }
+
+    pub fn person_of(&self, name: &QString) -> QString {
+        QString::from(&links::person_of(&name.to_string()))
+    }
+
+    pub fn create_contact(&self, kind: &QString, value: &QString) -> QString {
+        let result = links::create_contact(&kind.to_string(), &value.to_string());
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn open_contact(&self, uid: &QString) {
+        links::open_contact(&uid.to_string());
+    }
+
+    pub fn sync_date(&self, note: &QString, key: &QString, when: &QString) -> QString {
+        let vault = vault_root().display().to_string();
+        let result = links::sync_date(
+            &note.to_string(),
+            &vault,
+            &key.to_string(),
+            &when.to_string(),
+        );
         QString::from(
             &result
                 .err()

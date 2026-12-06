@@ -282,5 +282,19 @@
  "is after": "est après",
  "is before": "est avant",
  "starts with": "commence par",
- "the properties file cannot be read": "le fichier des propriétés est illisible"
+ "the properties file cannot be read": "le fichier des propriétés est illisible",
+ "Open contact": "Ouvrir le contact",
+ "Create contact": "Créer un contact",
+ "a contact needs an address or a number": "un contact a besoin d'une adresse ou d'un numéro",
+ "Rolodex is not installed": "Rolodex n'est pas installé",
+ "Pick a date…": "Choisir une date…",
+ "Choose…": "Choisir…",
+ "Add person…": "Ajouter une personne…",
+ "Add person": "Ajouter une personne",
+ "Previous month": "Mois précédent",
+ "Next month": "Mois suivant",
+ "Time": "Heure",
+ "End": "Fin",
+ "Done": "Terminé",
+ "Search…": "Rechercher…"
 }

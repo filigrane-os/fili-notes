@@ -76,8 +76,7 @@ test-editor: dev
 test-window: dev
 	@d=$$(mktemp -d $(abspath $(TARGET_DIR))/test-window.XXXXXX) && mkdir -p $$d/run $$d/state $$d/config $$d/data $$d/vault && \
 	chmod 700 $$d/run && printf 'see [[Later]]\n' > $$d/vault/a.md && \
-	printf '#!/bin/sh\necho %s\n' "'[{\"name\":\"Ann\",\"emails\":[\"ann@example.org\"],\"phones\":[]}]'" > $$d/contact && \
-	printf '#!/bin/sh\nprintf "%%s\\n" "$$@" > %s\n' "$$d/cal.log" > $$d/cal && chmod +x $$d/contact $$d/cal && \
-	FILI_NOTES_CONTACT=$$d/contact FILI_NOTES_CAL=$$d/cal \
+	printf '#!/bin/sh\nprintf "%%s\\n" "$$@" > %s\n' "$$d/cal.log" > $$d/cal && chmod +x $$d/cal && \
+	FILI_NOTES_CONTACT=$(CURDIR)/tests/window/contact.py FILI_NOTES_CAL=$$d/cal \
 	XDG_RUNTIME_DIR=$$d/run XDG_STATE_HOME=$$d/state XDG_CONFIG_HOME=$$d/config XDG_DATA_HOME=$$d/data FILI_NOTES_VAULT=$$d/vault \
 	QT_QPA_PLATFORM=offscreen FILI_QML_DIR=$(CURDIR)/tests/window $(TARGET_DIR)/fast/fili-notes

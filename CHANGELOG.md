@@ -22,6 +22,11 @@
   more operators (is not, does not contain, starts with, ends with); "Last Edited" column.
 - Property types as in Notion: number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files,
   with coloured values (kit 0.22.0). Types and colours are kept in `.carnet/properties.json`.
+- Person, e-mail and phone properties are filled from Rolodex as they are typed, in the editor and in the cells of a
+  view, with each contact's photo; the button on the right opens the contact (the people of a person field, from a menu
+  when there are several) or makes one from an address or a number.
+- Dates of properties are events of a "Carnet" calendar in Agenda (date picker with a time or a range of days).
+- The first status is "To do"; an option taken out of a property is no longer offered again while notes still use it.
 - Several selected blocks are deleted at once; text of several lines pasted in a callout, a quote or code stays inside
   (kit 0.21.0).
 
