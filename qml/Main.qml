@@ -73,6 +73,21 @@ ApplicationWindow {
     // The note shown, "" when none; "blocks" or "source"
     property string note: ""
     property string view: "blocks"
+    // The views shown as a chart (their file names → the column counted by, "" = automatic)
+    property var charts: ({})
+    readonly property bool charted: inView && charts[viewRel] !== undefined
+    function loadCharts() {
+        try { charts = JSON.parse(Fili.uiState("charts") || "{}"); } catch (e) { charts = ({}); }
+    }
+    function setChart(rel, column) {
+        const c = Object.assign({}, charts);
+        if (column === null)
+            delete c[rel];
+        else
+            c[rel] = column;
+        charts = c;
+        Fili.setUiState("charts", JSON.stringify(c));
+    }
     readonly property string noteName: note === "" ? "" : note.split("/").pop().replace(/\.md$/, "")
     // A block is being written
     readonly property bool writing: note !== "" && view === "blocks" && typing
@@ -599,7 +614,8 @@ ApplicationWindow {
             return;
         }
         const shown = tableData.columns.slice();
-        const others = JSON.parse(vault.properties()).concat(["file.mtime"]).filter(p => shown.indexOf(p) < 0);
+        // The dates of the files come before the properties: the list shows ten rows, the rest is scrolled
+        const others = ["file.ctime", "file.mtime"].concat(JSON.parse(vault.properties())).filter(p => shown.indexOf(p) < 0);
         columnsDialog.names = shown.concat(others);
         columnsDialog.shown = shown;
         columnsDialog.open();
@@ -612,7 +628,7 @@ ApplicationWindow {
         return [
             { id: "asc:" + column, label: Fili.tr("Sort Ascending"), iconName: "chevron-up" },
             { id: "desc:" + column, label: Fili.tr("Sort Descending"), iconName: "chevron-down" },
-            { id: "filter:" + column, label: Fili.tr("Filter"), iconName: "filter", enabled: on && column !== "file.mtime" },
+            { id: "filter:" + column, label: Fili.tr("Filter"), iconName: "filter", enabled: on && column !== "file.mtime" && column !== "file.ctime" },
             { id: "type", label: Fili.tr("Property Type"), iconName: propertyTypes.of(type).icon, enabled: own,
               children: own ? propertyTypes.all.map(t => ({ id: "type:" + t.id + ":" + column, label: t.label, iconName: t.icon, checked: t.id === type })) : undefined },
             { separator: true },
@@ -694,6 +710,7 @@ ApplicationWindow {
     }
     Component.onDestruction: Fili.publishContext("")
     Component.onCompleted: {
+        loadCharts();
         rescan();
         const asked = Fili.startFile(), last = Fili.uiState("note");
         if (asked !== "")
@@ -971,12 +988,15 @@ ApplicationWindow {
                 compact: win.width < 800
                 accented: win.attending
                 ink: win.onAccent
-                mode: win.view
-                modes: [
+                mode: win.inView ? (win.charted ? "chart" : "table") : win.view
+                modes: win.inView ? [
+                    { key: "table", icon: "grid", tip: Fili.tr("Table") },
+                    { key: "chart", icon: "bar-chart", tip: Fili.tr("Chart") }
+                ] : [
                     { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
                     { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
                 ]
-                onChose: m => win.showView(m)
+                onChose: m => win.inView ? win.setChart(win.viewRel, m === "chart" ? "" : null) : win.showView(m)
             }
             FiliButton {
                 id: newButton
@@ -1144,7 +1164,7 @@ ApplicationWindow {
         NoteTable {
             id: table
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
-            visible: win.inView
+            visible: win.inView && !win.charted
             data_: win.tableData
             schema: win.schema
             properties: win.propertyNames
@@ -1171,6 +1191,23 @@ ApplicationWindow {
                 const p = scene.mapFromItem(null, at.x, at.y);
                 columnMenu.open(p.x, p.y, win.columnEntries(column));
             }
+        }
+
+        NoteChart {
+            id: chart
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
+            visible: win.charted
+            data_: win.tableData
+            schema: win.schema
+            by: win.charted ? win.charts[win.viewRel] : ""
+            onPickColumn: at => {
+                const p = scene.mapFromItem(null, at.x, at.y);
+                chartMenu.open(p.x, p.y, chart.candidates.map(c => ({ id: "by:" + c, label: c, checked: c === chart.column })));
+            }
+        }
+        FiliMenu {
+            id: chartMenu
+            onActivated: id => win.setChart(win.viewRel, id.slice(3))
         }
 
         TrashView {

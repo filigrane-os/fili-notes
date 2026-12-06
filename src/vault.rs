@@ -23,6 +23,8 @@ pub struct Meta {
     pub folder: String,
     /// Seconds since 1970
     pub modified: i64,
+    /// Birth time of the file (seconds since 1970); the modification time where the file system has none
+    pub created: i64,
     pub tags: Vec<String>,
     pub links: Vec<String>,
     pub excerpt: String,
@@ -638,6 +640,11 @@ impl Vault {
                     .ok()
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                     .unwrap_or_default();
+                let created = info
+                    .created()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map_or(since.as_secs() as i64, |d| d.as_secs() as i64);
                 if let Some(m) = old.get(&rel)
                     && m.size == info.len()
                     && m.nanos == since.as_nanos()
@@ -660,6 +667,7 @@ impl Vault {
                     rel,
                     title: title.to_string(),
                     modified: since.as_secs() as i64,
+                    created,
                     tags,
                     links,
                     excerpt,
@@ -1100,15 +1108,17 @@ impl Vault {
                         },
                     );
                 }
-                if columns.iter().any(|c| c == "file.mtime") {
-                    values.insert(
-                        "file.mtime".into(),
-                        Value {
-                            text: stamp(m.modified),
-                            items: Vec::new(),
-                            kind: "text".into(),
-                        },
-                    );
+                for (column, seconds) in [("file.ctime", m.created), ("file.mtime", m.modified)] {
+                    if columns.iter().any(|c| c == column) {
+                        values.insert(
+                            column.into(),
+                            Value {
+                                text: stamp(seconds),
+                                items: Vec::new(),
+                                kind: "text".into(),
+                            },
+                        );
+                    }
                 }
                 Row {
                     path: m.path.clone(),
@@ -1761,6 +1771,21 @@ mod tests {
             ("check", "list")
         );
         assert_eq!(v.table("Library.base", "body").unwrap().rows.len(), 1);
+        // The dates of the files are columns like the others
+        v.arrange_view(
+            "Library.base",
+            vec!["file.name".into(), "file.ctime".into(), "file.mtime".into()],
+            None,
+        )
+        .unwrap();
+        let t = v.table("Library.base", "").unwrap();
+        assert_eq!(t.columns, ["file.name", "file.ctime", "file.mtime"]);
+        assert!(
+            t.rows
+                .iter()
+                .all(|r| r.values["file.ctime"].text.len() == 16
+                    && !r.values["file.mtime"].text.is_empty())
+        );
         assert!(v.table("../x.base", "").is_err());
 
         // A cell: the lines of its property only
