@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Views: a "Board" button next to the table and the chart shows the notes as cards in one column per status (or select)
+  value; dragging a card to another column writes the new value in the note, a click opens it. Nothing is written in the
+  `.base` file.
+
 ## 0.3.0
 
 - Views: a "Chart" button next to the table shows how many notes hold each value of a property (select, status, list…), as

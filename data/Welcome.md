@@ -76,6 +76,7 @@ Renaming a note updates the links that lead to it.
 - Right click the text for copy, formats, links and *Turn Into*; click the type of a property to change it
 - *Views* in the sidebar are tables of notes. *New View* asks for their folders, tags and filters on properties
 - In a view, click a cell to change it and a title to open the note; *New* adds a note that fits the view
+- A view can also be shown as a *Board* (one column per status; drag a card to change its status) or as a *Chart* counting notes by a property
 - Click a column to sort; drag its header to move it; right click it to filter, change its type, move or hide it
 - *Filter* on a column adds a condition to the bar above the table, as *+ Filter* does; click a condition to change or remove it
 - A property can be a select, multi-select, status, date, number, checkbox, link, e-mail, phone, person or files: the values of lists are coloured, and a click on one picks, creates or recolours them
