@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Views: a "Chart" button next to the table shows how many notes hold each value of a property (select, status, list…), as
+  bars; the property is chosen from the button on top. Nothing is written in the `.base` file.
+
 ## 0.2.0
 
 - Trash: a row of the sidebar lists the notes and views of the vault that are in the trash and puts them back.
@@ -19,7 +24,7 @@
 - Right click on the rows of the sidebar (folders: rename, new view, open in Casier, to the trash). The trash can be
   emptied, or one entry deleted for good, after a confirmation.
 - Views: columns are moved by dragging; "Filter" on a column adds a condition to the filter bar above the table, with
-  more operators (is not, does not contain, starts with, ends with); "Last Edited" column.
+  more operators (is not, does not contain, starts with, ends with); "Created At" and "Updated At" columns (the file's own dates, `file.ctime` and `file.mtime` as in Bases).
 - Property types as in Notion: number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files,
   with coloured values (kit 0.22.0). Types and colours are kept in `.carnet/properties.json`.
 - Person, e-mail and phone properties are filled from Rolodex as they are typed, in the editor and in the cells of a

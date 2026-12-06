@@ -246,7 +246,8 @@
  "Files": "Fichiers",
  "Filter": "Filtrer",
  "Folder": "Dossier",
- "Last Edited": "Modifiée le",
+ "Updated At": "Modifiée le",
+ "Created At": "Créée le",
  "More": "Plus",
  "Move Folder to Trash": "Mettre le dossier à la corbeille",
  "Multi-select": "Sélection multiple",
@@ -296,5 +297,11 @@
  "Time": "Heure",
  "End": "Fin",
  "Done": "Terminé",
- "Search…": "Rechercher…"
+ "Search…": "Rechercher…",
+ "Chart": "Graphique",
+ "Table": "Tableau",
+ "Notes by": "Notes par",
+ "No value": "Sans valeur",
+ "This view has no property to count by": "Cette vue n’a aucune propriété à compter",
+ "No notes in this view": "Aucune note dans cette vue"
 }
