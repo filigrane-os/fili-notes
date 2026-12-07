@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+
+- A Minimize button in the header (fili-ui 0.24.0): the window is put aside in the taskbar and comes back to its place (`fili-window`).
+
 ## 0.4.0
 
 - Views: a "Board" button next to the table and the chart shows the notes as cards in one column per status (or select)
