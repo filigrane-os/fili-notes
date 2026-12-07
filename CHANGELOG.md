@@ -1,13 +1,22 @@
 # Changelog
 
-## 0.5.0
+## 0.7.0
 
 - Fixed: writing in a block used the processor without end.
 - A bar over selected text: turn into, bold, italic, strike, highlight, code, links, case, clear formatting.
 - Tables: a Markdown table of a note is a grid of cells, typed in place (Tab and Enter move on, "+" adds a row or a
   column). Select cells by dragging or Shift+click; right click or the row and column handles insert, move, sort, align
   and delete, merge cells and give them a background. New table from the "/" menu, the context menu or the bar menu.
-  The file stays a plain, aligned Markdown table; merges and backgrounds go in an HTML comment under it.
+  The file stays a plain, aligned Markdown table; merges and backgrounds go in an HTML comment above it.
+
+## 0.6.0
+
+- Share: the share sheet offers the applications that receive files (Facteur, Conversations) next to Bluetooth and
+  LocalSend.
+
+## 0.5.0
+
+- A Minimize button in the header (fili-ui 0.24.0): the window is put aside in the taskbar and comes back to its place (`fili-window`).
 
 ## 0.4.0
 
