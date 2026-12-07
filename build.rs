@@ -25,6 +25,7 @@ fn main() {
                 "qml/ListFilter.qml",
                 "qml/NoteTable.qml",
                 "qml/NoteChart.qml",
+                "qml/NoteBoard.qml",
                 "qml/FilterBar.qml",
                 "qml/TrashView.qml",
                 "qml/ViewDialog.qml",

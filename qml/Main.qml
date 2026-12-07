@@ -76,6 +76,26 @@ ApplicationWindow {
     // The views shown as a chart (their file names → the column counted by, "" = automatic)
     property var charts: ({})
     readonly property bool charted: inView && charts[viewRel] !== undefined
+    // The views shown as a board (their file names → the status or select property of the columns, "" = automatic)
+    property var boards: ({})
+    readonly property bool boarded: inView && boards[viewRel] !== undefined
+    function loadBoards() {
+        try { boards = JSON.parse(Fili.uiState("boards") || "{}"); } catch (e) { boards = ({}); }
+    }
+    function setBoard(rel, column) {
+        const c = Object.assign({}, boards);
+        if (column === null)
+            delete c[rel];
+        else
+            c[rel] = column;
+        boards = c;
+        Fili.setUiState("boards", JSON.stringify(c));
+    }
+    // One presentation at a time: "table", "chart" or "board"
+    function present(mode) {
+        setChart(viewRel, mode === "chart" ? "" : null);
+        setBoard(viewRel, mode === "board" ? "" : null);
+    }
     function loadCharts() {
         try { charts = JSON.parse(Fili.uiState("charts") || "{}"); } catch (e) { charts = ({}); }
     }
@@ -711,6 +731,7 @@ ApplicationWindow {
     Component.onDestruction: Fili.publishContext("")
     Component.onCompleted: {
         loadCharts();
+        loadBoards();
         rescan();
         const asked = Fili.startFile(), last = Fili.uiState("note");
         if (asked !== "")
@@ -988,15 +1009,16 @@ ApplicationWindow {
                 compact: win.width < 800
                 accented: win.attending
                 ink: win.onAccent
-                mode: win.inView ? (win.charted ? "chart" : "table") : win.view
+                mode: win.inView ? (win.charted ? "chart" : win.boarded ? "board" : "table") : win.view
                 modes: win.inView ? [
                     { key: "table", icon: "grid", tip: Fili.tr("Table") },
+                    { key: "board", icon: "kanban", tip: Fili.tr("Board") },
                     { key: "chart", icon: "bar-chart", tip: Fili.tr("Chart") }
                 ] : [
                     { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
                     { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
                 ]
-                onChose: m => win.inView ? win.setChart(win.viewRel, m === "chart" ? "" : null) : win.showView(m)
+                onChose: m => win.inView ? win.present(m) : win.showView(m)
             }
             FiliButton {
                 id: newButton
@@ -1164,7 +1186,7 @@ ApplicationWindow {
         NoteTable {
             id: table
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
-            visible: win.inView && !win.charted
+            visible: win.inView && !win.charted && !win.boarded
             data_: win.tableData
             schema: win.schema
             properties: win.propertyNames
@@ -1208,6 +1230,25 @@ ApplicationWindow {
         FiliMenu {
             id: chartMenu
             onActivated: id => win.setChart(win.viewRel, id.slice(3))
+        }
+
+        NoteBoard {
+            id: board
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right; right: parent.right }
+            visible: win.boarded
+            data_: win.tableData
+            schema: win.schema
+            by: win.boarded ? win.boards[win.viewRel] : ""
+            onOpened: path => win.openNote(path)
+            onMoved: (path, column, value) => win.setCell(path, column, "text", value)
+            onPickColumn: at => {
+                const p = scene.mapFromItem(null, at.x, at.y);
+                boardMenu.open(p.x, p.y, board.candidates.map(c => ({ id: "by:" + c, label: c, checked: c === board.column })));
+            }
+        }
+        FiliMenu {
+            id: boardMenu
+            onActivated: id => win.setBoard(win.viewRel, id.slice(3))
         }
 
         TrashView {
