@@ -3,19 +3,19 @@
 // FILI_NOTES_CONTACT and FILI_NOTES_CAL replace the commands (tests).
 use std::process::{Command, Stdio};
 
-fn program(var: &str, name: &str) -> String {
+pub fn program(var: &str, name: &str) -> String {
     std::env::var(var).unwrap_or_else(|_| name.to_string())
 }
 
-fn contact() -> String {
+pub fn contact() -> String {
     program("FILI_NOTES_CONTACT", "fili-contact")
 }
 
-fn calendar() -> String {
+pub fn calendar() -> String {
     program("FILI_NOTES_CAL", "fili-cal")
 }
 
-fn output(program: &str, args: &[&str]) -> Option<Vec<u8>> {
+pub fn output(program: &str, args: &[&str]) -> Option<Vec<u8>> {
     Command::new(program)
         .args(args)
         .stdin(Stdio::null())
@@ -26,7 +26,7 @@ fn output(program: &str, args: &[&str]) -> Option<Vec<u8>> {
         .map(|o| o.stdout)
 }
 
-fn start(program: &str, args: &[&str]) {
+pub fn start(program: &str, args: &[&str]) {
     if let Ok(mut child) = Command::new(program)
         .args(args)
         .stdin(Stdio::null())
@@ -39,7 +39,7 @@ fn start(program: &str, args: &[&str]) {
 }
 
 /// The Markdown link of a person: `[@Name](mailto:…)` or `(tel:…)`, `@Name` without either
-fn mention(name: &str, email: &str, phone: &str) -> String {
+pub fn mention(name: &str, email: &str, phone: &str) -> String {
     let name: String = name
         .chars()
         .filter(|c| !matches!(c, '[' | ']') && !c.is_control())
@@ -409,7 +409,7 @@ pub fn sync_date(note: &str, vault: &str, key: &str, when: &str) -> Result<(), S
 /// A selection is a thought, not a book
 const SELECTION_LIMIT: usize = 20_000;
 
-fn file_link(path: &str) -> String {
+pub fn file_link(path: &str) -> String {
     let name: String = path
         .trim_end_matches('/')
         .rsplit('/')

@@ -265,6 +265,11 @@
      "sep": true
     },
     {
+     "label": "Add Link",
+     "exec": "fili-notes ctl --pid %pid action add-link",
+     "keys": "Ctrl+K"
+    },
+    {
      "label": "Insert Table",
      "exec": "fili-notes ctl --pid %pid action insert-table"
     },

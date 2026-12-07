@@ -53,6 +53,46 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "openDay"]
         fn open_day(self: &Fili, day: &QString);
+        // What the "/" menu offers to insert, JSON [{id, label, pick}]
+        #[qinvokable]
+        fn inserts(self: &Fili) -> QString;
+        // The rows of a source of the editor, found aside: rowsReady(ticket, JSON [{group, label, hint, insert}])
+        #[qinvokable]
+        #[cxx_name = "requestRows"]
+        fn request_rows(
+            self: Pin<&mut Fili>,
+            root: &QString,
+            source: &QString,
+            query: &QString,
+            ticket: i32,
+        );
+        #[qsignal]
+        #[cxx_name = "rowsReady"]
+        fn rows_ready(self: Pin<&mut Fili>, ticket: i32, rows: &QString);
+        // Copies files (JSON of file: addresses), or the picture of the clipboard when there is none, beside the notes:
+        // attached(ticket, Markdown, error). `page`: a PDF is embedded at a page
+        #[qinvokable]
+        fn attach(
+            self: Pin<&mut Fili>,
+            root: &QString,
+            note: &QString,
+            urls: &QString,
+            page: bool,
+            ticket: i32,
+        );
+        #[qsignal]
+        fn attached(self: Pin<&mut Fili>, ticket: i32, markdown: &QString, error: &QString);
+        // The file an embed or a link of the note means, "" when there is none
+        #[qinvokable]
+        #[cxx_name = "fileOf"]
+        fn file_of(self: &Fili, root: &QString, note: &QString, target: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "openFile"]
+        fn open_file(self: &Fili, path: &QString, page: i32);
+        // `agenda:` and `conversation:` links; false when it is neither
+        #[qinvokable]
+        #[cxx_name = "openAppLink"]
+        fn open_app_link(self: &Fili, target: &QString) -> bool;
         // A reminder in Agenda; the error, empty when done
         #[qinvokable]
         #[cxx_name = "addReminder"]
@@ -205,6 +245,10 @@ pub mod qobject {
         fn folders(self: &Vault) -> QString;
         #[qinvokable]
         fn tags(self: &Vault) -> QString;
+        // The rows of the completion of "#" and "[[Note#" (query "Note#typed"): [{label, hint, insert}]
+        #[qinvokable]
+        #[cxx_name = "insertRows"]
+        fn insert_rows(self: &Vault, trigger: &QString, query: &QString) -> QString;
         // The names of the notes, for the completion of `[[`: JSON, no doubles
         #[qinvokable]
         fn titles(self: &Vault) -> QString;
@@ -358,7 +402,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{i18n, links, logs, schema, state, theme, trash, vault, window};
+use crate::{attach, i18n, insert, links, logs, schema, state, theme, trash, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -558,6 +602,86 @@ impl qobject::Fili {
 
     pub fn open_day(&self, day: &QString) {
         links::open_day(&day.to_string());
+    }
+
+    pub fn inserts(&self) -> QString {
+        QString::from(&insert::entries().to_string())
+    }
+
+    pub fn request_rows(
+        self: Pin<&mut Self>,
+        root: &QString,
+        source: &QString,
+        query: &QString,
+        ticket: i32,
+    ) {
+        let root = PathBuf::from(root.to_string());
+        let (source, query) = (source.to_string(), query.to_string());
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let rows = insert::rows(&root, &source, &query).to_string();
+            let _ = qt.queue(move |f| f.rows_ready(ticket, &QString::from(&rows)));
+        });
+    }
+
+    pub fn attach(
+        self: Pin<&mut Self>,
+        root: &QString,
+        note: &QString,
+        urls: &QString,
+        page: bool,
+        ticket: i32,
+    ) {
+        let (root, note) = (
+            PathBuf::from(root.to_string()),
+            PathBuf::from(note.to_string()),
+        );
+        let urls: Vec<String> = serde_json::from_str(&urls.to_string()).unwrap_or_default();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let mut lines = Vec::new();
+            let mut error = None;
+            if urls.is_empty() {
+                match attach::paste_image(&root, &note, &vault::moment()) {
+                    Some(Ok(line)) => lines.push(line),
+                    Some(Err(e)) => error = Some(e.to_string()),
+                    None => {}
+                }
+            }
+            for url in &urls {
+                match attach::import(&root, &note, &attach::path_of(url), page) {
+                    Ok(line) => lines.push(line),
+                    Err(e) => error = Some(e.to_string()),
+                }
+            }
+            let error = error
+                .map(|e| format!("{}: {e}", i18n::tr("The file could not be added")))
+                .unwrap_or_default();
+            let lines = lines.join("\n");
+            let _ = qt
+                .queue(move |f| f.attached(ticket, &QString::from(&lines), &QString::from(&error)));
+        });
+    }
+
+    pub fn file_of(&self, root: &QString, note: &QString, target: &QString) -> QString {
+        let found = attach::resolve(
+            &PathBuf::from(root.to_string()),
+            &PathBuf::from(note.to_string()),
+            &target.to_string(),
+        );
+        QString::from(
+            &found
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn open_file(&self, path: &QString, page: i32) {
+        insert::open_file(&path.to_string(), page.max(0) as u32);
+    }
+
+    pub fn open_app_link(&self, target: &QString) -> bool {
+        insert::open_link(&target.to_string())
     }
 
     pub fn add_reminder(&self, when: &QString, title: &QString, note: &QString) -> QString {
@@ -1013,6 +1137,45 @@ impl qobject::Vault {
 
     pub fn tags(&self) -> QString {
         counts(self.vault.tags())
+    }
+
+    pub fn insert_rows(&self, trigger: &QString, query: &QString) -> QString {
+        let (trigger, query) = (trigger.to_string(), query.to_string());
+        let rows: Vec<serde_json::Value> = match trigger.as_str() {
+            "#" => {
+                let typed = query.to_lowercase();
+                let mut tags: Vec<(String, usize)> = self
+                    .vault
+                    .tags()
+                    .into_iter()
+                    .filter(|(t, _)| t.to_lowercase().contains(&typed))
+                    .collect();
+                // The most used first, those that start with what is typed before the others
+                tags.sort_by_key(|(t, n)| (!t.to_lowercase().starts_with(&typed), usize::MAX - n));
+                tags.into_iter()
+                    .take(12)
+                    .map(|(t, n)| {
+                        serde_json::json!({ "label": format!("#{t}"), "hint": n.to_string(), "insert": format!("#{t}") })
+                    })
+                    .collect()
+            }
+            "heading" => {
+                let (note, typed) = query.split_once('#').unwrap_or((&query, ""));
+                let typed = typed.to_lowercase();
+                self.vault
+                    .find(note)
+                    .and_then(|m| std::fs::read_to_string(self.vault.root.join(&m.path)).ok())
+                    .map(|text| vault::headings(&text))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|h| h.to_lowercase().contains(&typed))
+                    .take(30)
+                    .map(|h| serde_json::json!({ "label": h, "insert": h }))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        QString::from(&serde_json::Value::from(rows).to_string())
     }
 
     pub fn titles(&self) -> QString {

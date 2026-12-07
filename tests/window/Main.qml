@@ -1,6 +1,7 @@
 // Scripted test of the window, without a screen: `make test-window`. It drives the real Main.qml on a scratch vault and
 // checks the files: what is written where when the note changes, renames, links, a change by another program, the trash.
 import QtQuick
+import QtTest
 import Fili.UI
 import Fili.Carnet
 
@@ -51,6 +52,57 @@ Item {
         line.choose(line);
         return find(w.current, c => c.canCreate !== undefined && c.multi !== undefined);
     }
+    // Real keys and clicks, sent to the window
+    property var events: null
+    function ev() {
+        if (!events)
+            events = Qt.createQmlObject("import QtTest; TestEvent {}", w.contentItem);
+        return events;
+    }
+    function keys(text) {
+        for (const c of text)
+            ev().keyClickChar(c, 0, 0);
+    }
+    function press(key, mods) {
+        ev().keyClick(key, mods || 0, 0);
+    }
+    function clickAt(item, x, y) {
+        const p = item.mapToItem(w.contentItem, x, y);
+        ev().mouseMove(w.contentItem, p.x, p.y, 0, 0, 0);
+        ev().mousePress(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
+        ev().mouseRelease(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
+    }
+    function click(item) {
+        clickAt(item, item.width / 2, item.height / 2);
+    }
+    function outside(name) {
+        return root.slice(0, root.lastIndexOf("/")) + "/outside/" + name;
+    }
+    function log(name) {
+        return FiliMarkdown.readText(root.slice(0, root.lastIndexOf("/")) + "/" + name);
+    }
+    function fresh(name, text) {
+        FiliMarkdown.writeText(root + "/" + name, text);
+        w.rescan();
+        w.openNote(root + "/" + name);
+    }
+    function focusEnd(i) {
+        const e = w.current.view.itemAtIndex(i).editItem;
+        e.forceActiveFocus();
+        e.cursorPosition = e.length;
+        return e;
+    }
+    // The note on disk, without the blank line a note started empty keeps
+    function saved() {
+        w.current.saveNow();
+        return file(rel()).trim() + "\n";
+    }
+    function shot(name) {
+        w.current.grabToImage(r => r.saveToFile(root.slice(0, root.lastIndexOf("/")) + "/" + name + ".png"));
+    }
+    function labels(menu) {
+        return menu.items.map(x => x.group ? x.group + ":" + x.label : x.label).join("|");
+    }
     function rel() {
         return w.note.slice(root.length + 1);
     }
@@ -98,7 +150,9 @@ Item {
         () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.pickAt({ insert: JSON.parse(Fili.people("ann"))[0].insert }); w.current.saveNow(); check("a mention is a link", file("Links.md"), "call\u00a0[@Ann](mailto:ann@example.org) \n".replace("\u00a0", " ")); },
         () => { type("2026-12-10 14h30 **now**"); w.current.view.itemAtIndex(0).editItem.forceActiveFocus(); },
         () => { const line = w.current.datedLine(); check("the dated line", line.day + " " + line.time + " | " + line.title, "2026-12-10 14:30 | call Ann now"); w.runAction("remind"); check("reminder said", w.notice.indexOf("2026-12-10 14:30") >= 0, true); },
-        () => { w.current.addFiles(["file:///tmp/My%20file%20(1).pdf"], 0); w.current.saveNow(); check("a file dropped is a link", file("Links.md").indexOf("\n[My file (1).pdf](file:///tmp/My%20file%20%281%29.pdf)\n") > 0, true); },
+        () => { w.current.addFiles(["file://" + root.slice(0, root.lastIndexOf("/")) + "/outside/budget.ods"], 0); },
+        () => {}, () => {},
+        () => { w.current.saveNow(); check("a file dropped is copied and linked", file("Links.md").indexOf("\n[[budget.ods]]\n") > 0 && exists("attachments/budget.ods"), true); },
         () => { FiliMarkdown.writeText(root + "/Slash.md", "x\n"); w.rescan(); w.openNote(root + "/Slash.md"); const e = w.current.view.itemAtIndex(0).editItem; e.forceActiveFocus(); e.remove(0, e.length); e.insert(0, "/prop"); },
         () => { const e = w.current.view.itemAtIndex(0).editItem; w.current.key(0, { key: Qt.Key_Return, modifiers: 0 }, e); w.current.saveNow(); check("/property adds the first one", file("Slash.md").indexOf("---\nproperty:\n---") === 0, true); },
         () => { w.setFilter("tag:none"); w.reread(); check("a filter of nothing falls back", w.filter, ""); },
@@ -223,7 +277,78 @@ Item {
         () => {
             check("the table, its merge and its background in the file", file(rel()).trim(),
                 "<!-- fili: merge=A3:C3 fill.yellow=A2,B2 -->\n| Fruit | Qty |     |\n| ----- | --- | --- |\n| apple |     |     |\n|       |     |     |");
-        }
+        },
+        // ---- Inserting ------------------------------------------------------------------------------------------
+        () => { press(Qt.Key_Escape); },
+        () => { w.setFilter(""); FiliMarkdown.copyText("https://example.org/page"); fresh("Insert.md", "\n"); },
+        () => {}, () => { focusEnd(0); },
+        () => { keys("/web"); },
+        () => { check("/web offers the web link", labels(w.current.slashMenu), "Insert:Web Link"); press(Qt.Key_Return); },
+        () => { check("the card takes the address of the clipboard", w.current.linkCard.visible + " " + w.current.linkCard.address.text, "true https://example.org/page"); keys("Doc"); shot("link-card"); },
+        () => {}, () => { press(Qt.Key_Return); },
+        () => { check("a web link", saved(), "[Doc](https://example.org/page)\n"); },
+        () => { focusEnd(0); keys(" and words"); },
+        () => { const e = focusEnd(0); e.select(e.length - 5, e.length); press(Qt.Key_V, Qt.ControlModifier); },
+        () => { check("an address pasted over words", saved(), "[Doc](https://example.org/page) and [words](https://example.org/page)\n"); },
+        () => { FiliMarkdown.copyText("nothing"); focusEnd(0); keys(" x"); },
+        () => { const e = focusEnd(0); e.select(e.length - 1, e.length); check("Add Link of the menu", w.runAction("add-link").ok, true); },
+        () => { check("opens the card on the selection", w.current.linkCard.visible + " " + w.current.linkCard.title.text, "true x"); keys("https://example.org/x"); },
+        () => { press(Qt.Key_Return); },
+        () => { check("and links it", saved().endsWith(" [x](https://example.org/x)\n"), true); },
+        () => { focusEnd(0); press(Qt.Key_K, Qt.ControlModifier); },
+        () => { check("Ctrl+K opens it too", w.current.linkCard.visible, true); press(Qt.Key_Escape); },
+        () => { fresh("Slashes.md", "\n"); },
+        () => {}, () => { focusEnd(0); },
+        () => { keys("/"); },
+        () => { check("the entries of Carnet", labels(w.current.slashMenu).indexOf("Insert:Web Link|Insert:Image|Insert:Audio|Insert:Video|Insert:File|Insert:PDF|Insert:Event|Insert:Contact|Insert:Conversation") > 0, true); shot("slash"); },
+        () => { for (let i = 0; i < 13; i++) press(Qt.Key_Down); },
+        () => { const m = w.current.slashMenu; check("the list scrolls with the keys", m.current === 13 && m.items[13].label, "Web Link"); shot("slash-scrolled"); },
+        () => {}, () => { press(Qt.Key_Escape); },
+        () => { const e = focusEnd(0); e.remove(0, e.length); keys("/event"); },
+        () => { press(Qt.Key_Return); },
+        () => {}, () => {}, () => {},
+        () => { check("the events to pick", w.current.insertPicker.visible && w.current.insertPicker.list.items.length, 1); shot("picker"); },
+        () => {}, () => { press(Qt.Key_Return); },
+        () => { check("an event is a link to its day", /^\[Quarter review, \d{4}-\d\d-\d\d\]\(agenda:\d{4}-\d\d-\d\d#ev1\)\n$/.test(saved()), true); },
+        () => { w.current.openLink(saved().match(/\((agenda:[^)]*)\)/)[1]); },
+        () => {}, () => {},
+        () => { check("which opens Agenda on the day", /^--goto\n\d{4}-\d\d-\d\d\n$/.test(log("cal.log")), true); },
+        () => { fresh("At.md", "\n"); },
+        () => {}, () => { focusEnd(0); },
+        () => { keys("@review"); },
+        () => {}, () => {}, () => {}, () => {},
+        () => { check("@ also offers events and conversations", w.current.completion.items.map(x => x.group).join(), "Events,Conversations"); shot("at"); },
+        () => { press(Qt.Key_Down); press(Qt.Key_Return); },
+        () => { check("a conversation", saved(), "[Review team](conversation:7)\n"); w.current.openLink("conversation:7"); },
+        () => {}, () => {},
+        () => { check("which opens it", log("im.log"), "open\n7\n"); },
+        () => { FiliMarkdown.writeText(root + "/Plans.md", "# Goals\n\ntext #project\n\n## Next steps\n"); fresh("Tags.md", "\n"); },
+        () => {}, () => { focusEnd(0); },
+        () => { keys("see #pro"); },
+        () => {}, () => {},
+        () => { check("the tags of the vault, and a new one", labels(w.current.completion), "#project|#pro"); press(Qt.Key_Return); },
+        () => { check("tag written", saved(), "see #project\n"); keys("[[Plans#ne"); },
+        () => {}, () => {},
+        () => { check("the headings of the note", labels(w.current.completion), "Next steps"); press(Qt.Key_Return); },
+        () => { check("a link to a heading", saved(), "see #project [[Plans#Next steps]]\n"); fresh("Heading.md", "\n"); },
+        () => {}, () => { focusEnd(0); },
+        () => { keys("# Title"); },
+        () => { check("# and a space stays the heading shortcut", saved(), "# Title\n"); fresh("Media.md", "\n"); },
+        () => {}, () => { focusEnd(0); w.current.addFiles(["file://" + outside("green.svg"), "file://" + outside("plan.pdf")], 0); },
+        () => {}, () => {}, () => {},
+        () => { check("copied into the attachments and embedded", saved(), "![[green.svg]]\n\n![[plan.pdf]]\n"); check("both there", exists("attachments/green.svg") && exists("attachments/plan.pdf"), true); },
+        () => {}, () => {}, () => { shot("embeds"); },
+        () => { const card = find(w.current.view.itemAtIndex(1), c => c.what !== undefined && c.hit !== undefined); click(card.hit); },
+        () => {}, () => {},
+        () => { check("a click on the card opens the file", log("open.log").endsWith("/attachments/plan.pdf\n"), true); check("and does not edit", w.current.view.itemAtIndex(1).editItem.activeFocus, false); },
+        () => { const row = w.current.view.itemAtIndex(1); const card = find(row, c => c.what !== undefined && c.hit !== undefined); clickAt(card, card.width - 20, 10); },
+        () => { check("a click beside it shows the source", w.current.view.itemAtIndex(1).editItem.activeFocus, true); },
+        () => { FiliMarkdown.writeText(outside("../image"), "not really a picture"); fresh("Paste.md", "\n"); },
+        () => {}, () => { focusEnd(0); press(Qt.Key_V, Qt.ControlModifier); },
+        () => {}, () => {}, () => {},
+        () => { check("a picture pasted becomes an attachment", /^!\[\[Pasted image \d{14}\.png\]\]\n/.test(saved()), true); },
+        () => { fresh("Missing.md", "![[nowhere.png]]\n\n![remote](https://example.org/x.png)\n"); },
+        () => {}, () => {}, () => { shot("missing"); }
     ]
     Timer {
         interval: 200

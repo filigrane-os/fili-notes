@@ -2,10 +2,12 @@
 // shows one block per row), in a folder of notes (vault.rs). `fili-notes ctl` sends a command to an open window.
 use fili_ui as _;
 
+mod attach;
 mod bridge;
 mod ctl;
 mod export;
 mod i18n;
+mod insert;
 mod links;
 mod logs;
 mod schema;

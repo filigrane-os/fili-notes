@@ -733,6 +733,13 @@ impl Vault {
                 *out.entry(path.clone()).or_insert(0) += 1;
             }
         }
+        // The folder the attachments go to is not a folder of notes until one is put there
+        if let Ok(files) = crate::attach::folder(&self.root, &self.root).strip_prefix(&self.root) {
+            let files = files.to_string_lossy().into_owned();
+            if out.get(&files) == Some(&0) {
+                out.remove(&files);
+            }
+        }
         out
     }
 
@@ -1492,6 +1499,52 @@ fn local() -> libc::tm {
     }
 }
 
+/// The day `days` from today, local time, as "YYYY-MM-DD"
+pub fn day_after(days: i64) -> String {
+    // SAFETY: time only reads the clock
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    stamp(now + days * 86_400)[..10].to_string()
+}
+
+/// Now, local time, as "YYYYMMDDHHMMSS"
+pub fn moment() -> String {
+    let tm = local();
+    format!(
+        "{:04}{:02}{:02}{:02}{:02}{:02}",
+        tm.tm_year + 1900,
+        tm.tm_mon + 1,
+        tm.tm_mday,
+        tm.tm_hour,
+        tm.tm_min,
+        tm.tm_sec
+    )
+}
+
+/// The headings of a note, without what a wikilink cannot hold; not the lines of a code block
+pub fn headings(text: &str) -> Vec<String> {
+    let mut code = false;
+    let mut out = Vec::new();
+    for line in text.lines() {
+        if line.trim_start().starts_with("```") {
+            code = !code;
+        }
+        let marks = line.len() - line.trim_start_matches('#').len();
+        if code || !(1..=6).contains(&marks) {
+            continue;
+        }
+        if let Some(title) = line[marks..].strip_prefix(' ') {
+            let title: String = title
+                .chars()
+                .filter(|c| !matches!(c, '[' | ']' | '|' | '#' | '^'))
+                .collect();
+            if !title.trim().is_empty() {
+                out.push(title.trim().to_string());
+            }
+        }
+    }
+    out
+}
+
 /// The day of today, local time, as "YYYY-MM-DD"
 pub fn today() -> String {
     let tm = local();
@@ -1506,6 +1559,12 @@ pub fn today() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn headings_outside_code() {
+        let text = "# One\ntext #tag\n## Two [x] | y\n```\n# not\n```\n#nospace\n### Three\n";
+        assert_eq!(headings(text), ["One", "Two x  y", "Three"]);
+    }
 
     fn vault(name: &str, files: &[(&str, &str)]) -> Vault {
         let root = std::env::temp_dir().join(format!("carnet-test-{}-{name}", std::process::id()));

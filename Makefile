@@ -76,7 +76,9 @@ test-editor: dev
 test-window: dev
 	@d=$$(mktemp -d $(abspath $(TARGET_DIR))/test-window.XXXXXX) && mkdir -p $$d/run $$d/state $$d/config $$d/data $$d/vault && \
 	chmod 700 $$d/run && printf 'see [[Later]]\n' > $$d/vault/a.md && \
-	printf '#!/bin/sh\nprintf "%%s\\n" "$$@" > %s\n' "$$d/cal.log" > $$d/cal && chmod +x $$d/cal && \
-	FILI_NOTES_CONTACT=$(CURDIR)/tests/window/contact.py FILI_NOTES_CAL=$$d/cal \
+	mkdir -p $$d/bin $$d/outside && for n in cal im xdg-open wl-copy wl-paste; do ln -s $(CURDIR)/tests/window/stub.py $$d/bin/$$n; done && \
+	printf 'see\n' > $$d/outside/budget.ods && printf '%%PDF-1.4\n' > $$d/outside/plan.pdf && \
+	printf '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" fill="#4a7"/></svg>\n' > $$d/outside/green.svg && \
+	PATH=$$d/bin:$$PATH STUB_DIR=$$d FILI_NOTES_CONTACT=$(CURDIR)/tests/window/contact.py FILI_NOTES_CAL=$$d/bin/cal FILI_NOTES_IM=$$d/bin/im FILI_NOTES_OPEN=$$d/bin/xdg-open \
 	XDG_RUNTIME_DIR=$$d/run XDG_STATE_HOME=$$d/state XDG_CONFIG_HOME=$$d/config XDG_DATA_HOME=$$d/data FILI_NOTES_VAULT=$$d/vault \
 	QT_QPA_PLATFORM=offscreen FILI_QML_DIR=$(CURDIR)/tests/window $(TARGET_DIR)/fast/fili-notes
