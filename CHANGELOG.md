@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- The board and the table have a horizontal scroll bar when they are wider than the window.
+- A column of the board scrolls like the other lists, and its cards stay inside it.
+
 ## 0.7.0
 
 - Fixed: writing in a block used the processor without end.
