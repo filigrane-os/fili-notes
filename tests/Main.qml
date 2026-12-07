@@ -130,7 +130,7 @@ Window {
         () => { check("the bar shows over a selection", ed.selectionBar.visible, true); check("bold is shown pressed", ed.selectionBar.active.join(), "mark:**"); ed.runBar("mark:**", ed.selectionBar.button("mark:**")); },
         () => { check("pressed again, the mark goes", ed.model.get(1).text, "Para one"); ed.runBar("mark:==", ed.selectionBar.button("mark:==")); },
         () => { check("highlighted from the bar", ed.model.get(1).text, "==Para== one"); ed.runBar("clear", ed.selectionBar.button("clear")); },
-        () => { check("formatting cleared", ed.model.get(1).text, "Para one"); edit(1).select(0, 8); ed.runBar("case", ed.selectionBar.button("case")); ed.runContext("case:upper"); },
+        () => { check("formatting cleared", ed.model.get(1).text, "Para one"); edit(1).select(0, 8); ed.runBar("case", ed.selectionBar.button("case")); ed.runContext("case:upper"); ed.menu.close(); },
         () => { check("upper case", ed.model.get(1).text, "PARA ONE"); ed.undo(); },
         () => { edit(1).forceActiveFocus(); edit(1).select(0, 4); ed.runBar("mark:**", ed.selectionBar.button("mark:**")); },
         () => { edit(1).deselect(); },
