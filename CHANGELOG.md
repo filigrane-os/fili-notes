@@ -3,7 +3,9 @@
 ## 0.5.0
 
 - Tables: a Markdown table of a note is a grid of cells, typed in place (Tab and Enter move on, "+" adds a row or a
-  column, right click for rows, columns and alignment). The file stays a plain, aligned Markdown table.
+  column). Select cells by dragging or Shift+click; right click or the row and column handles insert, move, sort, align
+  and delete, merge cells and give them a background. New table from the "/" menu, the context menu or the bar menu.
+  The file stays a plain, aligned Markdown table; merges and backgrounds go in an HTML comment under it.
 
 ## 0.4.0
 

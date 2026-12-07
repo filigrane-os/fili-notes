@@ -48,7 +48,7 @@ fili-notes ctl state          # the note shown
 fili-notes ctl action today   # today's note
 ```
 
-Tables are grids you type in: Tab and Enter move from cell to cell (at the last one they add a row), *+* at the right and at the bottom add a column and a row, right click a cell for rows, columns and alignment. The file stays plain Markdown:
+Tables are grids you type in: Tab and Enter move from cell to cell (at the last one they add a row), *+* at the right and at the bottom add a column and a row, right click a cell (or click the handle of a row or column) to insert, move, sort, align or delete. Drag over cells, or Shift+click, to select them, then merge them or give them a background. *Table* in the `/` menu makes a new one. The file stays plain Markdown (merges and backgrounds in a comment under the table):
 
 | Block | Typed as |
 |---|---|
