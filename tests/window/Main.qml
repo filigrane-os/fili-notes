@@ -222,7 +222,7 @@ Item {
         () => {}, () => {}, () => {}, () => {},
         () => {
             check("the table, its merge and its background in the file", file(rel()).trim(),
-                "| Fruit | Qty |     |\n| ----- | --- | --- |\n| apple |     |     |\n|       |     |     |\n<!-- fili-table merge=A3:C3 yellow=A2,B2 -->");
+                "<!-- fili: merge=A3:C3 fill.yellow=A2,B2 -->\n| Fruit | Qty |     |\n| ----- | --- | --- |\n| apple |     |     |\n|       |     |     |");
         }
     ]
     Timer {
