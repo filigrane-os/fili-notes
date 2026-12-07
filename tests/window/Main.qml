@@ -190,7 +190,40 @@ Item {
             picker.close();
             w.setFilter("");
         },
-        () => { check("the trash emptied", w.trashed.length, 0); check("without a problem", w.problem, ""); }
+        () => { check("the trash emptied", w.trashed.length, 0); check("without a problem", w.problem, ""); },
+        () => { const d = find(w.contentItem, c => c.close !== undefined && c.visible && c.width > 800); if (d) d.close(); w.newNote(); },
+        () => w.runAction("insert-table"),
+        () => {},
+        () => {
+            const g = find(w.current, c => c.boxOf !== undefined);
+            check("a new table is a grid", g !== null && g.valid && g.cols === 2 && g.nrows === 2, true);
+            g.setCell(0, 0, "Fruit");
+            g.setCell(0, 1, "Qty");
+            g.setCell(1, 0, "apple");
+            g.addRow(1);
+            g.addColumn(2);
+        },
+        () => {
+            const g = find(w.current, c => c.boxOf !== undefined);
+            g.merge({ r0: 2, c0: 0, r1: 2, c1: 2 });
+            g.setFill({ r0: 1, c0: 0, r1: 1, c1: 1 }, "yellow");
+        },
+        () => {
+            const g = find(w.current, c => c.boxOf !== undefined);
+            // The right click of the block must leave the cells to their own menu
+            let row = g;
+            while (row && row.gridded === undefined)
+                row = row.parent;
+            const area = find(row, c => c.z === 5 && c.acceptedButtons === Qt.RightButton);
+            check("the cells keep their right click", area.mapToItem(g, area.width, 0).x <= 12, true);
+            g.select(1, 0, 1, 1);
+            g.openMenu(1, 0, g.mapToItem(null, 200, 60));
+        },
+        () => {}, () => {}, () => {}, () => {},
+        () => {
+            check("the table, its merge and its background in the file", file(rel()).trim(),
+                "<!-- fili: merge=A3:C3 fill.yellow=A2,B2 -->\n| Fruit | Qty |     |\n| ----- | --- | --- |\n| apple |     |     |\n|       |     |     |");
+        }
     ]
     Timer {
         interval: 200

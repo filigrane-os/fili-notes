@@ -265,6 +265,10 @@
      "sep": true
     },
     {
+     "label": "Insert Table",
+     "exec": "fili-notes ctl --pid %pid action insert-table"
+    },
+    {
      "label": "Add Property",
      "exec": "fili-notes ctl --pid %pid action add-property",
      "keys": "Ctrl+;"

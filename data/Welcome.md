@@ -24,7 +24,7 @@ The fields above a note are its properties (the front matter Obsidian reads): ad
 
 ## Text
 
-**Bold**, *italic*, ~~struck~~, ==highlighted==, `inline code`, a [web link](https://voidlinux.org) and a #welcome tag. In the block you are writing, the marks stay visible, greyed, and the style applies as you type.
+**Bold**, *italic*, ~~struck~~, ==highlighted==, `inline code`, a [web link](https://voidlinux.org) and a #welcome tag. In the block you are writing, the marks stay visible, greyed, and the style applies as you type. Select some text and a bar comes over it: turn the block into another kind, bold, italic, strike, highlight, code, link, change the case or clear the formatting.
 
 ## Lists and tasks
 
@@ -48,7 +48,7 @@ fili-notes ctl state          # the note shown
 fili-notes ctl action today   # today's note
 ```
 
-Tables are kept and edited as Markdown:
+Tables are grids you type in: Tab and Enter move from cell to cell (at the last one they add a row), *+* at the right and at the bottom add a column and a row, right click a cell (or click the handle of a row or column) to insert, move, sort, align or delete. Drag over cells, or Shift+click, to select them, then merge them or give them a background. *Table* in the `/` menu makes a new one. The file stays plain Markdown (merges and backgrounds in a comment above the table):
 
 | Block | Typed as |
 |---|---|
@@ -131,7 +131,7 @@ Moving around
 
 Writing
 
-- Ctrl+B: bold. Ctrl+I: italic. Ctrl+E: inline code
+- Ctrl+B: bold. Ctrl+I: italic. Ctrl+E: inline code (again to remove it)
 - Ctrl+Z: undo. Ctrl+Shift+Z: redo
 - Ctrl+Shift+Up and Ctrl+Shift+Down: move the block
 - Esc: select the block, then Shift+Up or Down to extend
