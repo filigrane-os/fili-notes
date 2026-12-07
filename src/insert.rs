@@ -15,7 +15,7 @@ const LIMIT: usize = 12;
 /// In "@", where the sources share the menu
 const FEW: usize = 5;
 
-fn messages() -> String {
+pub fn messages() -> String {
     program("FILI_NOTES_IM", "fili-im")
 }
 
@@ -80,7 +80,7 @@ fn escaped(s: &str) -> String {
     out
 }
 
-fn is_day(s: &str) -> bool {
+pub fn is_day(s: &str) -> bool {
     s.len() == 10
         && s.bytes().enumerate().all(|(i, b)| {
             if i == 4 || i == 7 {
@@ -124,7 +124,7 @@ fn events_of(json: &[u8], query: &str, today: &str, limit: usize) -> Vec<Value> 
                 .as_str()
                 .and_then(|s| s.get(11..16))
                 .unwrap_or("");
-            let hint = if e["allDay"].as_bool() == Some(true) || time.is_empty() {
+            let hint = if e["all_day"].as_bool() == Some(true) || time.is_empty() {
                 day.clone()
             } else {
                 format!("{day} {time}")
@@ -321,6 +321,12 @@ pub fn open_file(path: &str, page: u32) {
         });
         return;
     }
+    // Videos in Cinema, whatever the session opens them with
+    let cinema = program("FILI_NOTES_VIDEO", "fili-video");
+    if fili_ui::markdown::insert::kind_of(path) == "video" && installed(&cinema) {
+        start(&cinema, &[path]);
+        return;
+    }
     start(&program("FILI_NOTES_OPEN", "xdg-open"), &[path]);
 }
 
@@ -349,8 +355,8 @@ mod tests {
     #[test]
     fn events_coming_then_past() {
         let json =
-            br#"[{"id":"a b","title":"Review [Q4]","start":"2026-12-09T10:00","allDay":false},
-            {"id":"p","title":"review old","start":"2026-11-01T00:00","allDay":true},
+            br#"[{"id":"a b","title":"Review [Q4]","start":"2026-12-09T10:00","all_day":false},
+            {"id":"p","title":"review old","start":"2026-11-01T00:00","all_day":true},
             {"id":"x","title":"Other","start":"2026-12-08T09:00"},
             {"id":"y","title":"Review bad","start":"nope"}]"#;
         let rows = events_of(json, "review", "2026-12-07", 10);

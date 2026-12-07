@@ -1397,6 +1397,26 @@ ApplicationWindow {
                 rowSources: ["@", "#", "heading"]
                 resolveFile: target => Fili.fileOf(vault.root(), editor.path, target)
                 openEmbed: (what, file) => Fili.openFile(file, what.page)
+                // Cards and previews are made off the interface thread: asked once for the note, drawn when they arrive
+                property var cards: ({})
+                property var previews: ({})
+                onPathChanged: cards = ({})
+                cardFor: target => {
+                    if (cards[target] === undefined) {
+                        cards[target] = null;
+                        Fili.requestCard(target);
+                    }
+                    return cards[target];
+                }
+                previewFor: (what, file) => {
+                    const key = what.page + "|" + file;
+                    if (previews[key] === undefined) {
+                        previews[key] = "";
+                        Fili.requestPreview(key, file, what.page);
+                    }
+                    return previews[key];
+                }
+                player: Component { NotePlayer {} }
                 onRowsRequested: (trigger, query, ticket) => {
                     if (trigger === "#" || trigger === "heading")
                         editor.offerRows(ticket, JSON.parse(vault.insertRows(trigger, query)));
@@ -1618,6 +1638,14 @@ ApplicationWindow {
         }
         Connections {
             target: Fili
+            function onCardReady(target, card) {
+                editor.cards[target] = JSON.parse(card);
+                editor.embedRev++;
+            }
+            function onPreviewReady(key, file) {
+                editor.previews[key] = file;
+                editor.embedRev++;
+            }
             function onRowsReady(ticket, rows) {
                 editor.offerRows(ticket, JSON.parse(rows));
             }

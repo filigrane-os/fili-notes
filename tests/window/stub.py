@@ -25,7 +25,7 @@ def read(file):
 
 if name == "cal" and args[:1] == ["list"]:
     day = datetime.date.today() + datetime.timedelta(days=2)
-    print(json.dumps([{"id": "ev1", "title": "Quarter review", "start": f"{day}T10:00", "allDay": False}]))
+    print(json.dumps([{"id": "ev1", "title": "Quarter review", "start": f"{day}T10:00", "all_day": False}]))
 elif name == "cal":
     log("cal.log")
 elif name == "im" and "chats" in args:
@@ -33,6 +33,8 @@ elif name == "im" and "chats" in args:
     print(json.dumps([c for c in [{"id": 7, "title": "Review team"}] if find in c["title"].lower()]))
 elif name == "im":
     log("im.log")
+elif name == "video":
+    log("video.log")
 elif name == "xdg-open":
     log("open.log")
 elif name == "wl-copy":

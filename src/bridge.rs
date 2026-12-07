@@ -66,6 +66,20 @@ pub mod qobject {
             query: &QString,
             ticket: i32,
         );
+        // The card of a link to a person, an event or a conversation: cardReady(target, JSON or "null")
+        #[qinvokable]
+        #[cxx_name = "requestCard"]
+        fn request_card(self: Pin<&mut Fili>, target: &QString);
+        #[qsignal]
+        #[cxx_name = "cardReady"]
+        fn card_ready(self: Pin<&mut Fili>, target: &QString, card: &QString);
+        // The picture of a PDF page or of a video: previewReady(key, file or "")
+        #[qinvokable]
+        #[cxx_name = "requestPreview"]
+        fn request_preview(self: Pin<&mut Fili>, key: &QString, path: &QString, page: i32);
+        #[qsignal]
+        #[cxx_name = "previewReady"]
+        fn preview_ready(self: Pin<&mut Fili>, key: &QString, file: &QString);
         #[qsignal]
         #[cxx_name = "rowsReady"]
         fn rows_ready(self: Pin<&mut Fili>, ticket: i32, rows: &QString);
@@ -606,6 +620,26 @@ impl qobject::Fili {
 
     pub fn inserts(&self) -> QString {
         QString::from(&insert::entries().to_string())
+    }
+
+    pub fn request_card(self: Pin<&mut Self>, target: &QString) {
+        let target = target.to_string();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let card = crate::cards::card(&target).to_string();
+            let _ = qt.queue(move |f| f.card_ready(&QString::from(&target), &QString::from(&card)));
+        });
+    }
+
+    pub fn request_preview(self: Pin<&mut Self>, key: &QString, path: &QString, page: i32) {
+        let (key, path) = (key.to_string(), PathBuf::from(path.to_string()));
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let file = crate::cards::preview(&path, page.max(0) as u32)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let _ = qt.queue(move |f| f.preview_ready(&QString::from(&key), &QString::from(&file)));
+        });
     }
 
     pub fn request_rows(

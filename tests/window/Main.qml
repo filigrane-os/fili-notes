@@ -72,6 +72,24 @@ Item {
         ev().mousePress(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
         ev().mouseRelease(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
     }
+    function drag(item, dx, dy) {
+        const p = item.mapToItem(w.contentItem, item.width / 2, item.height / 2);
+        ev().mousePress(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
+        ev().mouseMove(w.contentItem, p.x + dx / 2, p.y + dy / 2, 0, Qt.LeftButton, 0);
+        ev().mouseMove(w.contentItem, p.x + dx, p.y + dy, 0, Qt.LeftButton, 0);
+        ev().mouseRelease(w.contentItem, p.x + dx, p.y + dy, Qt.LeftButton, 0, 0);
+    }
+    // An item of a block by its objectName
+    function named(row, name) {
+        return find(w.current.view.itemAtIndex(row), c => c.objectName === name);
+    }
+    function hover(item, x, y) {
+        const p = item.mapToItem(w.contentItem, x, y);
+        ev().mouseMove(w.contentItem, p.x, p.y, 0, 0, 0);
+    }
+    function dayAhead(n) {
+        return Qt.formatDate(new Date(Date.now() + n * 86400000), "yyyy-MM-dd");
+    }
     function click(item) {
         clickAt(item, item.width / 2, item.height / 2);
     }
@@ -348,7 +366,31 @@ Item {
         () => {}, () => {}, () => {},
         () => { check("a picture pasted becomes an attachment", /^!\[\[Pasted image \d{14}\.png\]\]\n/.test(saved()), true); },
         () => { fresh("Missing.md", "![[nowhere.png]]\n\n![remote](https://example.org/x.png)\n"); },
-        () => {}, () => {}, () => { shot("missing"); }
+        () => {}, () => {}, () => { shot("missing"); },
+        // ---- Sizes, previews, playback --------------------------------------------------------------------------
+        () => { fresh("Play.md", "\n"); },
+        () => {}, () => { focusEnd(0); w.current.addFiles(["file://" + outside("clip.mp4"), "file://" + outside("green.svg")], 0); },
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
+        () => { check("a video and a picture", /^!\[\[clip[^\]]*\.mp4\]\]\n\n!\[\[green[^\]]*\.svg\]\]\n/.test(saved()), true); shot("video-preview"); },
+        () => {}, () => { const g = named(0, "grip"); hover(g.parent, 20, 20); },
+        () => { const g = named(0, "grip"); check("the grip shows on hover", g.visible, true); drag(g, -180, 0); },
+        () => {}, () => { check("dragging the corner writes the width", saved().startsWith("![[clip.mp4|300]]\n"), true); },
+        () => {}, () => { shot("resized"); },
+        () => { click(named(0, "play")); },
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
+        () => {
+            const picture = named(0, "picture");
+            check("the video plays in the note", picture !== null && String(picture.source).endsWith(".bmp") && picture.status === Image.Ready, true);
+            shot("video-playing");
+        },
+        () => {}, () => { click(named(0, "pause")); },
+        () => {}, () => { w.current.openEmbed({ kind: "video", page: 0 }, w.current.resolveFile("clip.mp4")); },
+        () => {}, () => {}, () => { check("a video opens in Cinema", log("video.log").endsWith("clip.mp4\n"), true); },
+        // ---- Cards ----------------------------------------------------------------------------------------------
+        () => { fresh("Cards.md", "[@Ann](mailto:ann@example.org)\n\n[Quarter review](agenda:" + dayAhead(2) + "#ev1)\n\n[Review team](conversation:7)\n"); },
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
+        () => { shot("cards"); },
+        () => {}, () => {}
     ]
     Timer {
         interval: 200
