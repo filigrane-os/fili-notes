@@ -89,7 +89,7 @@ Item {
 
     Flickable {
         id: scroller
-        anchors { top: head.bottom; topMargin: FiliTheme.space3; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: head.bottom; topMargin: FiliTheme.space3; bottom: sideways.top; left: parent.left; right: parent.right }
         clip: true
         contentWidth: lanes.width + FiliTheme.margin * 2
         contentHeight: height
@@ -145,10 +145,13 @@ Item {
                     ListView {
                         id: cards
                         anchors { top: laneHead.bottom; topMargin: FiliTheme.space2; bottom: parent.bottom; left: parent.left; right: parent.right; margins: FiliTheme.space2 }
-                        clip: false
+                        // A card being dragged leaves its column, the others stay inside while they scroll
+                        property bool dragging: false
+                        clip: !dragging
                         spacing: FiliTheme.space2
                         model: lane.modelData.cards
                         boundsBehavior: Flickable.StopAtBounds
+                        KineticScroll {}
                         delegate: Rectangle {
                             id: card
                             required property var modelData
@@ -175,6 +178,7 @@ Item {
                                 id: dragger
                                 cursorShape: Qt.ClosedHandCursor
                                 onActiveChanged: {
+                                    cards.dragging = active;
                                     if (active)
                                         return;
                                     // The column under the middle of the card
@@ -192,8 +196,10 @@ Item {
                             Accessible.onPressAction: board.opened(card.modelData.path)
                         }
                     }
+                    FiliScrollBar { flick: cards; anchors { top: cards.top; bottom: cards.bottom; right: parent.right } }
                 }
             }
         }
     }
+    FiliHScrollBar { id: sideways; flick: scroller; step: board.laneWidth; anchors { bottom: parent.bottom; left: parent.left; right: parent.right } }
 }
