@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Tables: a Markdown table of a note is a grid of cells, typed in place (Tab and Enter move on, "+" adds a row or a
+  column, right click for rows, columns and alignment). The file stays a plain, aligned Markdown table.
+
 ## 0.4.0
 
 - Views: a "Board" button next to the table and the chart shows the notes as cards in one column per status (or select)

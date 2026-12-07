@@ -48,7 +48,7 @@ fili-notes ctl state          # the note shown
 fili-notes ctl action today   # today's note
 ```
 
-Tables are kept and edited as Markdown:
+Tables are grids you type in: Tab and Enter move from cell to cell (at the last one they add a row), *+* at the right and at the bottom add a column and a row, right click a cell for rows, columns and alignment. The file stays plain Markdown:
 
 | Block | Typed as |
 |---|---|
