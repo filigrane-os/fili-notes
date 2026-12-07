@@ -2,6 +2,7 @@
 
 ## 0.5.0
 
+- Fixed: writing in a block used the processor without end.
 - A bar over selected text: turn into, bold, italic, strike, highlight, code, links, case, clear formatting.
 - Tables: a Markdown table of a note is a grid of cells, typed in place (Tab and Enter move on, "+" adds a row or a
   column). Select cells by dragging or Shift+click; right click or the row and column handles insert, move, sort, align

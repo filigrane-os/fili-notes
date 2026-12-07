@@ -1,6 +1,7 @@
 // Scripted test of the block editor, run without a screen: `make test-editor`. Each step calls the editor the way a key
 // or a click would, then checks the blocks and the file written. Prints PASS/FAIL lines and quits with the count of failures.
 import QtQuick
+import QtTest
 import Fili.Carnet
 import Fili.UI
 
@@ -45,6 +46,16 @@ Window {
     }
 
     property string original: ""
+    // Real mouse events, and the drawings of the block being edited
+    TestEvent { id: mouse }
+    property int drawn: 0
+    Connections { id: watch; target: null; function onTextChanged() { win.drawn++; } }
+    function click(item) {
+        const p = item.mapToItem(win.contentItem, item.width / 2, item.height / 2);
+        mouse.mouseMove(win.contentItem, p.x, p.y, 0, 0, 0);
+        mouse.mousePress(win.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
+        mouse.mouseRelease(win.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
+    }
     // The keyboard leaves the text of the blocks
     function title() {
         ed.selectBlocks(0, 0);
@@ -124,6 +135,10 @@ Window {
         () => { edit(1).forceActiveFocus(); edit(1).select(0, 4); ed.runBar("mark:**", ed.selectionBar.button("mark:**")); },
         () => { edit(1).deselect(); },
         () => { check("no selection, no bar", ed.selectionBar.visible, false); edit(1).select(2, 6); },
+        () => { watch.target = edit(1); drawn = 0; },
+        () => { check("a block at rest is not drawn again", drawn, 0); watch.target = null; click(ed.selectionBar.button("mark:~~")); },
+        () => { check("a click on the bar applies the mark", ed.model.get(1).text, "**~~Para~~** one"); check("and the bar stays", ed.selectionBar.visible, true); click(ed.selectionBar.button("mark:~~")); },
+        () => { check("clicked again, it goes", ed.model.get(1).text, "**Para** one"); },
         () => { check("the edited block keeps its source", ed.view.itemAtIndex(1).plain(), "**Para** one"); ed.undo(); },
         () => { ed.saveNow(); src.open(); check("source view shows the file", src.children[0].contentItem.children[0].text, original); },
         () => { const e = src.children[0].contentItem.children[0]; e.insert(e.length, "\nadded\n"); src.saveNow(); ed.reload(); },
