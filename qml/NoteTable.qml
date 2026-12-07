@@ -231,7 +231,7 @@ Item {
     }
     Flickable {
         id: across
-        anchors { top: warning.visible ? warning.bottom : parent.top; topMargin: warning.visible ? 0 : bar.barHeight; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: warning.visible ? warning.bottom : parent.top; topMargin: warning.visible ? 0 : bar.barHeight; bottom: sideways.top; left: parent.left; right: parent.right }
         clip: true
         contentWidth: Math.max(width, table.fullWidth)
         contentHeight: height
@@ -464,9 +464,10 @@ Item {
             }
         }
     }
+    FiliHScrollBar { id: sideways; flick: across; anchors { bottom: parent.bottom; left: parent.left; right: parent.right } }
     FiliScrollBar {
         flick: rows
-        anchors { top: across.top; topMargin: head.height; bottom: parent.bottom; right: parent.right }
+        anchors { top: across.top; topMargin: head.height; bottom: across.bottom; right: parent.right }
     }
     FiliEmptyState {
         anchors.fill: across

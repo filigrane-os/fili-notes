@@ -89,7 +89,7 @@ Item {
 
     Flickable {
         id: scroller
-        anchors { top: head.bottom; topMargin: FiliTheme.space3; bottom: parent.bottom; left: parent.left; right: parent.right }
+        anchors { top: head.bottom; topMargin: FiliTheme.space3; bottom: sideways.top; left: parent.left; right: parent.right }
         clip: true
         contentWidth: lanes.width + FiliTheme.margin * 2
         contentHeight: height
@@ -201,4 +201,5 @@ Item {
             }
         }
     }
+    FiliHScrollBar { id: sideways; flick: scroller; step: board.laneWidth; anchors { bottom: parent.bottom; left: parent.left; right: parent.right } }
 }
