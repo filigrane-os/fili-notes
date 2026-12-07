@@ -1,6 +1,6 @@
 [package]
 name = "fili-notes"
-version = "0.7.0"
+version = "0.7.1"
 edition = "2024"
 description = "Carnet (fili-notes): the notes of Filigrane, Markdown files edited as blocks"
 license = "GPL-3.0-or-later"
