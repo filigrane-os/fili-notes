@@ -308,5 +308,7 @@
  "Notes by": "Notes par",
  "No value": "Sans valeur",
  "This view has no property to count by": "Cette vue n’a aucune propriété à compter",
- "No notes in this view": "Aucune note dans cette vue"
+ "No notes in this view": "Aucune note dans cette vue",
+  "%1 opens with the selection.": "%1 s’ouvre avec la sélection.",
+  "Nothing to choose in %1 yet.": "Rien à choisir dans %1 pour l’instant."
 }
