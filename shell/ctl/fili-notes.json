@@ -64,6 +64,10 @@
       "keys": "Ctrl+Shift+R"
     },
     {
+      "name": "insert-table",
+      "label": "Insert Table"
+    },
+    {
       "name": "add-property",
       "label": "Add Property",
       "keys": "Ctrl+;"

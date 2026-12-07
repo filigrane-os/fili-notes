@@ -771,6 +771,7 @@ ApplicationWindow {
         "today": { on: () => true, run: () => win.openToday() },
         "rename-note": { on: () => win.has(), run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
         "remind": { on: () => win.has() && win.view === "blocks", run: () => win.remind() },
+        "insert-table": { on: () => win.has(), run: () => { win.showView("blocks"); editor.insertTable(Math.max(0, editor.current)); } },
         "add-property": { on: () => win.has(), run: () => { win.showView("blocks"); editor.addProperty(); } },
         "toggle-pin": { on: () => win.has(), run: () => win.togglePin() },
         "new-from-template": { on: () => true, run: rest => win.chooseTemplate(rest) },

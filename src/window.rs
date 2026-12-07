@@ -47,7 +47,14 @@ pub fn available() -> bool {
 pub fn run(name: &str) -> bool {
     if name == "minimize" {
         // niri has no minimize: `fili-window` puts the window aside and the taskbar brings it back
-        return available() && Command::new("fili-window").arg("minimize").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().is_ok();
+        return available()
+            && Command::new("fili-window")
+                .arg("minimize")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .is_ok();
     }
     if !ACTIONS.contains(&name) || !available() {
         return false;
