@@ -3,7 +3,6 @@
  "%1 of %2": "%1 sur %2",
  "1 note": "1 note",
  "@decimal": ",",
- "A new message opens in %1 with the file attached.": "Un nouveau message s’ouvre dans %1 avec le fichier joint.",
  "A thought for today's note": "Une idée pour la note du jour",
  "Add": "Ajouter",
  "Add Filter": "Ajouter un filtre",
@@ -120,7 +119,6 @@
  "New View…": "Nouvelle vue…",
  "Next height": "Hauteur suivante",
  "Next width": "Largeur suivante",
- "No conversation yet.": "Aucune conversation pour l’instant.",
  "No device found on this network. LocalSend must be open on the other device.": "Aucun appareil sur ce réseau. LocalSend doit être ouvert sur l’autre appareil.",
  "No device found.": "Aucun appareil trouvé.",
  "No note here": "Aucune note ici",
@@ -308,5 +306,7 @@
  "Notes by": "Notes par",
  "No value": "Sans valeur",
  "This view has no property to count by": "Cette vue n’a aucune propriété à compter",
- "No notes in this view": "Aucune note dans cette vue"
+ "No notes in this view": "Aucune note dans cette vue",
+  "%1 opens with the selection.": "%1 s’ouvre avec la sélection.",
+  "Nothing to choose in %1 yet.": "Rien à choisir dans %1 pour l’instant."
 }
