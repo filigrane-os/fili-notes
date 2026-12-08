@@ -72,6 +72,14 @@ Item {
         ev().mousePress(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
         ev().mouseRelease(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
     }
+    function row(i) {
+        return w.current.view.itemAtIndex(i);
+    }
+    function rightAt(x, y) {
+        ev().mouseMove(w.contentItem, x, y, 0, 0, 0);
+        ev().mousePress(w.contentItem, x, y, Qt.RightButton, 0, 0);
+        ev().mouseRelease(w.contentItem, x, y, Qt.RightButton, 0, 0);
+    }
     function drag(item, dx, dy) {
         const p = item.mapToItem(w.contentItem, item.width / 2, item.height / 2);
         ev().mousePress(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
@@ -81,7 +89,7 @@ Item {
     }
     // An item of a block by its objectName
     function named(row, name) {
-        return find(w.current.view.itemAtIndex(row), c => c.objectName === name);
+        return find(w.current.view.itemAtIndex(row).drawing, c => c.objectName === name);
     }
     function hover(item, x, y) {
         const p = item.mapToItem(w.contentItem, x, y);
@@ -386,6 +394,47 @@ Item {
         () => {}, () => { click(named(0, "pause")); },
         () => {}, () => { w.current.openEmbed({ kind: "video", page: 0 }, w.current.resolveFile("clip.mp4")); },
         () => {}, () => {}, () => { check("a video opens in Cinema", log("video.log").endsWith("clip.mp4\n"), true); },
+        // Floating: the blocks after a media run beside it
+        () => { fresh("float.md", "![[green.svg]]\n\nbeside the picture\n\n- a list too\n\nsecond\n\nthird\n\nfourth\n\nfifth\n\nsixth\n\nbelow, wide again\n"); },
+        () => {}, () => {}, () => { const r = row(0); const p = r.mapToItem(w.contentItem, r.width / 2, r.height / 2); rightAt(p.x, p.y); },
+        () => {}, () => { click(find(w.contentItem, c => c.text === "Float Right" && c.visible)); },
+        () => {}, () => {}, () => { check("floating is written above the media", saved().startsWith("<!-- fili: float=right width=40% -->\n![[green.svg]]\n"), true); },
+        () => {
+            const pic = row(0), first = row(1), last = row(8), col = w.current.view.itemAtIndex(1).editor.columnWidth;
+            check("the float takes no height", pic.height <= 1, true);
+            check("the text starts at its top", first.y - pic.y <= 1, true);
+            check("beside it the text is narrower", first.drawing.parent !== null && first.insetRight > col / 3, true);
+            check("under it the text is wide again", last.insetRight, 0);
+            shot("float-right");
+        },
+        () => { w.current.floatCurrent("left"); },
+        () => {}, () => {}, () => { check("moved to the left", saved().startsWith("<!-- fili: float=left width=40% -->"), true); check("text on its right", row(1).insetLeft > 0 && row(1).insetRight === 0, true); shot("float-left"); },
+        () => { focusEnd(1); keys(" typed"); },
+        () => {}, () => { check("the text beside is edited as usual", saved().includes("beside the picture typed"), true); },
+        () => { focusEnd(0); },
+        () => {}, () => { check("edited, it shows its source at full width", row(0).insetLeft === 0 && row(1).insetLeft === 0 && row(0).editItem.activeFocus, true); focusEnd(1); },
+        () => {}, () => { check("floating again once left", row(1).insetLeft > 0, true); },
+        () => { fresh("float-end.md", "text\n\n<!-- fili: float=right width=30% -->\n![[green.svg]]\n"); },
+        () => {}, () => {}, () => { check("a float at the end keeps its height", row(1).height > 50, true); shot("float-end"); },
+        () => { focusEnd(1); w.current.floatCurrent("none"); },
+        () => {}, () => { check("not floating, the annotation goes", saved(), "text\n\n![[green.svg]]\n"); },
+        // A long paragraph wraps beside a float, which is resized by its corner and stays drawn once scrolled past its block
+        () => { fresh("float-long.md", "<!-- fili: float=right width=50% -->\n![[green.svg]]\n\n" + "a long paragraph that has to wrap beside the picture ".repeat(12) + "\n\n" + "filler\n\n".repeat(30)); },
+        () => {}, () => {}, () => {
+            const p = row(1);
+            check("a long paragraph wraps beside it", p.editItem.width <= p.editor.columnWidth - p.insetRight && p.height > 100, true);
+            shot("float-long");
+        },
+        () => { const g = named(0, "grip"); hover(g.parent, 20, 20); },
+        () => { drag(named(0, "grip"), -120, 0); },
+        () => {}, () => {
+            const m = saved().match(/^<!-- fili: float=right width=(\d+)% -->\n!\[\[green\.svg\]\]\n/);
+            check("dragging the corner of a float changes its share", m !== null && Number(m[1]) < 50, true);
+        },
+        () => { w.current.view.contentY = row(0).y + 30; },
+        () => {}, () => { check("scrolled a little, the float is still drawn", named(0, "grip") !== null && row(0).drawing.visible, true); shot("float-scrolled"); },
+        () => { fresh("float-card.md", "<!-- fili: float=left width=45% -->\n[@Ann](mailto:ann@example.org)\n\nbeside the card\n\nand more\n"); },
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => { check("a card floats too", row(1).insetLeft > 0, true); shot("float-card"); },
         // ---- Cards ----------------------------------------------------------------------------------------------
         () => { fresh("Cards.md", "[@Ann](mailto:ann@example.org)\n\n[Quarter review](agenda:" + dayAhead(2) + "#ev1)\n\n[Review team](conversation:7)\n"); },
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},

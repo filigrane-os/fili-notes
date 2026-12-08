@@ -1,6 +1,6 @@
 [package]
 name = "fili-notes"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 description = "Carnet (fili-notes): the notes of Filigrane, Markdown files edited as blocks"
 license = "GPL-3.0-or-later"
@@ -10,7 +10,7 @@ build = "build.rs"
 cxx = "1.0.205"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
-fili-ui = { git = "https://github.com/filigrane-os/fili-ui", tag = "v0.31.0", features = ["editor"] }
+fili-ui = { git = "https://github.com/filigrane-os/fili-ui", tag = "v0.33.0", features = ["editor"] }
 env_logger = { version = "0.11", default-features = false }
 libc = "0.2.191"
 log = "0.4"

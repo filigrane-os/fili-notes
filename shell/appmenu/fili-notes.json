@@ -258,6 +258,18 @@
      "keys": "Ctrl+Shift+Down"
     },
     {
+     "label": "Float Block Left",
+     "exec": "fili-notes ctl --pid %pid action float-left"
+    },
+    {
+     "label": "Float Block Right",
+     "exec": "fili-notes ctl --pid %pid action float-right"
+    },
+    {
+     "label": "Stop Floating Block",
+     "exec": "fili-notes ctl --pid %pid action float-none"
+    },
+    {
      "label": "Duplicate Block",
      "exec": "fili-notes ctl --pid %pid action duplicate-block"
     },

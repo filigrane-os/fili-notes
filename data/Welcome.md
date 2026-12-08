@@ -63,6 +63,7 @@ Tables are grids you type in: Tab and Enter move from cell to cell (at the last 
 - `/image`, `/audio`, `/video`, `/file` and `/pdf` choose a file. It is copied into `attachments/` (or the folder Obsidian is set to), as are the files you drop and a picture you paste
 - A line that is only `![[photo.png]]` shows the picture; a video or a PDF shows a preview. Drag the corner to resize, or write the size: `![[photo.png|300]]`, `![[clip.mp4|480x270]]`
 - The play button plays audio and video in the note; a click elsewhere opens them (videos in Cinema). Click beside to edit the line. `![[report.pdf#page=3]]` shows and opens that page. A picture on the web is fetched only when you click it
+- Right click a picture, a video, a PDF or a card: **Float Left** or **Float Right**, and the next blocks run beside it. Drag its corner to change its width
 - A link alone on its line to an event, a person or a conversation is a card
 - `/event`, `/contact` and `/conversation` link a thing of Agenda, Rolodex or Conversations; after `@`, type to find events, conversations and files too
 - `#` suggests the tags you already use
