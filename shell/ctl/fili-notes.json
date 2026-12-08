@@ -290,6 +290,18 @@
       "keys": "Ctrl+Shift+Down"
     },
     {
+      "name": "float-left",
+      "label": "Float Block Left"
+    },
+    {
+      "name": "float-right",
+      "label": "Float Block Right"
+    },
+    {
+      "name": "float-none",
+      "label": "Stop Floating Block"
+    },
+    {
       "name": "duplicate-block",
       "label": "Duplicate Block"
     },

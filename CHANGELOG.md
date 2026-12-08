@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Pictures, videos, PDF pages and cards can float left or right, with the text beside them (context menu, Edit menu of
+  the bar). Written as a Fili Layout annotation above the line: `<!-- fili: float=right width=40% -->`.
+
 ## 0.8.0
 
 - Web links: Ctrl+K, "/", the selection bar; an address pasted over words makes them a link.

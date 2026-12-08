@@ -398,5 +398,8 @@
  "Thursday": "jeudi",
  "Friday": "vendredi",
  "Saturday": "samedi",
- "Sunday": "dimanche"
+ "Sunday": "dimanche",
+ "Float Left": "Flotter à gauche",
+ "Float Right": "Flotter à droite",
+ "No Float": "Ne plus flotter"
 }
