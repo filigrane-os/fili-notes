@@ -1,5 +1,7 @@
 # Carnet (fili-notes)
 
+<p align="center"><img src="docs/screenshot.png" alt="Carnet: a note with a picture and a checklist" width="820"></p>
+
 The notes of Filigrane: **plain Markdown files** in a folder, edited as blocks. Rust, cxx-qt, the `fili-ui` kit, the anatomy
 of every Filigrane window. No database, no daemon, no web engine.
 
