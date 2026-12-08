@@ -2,12 +2,17 @@
 // shows one block per row), in a folder of notes (vault.rs). `fili-notes ctl` sends a command to an open window.
 use fili_ui as _;
 
+mod attach;
 mod bridge;
+mod cards;
 mod ctl;
 mod export;
 mod i18n;
+mod insert;
 mod links;
 mod logs;
+mod player;
+mod player_item;
 mod schema;
 mod state;
 mod theme;
@@ -98,6 +103,11 @@ fn main() {
     );
     logs::capture_qt();
     fili_ui::init_editor();
+    // Through the portal, a file dialog is the one of the desktop (Casier). Set before the application object exists
+    if std::env::var_os("QT_QPA_PLATFORMTHEME").is_none() {
+        // SAFETY: nothing else runs yet (single thread, before Qt starts)
+        unsafe { std::env::set_var("QT_QPA_PLATFORMTHEME", "xdgdesktopportal") };
+    }
     let mut app = QGuiApplication::new();
     // Wayland app-id (niri rules, fili-notes.desktop)
     // The capture window has its own app-id: the bar does not give it the menu of the window of notes

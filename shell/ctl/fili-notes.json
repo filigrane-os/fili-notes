@@ -260,6 +260,11 @@
       "keys": "Ctrl+Shift+Z"
     },
     {
+      "name": "add-link",
+      "label": "Add Link",
+      "keys": "Ctrl+K"
+    },
+    {
       "name": "bold",
       "label": "Bold",
       "keys": "Ctrl+B"

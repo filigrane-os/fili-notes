@@ -57,11 +57,21 @@ Tables are grids you type in: Tab and Enter move from cell to cell (at the last 
 
 ---
 
+## Links, pictures and files
+
+- Ctrl+K, `/web` or the bar over a selection makes a web link; an address pasted over words does too
+- `/image`, `/audio`, `/video`, `/file` and `/pdf` choose a file. It is copied into `attachments/` (or the folder Obsidian is set to), as are the files you drop and a picture you paste
+- A line that is only `![[photo.png]]` shows the picture; a video or a PDF shows a preview. Drag the corner to resize, or write the size: `![[photo.png|300]]`, `![[clip.mp4|480x270]]`
+- The play button plays audio and video in the note; a click elsewhere opens them (videos in Cinema). Click beside to edit the line. `![[report.pdf#page=3]]` shows and opens that page. A picture on the web is fetched only when you click it
+- A link alone on its line to an event, a person or a conversation is a card
+- `/event`, `/contact` and `/conversation` link a thing of Agenda, Rolodex or Conversations; after `@`, type to find events, conversations and files too
+- `#` suggests the tags you already use
+
 ## Links between notes
 
 Type two opening brackets to link a note: its name is suggested. A link to a note that does not exist yet creates it: try [[My first note]]. At the bottom of a note, **Mentioned in** lists the notes that link to it.
 
-Renaming a note updates the links that lead to it.
+Add `#` after the name of a note inside the brackets to link one of its headings. Renaming a note updates the links that lead to it.
 
 ## Pins, templates, capture
 

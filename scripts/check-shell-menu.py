@@ -13,7 +13,7 @@ shortcuts = set(re.findall(r'Shortcut \{ sequence: "([^"]+)"', qml)) | set(re.fi
 # Actions for the assistant and scripts only (they take an argument): not entries of a menu
 without_menu = {"attention", "attention-clear"}
 # Keys the block being edited handles itself (qml/BlockEditor.qml), not a Shortcut of the window
-editor_keys = {"Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+B", "Ctrl+I", "Ctrl+E", "Ctrl+Shift+Up", "Ctrl+Shift+Down"}
+editor_keys = {"Ctrl+Z", "Ctrl+Shift+Z", "Ctrl+B", "Ctrl+I", "Ctrl+E", "Ctrl+K", "Ctrl+Shift+Up", "Ctrl+Shift+Down"}
 errors = []
 if not (root / "shell/lia/fili-notes.md").is_file():
     errors.append("brief of Lia missing: shell/lia/fili-notes.md")

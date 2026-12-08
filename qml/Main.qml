@@ -816,6 +816,7 @@ ApplicationWindow {
         "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
         "undo": { on: () => win.has() && win.view === "blocks", run: () => editor.undo() },
         "redo": { on: () => win.has() && win.view === "blocks", run: () => editor.redo() },
+        "add-link": { on: () => win.writing, run: () => editor.addLink() },
         "bold": { on: () => win.writing, run: () => editor.format("**") },
         "italic": { on: () => win.writing, run: () => editor.format("_") },
         "code": { on: () => win.writing, run: () => editor.format("`") },
@@ -1390,6 +1391,47 @@ ApplicationWindow {
                 visible: win.note !== "" && win.view === "blocks"
                 onRenameRequested: name => win.rename(name)
                 people: prefix => JSON.parse(Fili.people(prefix))
+                // What can be inserted: files copied beside the notes, things of the other applications
+                inserts: JSON.parse(Fili.inserts())
+                importsFiles: true
+                rowSources: ["@", "#", "heading"]
+                resolveFile: target => Fili.fileOf(vault.root(), editor.path, target)
+                openEmbed: (what, file) => Fili.openFile(file, what.page)
+                // Cards and previews are made off the interface thread: asked once for the note, drawn when they arrive
+                property var cards: ({})
+                property var previews: ({})
+                onPathChanged: cards = ({})
+                cardFor: target => {
+                    if (cards[target] === undefined) {
+                        cards[target] = null;
+                        Fili.requestCard(target);
+                    }
+                    return cards[target];
+                }
+                previewFor: (what, file) => {
+                    const key = what.page + "|" + file;
+                    if (previews[key] === undefined) {
+                        previews[key] = "";
+                        Fili.requestPreview(key, file, what.page);
+                    }
+                    return previews[key];
+                }
+                player: Component { NotePlayer {} }
+                onRowsRequested: (trigger, query, ticket) => {
+                    if (trigger === "#" || trigger === "heading")
+                        editor.offerRows(ticket, JSON.parse(vault.insertRows(trigger, query)));
+                    else
+                        Fili.requestRows(vault.root(), trigger, query, ticket);
+                }
+                onInsertRequested: (what, urls, ticket) => {
+                    if (what === "files" || what === "clipboard-image") {
+                        Fili.attach(vault.root(), editor.path, JSON.stringify(urls), false, ticket);
+                        return;
+                    }
+                    insertDialog.what = what;
+                    insertDialog.ticket = ticket;
+                    insertDialog.open();
+                }
                 contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
                 linkDays: true
                 onDayClicked: day => Fili.openDay(day)
@@ -1426,7 +1468,18 @@ ApplicationWindow {
                     attachDialog.prop = prop;
                     attachDialog.open();
                 }
-                onOpenLink: target => { win.current.saveNow(); win.openAnswer(vault.resolve(target)); }
+                onOpenLink: target => {
+                    if (Fili.openAppLink(target))
+                        return;
+                    // `[[sheet.ods]]`: a file of the vault, not a note to make
+                    const name = target.split("|")[0].split("#")[0].trim();
+                    if (/\.[A-Za-z0-9]{1,5}$/.test(name) && !/\.md$/i.test(name)) {
+                        const file = Fili.fileOf(vault.root(), editor.path, name);
+                        if (file !== "") {
+                            Fili.openFile(file, 0);
+                            return;
+                        }
+                    } win.current.saveNow(); win.openAnswer(vault.resolve(target)); }
                 onOpenNote: path => win.openNote(path)
                 onSaved: reload_.restart()
                 onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); }
@@ -1566,6 +1619,42 @@ ApplicationWindow {
             title: Fili.tr("Add Files")
             fileMode: FileDialog.OpenFiles
             onAccepted: editor.addPropertyFiles(prop, selectedFiles)
+        }
+        // A file chosen for the note: copied beside the notes, then embedded or linked where the cursor was
+        FileDialog {
+            id: insertDialog
+            property string what
+            property int ticket
+            readonly property var kinds: ({
+                image: [Fili.tr("Images"), "*.png *.jpg *.jpeg *.gif *.webp *.svg *.bmp *.avif"],
+                audio: [Fili.tr("Audio"), "*.m4a *.mp3 *.ogg *.oga *.opus *.flac *.wav"],
+                video: [Fili.tr("Video"), "*.mp4 *.mkv *.webm *.mov *.avi *.ogv"],
+                pdf: ["PDF", "*.pdf"]
+            })
+            title: Fili.tr("Add Files")
+            fileMode: FileDialog.OpenFiles
+            nameFilters: kinds[what] ? [kinds[what][0] + " (" + kinds[what][1] + " " + kinds[what][1].toUpperCase() + ")"] : [Fili.tr("All files") + " (*)"]
+            onAccepted: Fili.attach(vault.root(), editor.path, JSON.stringify(Array.from(selectedFiles).map(String)), what === "pdf", ticket)
+        }
+        Connections {
+            target: Fili
+            function onCardReady(target, card) {
+                editor.cards[target] = JSON.parse(card);
+                editor.embedRev++;
+            }
+            function onPreviewReady(key, file) {
+                editor.previews[key] = file;
+                editor.embedRev++;
+            }
+            function onRowsReady(ticket, rows) {
+                editor.offerRows(ticket, JSON.parse(rows));
+            }
+            function onAttached(ticket, markdown, error) {
+                if (error !== "")
+                    win.notice = error;
+                if (markdown !== "")
+                    editor.insertAt(ticket, markdown);
+            }
         }
         FiliDialog {
             id: folderDialog

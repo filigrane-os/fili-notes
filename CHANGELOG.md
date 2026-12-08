@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+- Web links: Ctrl+K, "/", the selection bar; an address pasted over words makes them a link.
+- Pictures, audio, video, PDF and files: chosen, dropped or pasted, copied into the attachments folder of the vault
+  (never over another file) and shown in the note as pictures or cards.
+- Events, contacts and conversations of Agenda, Rolodex and Conversations, from "/" and "@".
+- Embeds can be resized; PDF pages and videos have a preview, audio and videos play in the note, videos open in Cinema.
+- A link alone on its line to an event, a person or a conversation is a card with its facts and picture.
+- File dialogs are those of the desktop (Casier).
+- "#" suggests the tags of the vault, "[[Note#" the headings of a note.
+
 ## 0.7.1
 
 - The board and the table have a horizontal scroll bar when they are wider than the window.
