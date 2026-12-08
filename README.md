@@ -3,15 +3,63 @@
 The notes of Filigrane: **plain Markdown files** in a folder, edited as blocks. Rust, cxx-qt, the `fili-ui` kit, the anatomy
 of every Filigrane window. No database, no daemon, no web engine.
 
-- The folder is `~/Notes` (`vault = "..."` in `~/.config/filigrane/fili-notes.toml`); an Obsidian vault works, and the notes
-  written here open in Obsidian (`[[links]]`, `#tags`, front matter, callouts, tasks).
-- Settings of `fili-notes.toml`, all optional: `vault`, `daily_folder`, `templates_folder` (`Templates`), `daily_template`
-  (`Templates/Daily`).
-- `fili-notes capture [TEXT]` adds a thought to today's note (a small floating window without TEXT).
-- `fili-notes capture --selection` opens that window with what is selected in the focused application (text, or files of
-  Casier) and its source: "Add to Note".
-- A block the user did not change is written back byte for byte.
-- A file changed by another program is never overwritten: unsaved edits go to a "(conflict)" copy beside it.
+## Features
+
+**Files**
+- The folder is `~/Notes` (or `vault = "..."`); an Obsidian vault works, and the notes written here open in Obsidian
+  (`[[links]]`, `#tags`, front matter, callouts, tasks).
+- A block you did not change is written back byte for byte. A file changed by another program is never overwritten: unsaved
+  edits go to a "(conflict)" copy.
+
+**Editor**
+- Blocks with a handle and `+`, `/` menu, Markdown shortcuts, block selection, drag to move, move up and down, duplicate,
+  undo over the whole note, Markdown source view.
+- Text, three headings, bulleted, numbered and to-do lists, quote, callout, code; Turn Into (also merges selected blocks).
+- A bar over selected text: bold, italic, strike, highlight, code, links, case, clear formatting. Context menus.
+- Web links (Ctrl+K, or paste an address over words).
+- Tables typed in place: select cells, insert, move, sort, align, delete, merge, background; the file stays Markdown.
+- Pictures, audio, video, PDF and files chosen, dropped or pasted into the attachments folder; resized, previewed, played in
+  the note; videos open in Cinema. Pictures, videos, PDF pages and cards can float left or right with the text beside them.
+
+**Links between things**
+- `[[links]]` with completion, `[[Note#` suggests headings, `#` suggests tags, "Mentioned in"; renaming a note updates the
+  links.
+- `@` mentions people and dates; events, contacts and conversations of Agenda, Rolodex and Conversations, shown as cards.
+- A reminder from a dated line (Ctrl+Shift+R); links to mails of Facteur open them.
+
+**Properties and views**
+- Typed properties (text, number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files) with
+  coloured values; people, addresses and numbers filled from Rolodex; dates appear in a "Carnet" calendar of Agenda.
+- Views saved as `.base` files (Obsidian Bases): table with cells edited in place, columns chosen and moved, sort, filters,
+  created and updated dates; **Board** by status (dragging a card writes the value); **Chart** of a property.
+
+**Organising**
+- All notes, today's note, folders (new, rename, move to, open in Casier, trash), tags, pinned notes, search, filter, back
+  and forward.
+- Templates, including one for the daily note.
+- Trash inside the application: restore, delete permanently, empty.
+
+**Capture, export, share**
+- `fili-notes capture [TEXT]` adds a thought to today's note (a small floating window without TEXT); `--selection` proposes
+  what is selected in the focused application (text, or files of Casier) with its source; `--open` shows the note.
+- Export as web page, Markdown or plain text; Print; Share.
+- Help > Carnet Tour, a note that shows every feature.
+
+Settings of `fili-notes.toml`, all optional: `vault`, `daily_folder`, `templates_folder` (`Templates`), `daily_template`
+(`Templates/Daily`).
+
+## On the Filigrane desktop
+
+- The whole menu of the window, shortcuts included, in the global menu of the fili-bar.
+- **`ctl`**: `fili-notes ctl …` drives the open window with named commands, listed in `shell/ctl/` (`fili-api show fili-notes`) and
+  checked against the code by the CI. Scripts and the assistant call a command by its name instead of reading screenshots or
+  simulating keystrokes: faster, more reliable, and far fewer tokens.
+- **Lia** (optional): the button of the header, "Ask Lia…" in the menu or Mod+Ctrl+Y opens a session scoped to this
+  application, which already knows its commands.
+- Named themes, light, dark and accent followed live; header and status bar can be hidden; window buttons, window actions
+  panel and Minimize.
+- Debug panel (Ctrl+Shift+L) and log; a real bug becomes an incident (nothing is reported without your agreement).
+- About card, French translation, optional settings in `~/.config/filigrane/fili-notes.toml`.
 
 The tour a new user reads is `data/Welcome.md`: a change of feature updates it in the same commit (a test checks that it
 names every shortcut of the menu).
