@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Opening a file that is not a Markdown note says so in the footer instead of doing nothing.
+
 ## 0.9.0
 
 - Pictures, videos, PDF pages and cards can float left or right, with the text beside them (context menu, Edit menu of
