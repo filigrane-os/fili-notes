@@ -23,7 +23,14 @@ fn main() {
                 "qml/Main.qml",
                 "qml/SourceView.qml",
                 "qml/ListFilter.qml",
+                "qml/NoteTable.qml",
+                "qml/NoteChart.qml",
+                "qml/NoteBoard.qml",
+                "qml/FilterBar.qml",
+                "qml/TrashView.qml",
+                "qml/ViewDialog.qml",
                 "qml/Capture.qml",
+                "qml/NotePlayer.qml",
             ])
             .depend("Fili.UI")
             .depend("QtQuick")
@@ -36,6 +43,6 @@ fn main() {
         "icons/fili-notes.svg",
     ])
     .qt_module("Quick")
-    .files(["src/bridge.rs"])
+    .files(["src/bridge.rs", "src/player_item.rs"])
     .build();
 }

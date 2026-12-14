@@ -36,20 +36,100 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "sendCapture"]
         fn send_capture(self: &Fili, thought: &QString) -> QString;
+        // What the capture window starts with (`capture --selection`)
+        #[qinvokable]
+        #[cxx_name = "capturePrefill"]
+        fn capture_prefill(self: &Fili) -> QString;
         // The capture window, a process of its own
         // The people of Rolodex starting with `prefix`, JSON [{name, hint, insert}]
         #[qinvokable]
         fn people(self: &Fili, prefix: &QString) -> QString;
+        // What a field of type person, email or phone may take from Rolodex, JSON [{name, hint}] ("" query: the recent)
+        #[qinvokable]
+        fn contacts(self: &Fili, kind: &QString, query: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "openPerson"]
         fn open_person(self: &Fili, link: &QString);
         #[qinvokable]
         #[cxx_name = "openDay"]
         fn open_day(self: &Fili, day: &QString);
+        // What the "/" menu offers to insert, JSON [{id, label, pick}]
+        #[qinvokable]
+        fn inserts(self: &Fili) -> QString;
+        // The rows of a source of the editor, found aside: rowsReady(ticket, JSON [{group, label, hint, insert}])
+        #[qinvokable]
+        #[cxx_name = "requestRows"]
+        fn request_rows(
+            self: Pin<&mut Fili>,
+            root: &QString,
+            source: &QString,
+            query: &QString,
+            ticket: i32,
+        );
+        // The card of a link to a person, an event or a conversation: cardReady(target, JSON or "null")
+        #[qinvokable]
+        #[cxx_name = "requestCard"]
+        fn request_card(self: Pin<&mut Fili>, target: &QString);
+        #[qsignal]
+        #[cxx_name = "cardReady"]
+        fn card_ready(self: Pin<&mut Fili>, target: &QString, card: &QString);
+        // The picture of a PDF page or of a video: previewReady(key, file or "")
+        #[qinvokable]
+        #[cxx_name = "requestPreview"]
+        fn request_preview(self: Pin<&mut Fili>, key: &QString, path: &QString, page: i32);
+        #[qsignal]
+        #[cxx_name = "previewReady"]
+        fn preview_ready(self: Pin<&mut Fili>, key: &QString, file: &QString);
+        #[qsignal]
+        #[cxx_name = "rowsReady"]
+        fn rows_ready(self: Pin<&mut Fili>, ticket: i32, rows: &QString);
+        // Copies files (JSON of file: addresses), or the picture of the clipboard when there is none, beside the notes:
+        // attached(ticket, Markdown, error). `page`: a PDF is embedded at a page
+        #[qinvokable]
+        fn attach(
+            self: Pin<&mut Fili>,
+            root: &QString,
+            note: &QString,
+            urls: &QString,
+            page: bool,
+            ticket: i32,
+        );
+        #[qsignal]
+        fn attached(self: Pin<&mut Fili>, ticket: i32, markdown: &QString, error: &QString);
+        // The file an embed or a link of the note means, "" when there is none
+        #[qinvokable]
+        #[cxx_name = "fileOf"]
+        fn file_of(self: &Fili, root: &QString, note: &QString, target: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "openFile"]
+        fn open_file(self: &Fili, path: &QString, page: i32);
+        // `agenda:` and `conversation:` links; false when it is neither
+        #[qinvokable]
+        #[cxx_name = "openAppLink"]
+        fn open_app_link(self: &Fili, target: &QString) -> bool;
         // A reminder in Agenda; the error, empty when done
         #[qinvokable]
         #[cxx_name = "addReminder"]
         fn add_reminder(self: &Fili, when: &QString, title: &QString, note: &QString) -> QString;
+        // The uid of the person of Rolodex with this address or number ("" none)
+        #[qinvokable]
+        #[cxx_name = "contactOf"]
+        fn contact_of(self: &Fili, value: &QString) -> QString;
+        // A person made of an address ("email") or a number ("phone"); the error, empty when done
+        // The uid of the person of Rolodex with this name ("" none)
+        #[qinvokable]
+        #[cxx_name = "personOf"]
+        fn person_of(self: &Fili, name: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "createContact"]
+        fn create_contact(self: &Fili, kind: &QString, value: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "openContact"]
+        fn open_contact(self: &Fili, uid: &QString);
+        // The event of a date of a property in the calendar "Carnet"; the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "syncDate"]
+        fn sync_date(self: &Fili, note: &QString, key: &QString, when: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "openCapture"]
         fn open_capture(self: &Fili);
@@ -115,6 +195,35 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "startFile"]
         fn start_file(self: &Fili) -> QString;
+        // The note written to another file (.html, .md, .txt): the error, empty when done. `replace`: the user chose to
+        // write over an existing one (the file dialog asked)
+        #[qinvokable]
+        #[cxx_name = "exportNote"]
+        fn export_note(self: &Fili, note: &QString, dest: &QString, replace: bool) -> QString;
+        // The note in the Print panel (fili-print): the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "printNote"]
+        fn print_note(self: &Fili, note: &QString) -> QString;
+        // Share sheet of the kit (FiliShareSheet): fili-share, off the interface thread
+        #[qinvokable]
+        #[cxx_name = "shareProtocols"]
+        fn share_protocols(self: Pin<&mut Fili>);
+        #[qsignal]
+        #[cxx_name = "shareProtocolsReady"]
+        fn share_protocols_ready(self: Pin<&mut Fili>, json: &QString);
+        #[qinvokable]
+        #[cxx_name = "sharePeers"]
+        fn share_peers(self: Pin<&mut Fili>, proto: &QString, tag: &QString);
+        #[qsignal]
+        #[cxx_name = "sharePeersReady"]
+        fn share_peers_ready(self: Pin<&mut Fili>, proto: &QString, tag: &QString, json: &QString);
+        #[qinvokable]
+        #[cxx_name = "shareSend"]
+        fn share_send(self: &Fili, proto: &QString, id: &QString, name: &QString, paths: &QString);
+        // `--end FILE`: the window opens with the cursor at the end of the note
+        #[qinvokable]
+        #[cxx_name = "startAtEnd"]
+        fn start_at_end(self: &Fili) -> bool;
         // The context of the window for the assistant ($XDG_RUNTIME_DIR/fili/context/<pid>.json); "" removes it
         #[qinvokable]
         #[cxx_name = "publishContext"]
@@ -150,6 +259,10 @@ pub mod qobject {
         fn folders(self: &Vault) -> QString;
         #[qinvokable]
         fn tags(self: &Vault) -> QString;
+        // The rows of the completion of "#" and "[[Note#" (query "Note#typed"): [{label, hint, insert}]
+        #[qinvokable]
+        #[cxx_name = "insertRows"]
+        fn insert_rows(self: &Vault, trigger: &QString, query: &QString) -> QString;
         // The names of the notes, for the completion of `[[`: JSON, no doubles
         #[qinvokable]
         fn titles(self: &Vault) -> QString;
@@ -186,10 +299,104 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "renameNote"]
         fn rename_note(self: Pin<&mut Vault>, path: &QString, name: &QString) -> QString;
+        // A folder made in `parent`: JSON {"folder"} or {"error"}; a note moved to a folder: {"path"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "createFolder"]
+        fn create_folder(self: Pin<&mut Vault>, parent: &QString, name: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "moveNote"]
+        fn move_note(self: Pin<&mut Vault>, path: &QString, folder: &QString) -> QString;
+        // The views: JSON [{rel, name}]; the table of one: JSON of Table (vault.rs) or {error}
+        #[qinvokable]
+        fn views(self: &Vault) -> QString;
+        #[qinvokable]
+        fn table(self: &Vault, rel: &QString, query: &QString) -> QString;
+        // The filters of a view: JSON {def: {folders, tags, conditions}, editable}; the number of notes filters hold;
+        // the properties of all notes
+        #[qinvokable]
+        #[cxx_name = "viewDef"]
+        fn view_def(self: &Vault, rel: &QString) -> QString;
+        #[qinvokable]
+        fn count(self: &Vault, def: &QString) -> i32;
+        #[qinvokable]
+        fn properties(self: &Vault) -> QString;
+        // A view made (`rel` empty) or changed: {"view": rel} or {"error"}; its columns and sort: the error
+        #[qinvokable]
+        #[cxx_name = "saveView"]
+        fn save_view(
+            self: Pin<&mut Vault>,
+            rel: &QString,
+            name: &QString,
+            def: &QString,
+        ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "arrangeView"]
+        fn arrange_view(
+            self: &Vault,
+            rel: &QString,
+            order: &QString,
+            sort: &QString,
+            descending: bool,
+        ) -> QString;
+        // A property of a note written from a table: the error. A new note of a view: {"path"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "setProperty"]
+        fn set_property(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            key: &QString,
+            kind: &QString,
+            value: &QString,
+        ) -> QString;
+        #[qinvokable]
+        #[cxx_name = "newInView"]
+        fn new_in_view(self: Pin<&mut Vault>, rel: &QString) -> QString;
         // To the trash (`gio trash`); the error, empty when done
         #[qinvokable]
         #[cxx_name = "trashNote"]
         fn trash_note(self: Pin<&mut Vault>, path: &QString) -> QString;
+        // The notes of the vault in the trash, JSON of [Trashed] (trash.rs); one put back: {"path"} or {"error"}
+        #[qinvokable]
+        fn trashed(self: &Vault) -> QString;
+        #[qinvokable]
+        fn restore(self: Pin<&mut Vault>, id: &QString) -> QString;
+        // One entry of the trash, or all those of this vault, destroyed: the error
+        #[qinvokable]
+        #[cxx_name = "deleteTrashed"]
+        fn delete_trashed(self: &Vault, id: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "emptyTrash"]
+        fn empty_trash(self: &Vault) -> QString;
+        // A folder renamed: JSON {"folder"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "renameFolder"]
+        fn rename_folder(self: Pin<&mut Vault>, folder: &QString, name: &QString) -> QString;
+        // The conditions of a view (JSON of [Cond]): the error
+        #[qinvokable]
+        #[cxx_name = "filterView"]
+        fn filter_view(self: &Vault, rel: &QString, conditions: &QString) -> QString;
+        // Every property: JSON {key: {type, kind, options: [{name, color}]}}
+        #[qinvokable]
+        fn schema(self: &Vault) -> QString;
+        // The type of a property, an option made or coloured, one forgotten: the error
+        #[qinvokable]
+        #[cxx_name = "setType"]
+        fn set_type(self: &Vault, key: &QString, kind: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "setOption"]
+        fn set_option(self: &Vault, key: &QString, name: &QString, color: &QString) -> QString;
+        #[qinvokable]
+        #[cxx_name = "removeOption"]
+        fn remove_option(self: &Vault, key: &QString, name: &QString) -> QString;
+        // The list of a property of a note (JSON of strings): the error
+        #[qinvokable]
+        #[cxx_name = "setItems"]
+        fn set_items(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            key: &QString,
+            items: &QString,
+        ) -> QString;
     }
 
     extern "RustQt" {}
@@ -198,6 +405,7 @@ pub mod qobject {
     impl cxx_qt::Initialize for Fili {}
 }
 
+use std::os::unix::process::CommandExt;
 use std::{
     io::Write,
     path::PathBuf,
@@ -208,7 +416,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{i18n, links, logs, state, theme, vault, window};
+use crate::{attach, i18n, insert, links, logs, schema, state, theme, trash, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -382,6 +590,10 @@ impl qobject::Fili {
         QString::from(i18n::tr(&text.to_string()))
     }
 
+    pub fn capture_prefill(&self) -> QString {
+        QString::from(PREFILL.get().map_or("", String::as_str))
+    }
+
     pub fn send_capture(&self, thought: &QString) -> QString {
         QString::from(
             &deliver_capture(&thought.to_string())
@@ -394,12 +606,116 @@ impl qobject::Fili {
         QString::from(&links::people(&prefix.to_string()))
     }
 
+    pub fn contacts(&self, kind: &QString, query: &QString) -> QString {
+        QString::from(&links::contacts(&kind.to_string(), &query.to_string()))
+    }
+
     pub fn open_person(&self, link: &QString) {
         links::open_person(&link.to_string());
     }
 
     pub fn open_day(&self, day: &QString) {
         links::open_day(&day.to_string());
+    }
+
+    pub fn inserts(&self) -> QString {
+        QString::from(&insert::entries().to_string())
+    }
+
+    pub fn request_card(self: Pin<&mut Self>, target: &QString) {
+        let target = target.to_string();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let card = crate::cards::card(&target).to_string();
+            let _ = qt.queue(move |f| f.card_ready(&QString::from(&target), &QString::from(&card)));
+        });
+    }
+
+    pub fn request_preview(self: Pin<&mut Self>, key: &QString, path: &QString, page: i32) {
+        let (key, path) = (key.to_string(), PathBuf::from(path.to_string()));
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let file = crate::cards::preview(&path, page.max(0) as u32)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let _ = qt.queue(move |f| f.preview_ready(&QString::from(&key), &QString::from(&file)));
+        });
+    }
+
+    pub fn request_rows(
+        self: Pin<&mut Self>,
+        root: &QString,
+        source: &QString,
+        query: &QString,
+        ticket: i32,
+    ) {
+        let root = PathBuf::from(root.to_string());
+        let (source, query) = (source.to_string(), query.to_string());
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let rows = insert::rows(&root, &source, &query).to_string();
+            let _ = qt.queue(move |f| f.rows_ready(ticket, &QString::from(&rows)));
+        });
+    }
+
+    pub fn attach(
+        self: Pin<&mut Self>,
+        root: &QString,
+        note: &QString,
+        urls: &QString,
+        page: bool,
+        ticket: i32,
+    ) {
+        let (root, note) = (
+            PathBuf::from(root.to_string()),
+            PathBuf::from(note.to_string()),
+        );
+        let urls: Vec<String> = serde_json::from_str(&urls.to_string()).unwrap_or_default();
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let mut lines = Vec::new();
+            let mut error = None;
+            if urls.is_empty() {
+                match attach::paste_image(&root, &note, &vault::moment()) {
+                    Some(Ok(line)) => lines.push(line),
+                    Some(Err(e)) => error = Some(e.to_string()),
+                    None => {}
+                }
+            }
+            for url in &urls {
+                match attach::import(&root, &note, &attach::path_of(url), page) {
+                    Ok(line) => lines.push(line),
+                    Err(e) => error = Some(e.to_string()),
+                }
+            }
+            let error = error
+                .map(|e| format!("{}: {e}", i18n::tr("The file could not be added")))
+                .unwrap_or_default();
+            let lines = lines.join("\n");
+            let _ = qt
+                .queue(move |f| f.attached(ticket, &QString::from(&lines), &QString::from(&error)));
+        });
+    }
+
+    pub fn file_of(&self, root: &QString, note: &QString, target: &QString) -> QString {
+        let found = attach::resolve(
+            &PathBuf::from(root.to_string()),
+            &PathBuf::from(note.to_string()),
+            &target.to_string(),
+        );
+        QString::from(
+            &found
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn open_file(&self, path: &QString, page: i32) {
+        insert::open_file(&path.to_string(), page.max(0) as u32);
+    }
+
+    pub fn open_app_link(&self, target: &QString) -> bool {
+        insert::open_link(&target.to_string())
     }
 
     pub fn add_reminder(&self, when: &QString, title: &QString, note: &QString) -> QString {
@@ -410,6 +726,100 @@ impl qobject::Fili {
                 .map(|e| i18n::tr(&e).to_string())
                 .unwrap_or_default(),
         )
+    }
+
+    pub fn contact_of(&self, value: &QString) -> QString {
+        QString::from(&links::contact_of(&value.to_string()))
+    }
+
+    pub fn person_of(&self, name: &QString) -> QString {
+        QString::from(&links::person_of(&name.to_string()))
+    }
+
+    pub fn create_contact(&self, kind: &QString, value: &QString) -> QString {
+        let result = links::create_contact(&kind.to_string(), &value.to_string());
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn open_contact(&self, uid: &QString) {
+        links::open_contact(&uid.to_string());
+    }
+
+    pub fn sync_date(&self, note: &QString, key: &QString, when: &QString) -> QString {
+        let vault = vault_root().display().to_string();
+        let result = links::sync_date(
+            &note.to_string(),
+            &vault,
+            &key.to_string(),
+            &when.to_string(),
+        );
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn export_note(&self, note: &QString, dest: &QString, replace: bool) -> QString {
+        let (note, dest) = (note.to_string(), dest.to_string());
+        let result = crate::export::export(note.as_ref(), dest.as_ref(), replace);
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn print_note(&self, note: &QString) -> QString {
+        let result = crate::export::print(note.to_string().as_ref());
+        QString::from(
+            &result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn share_protocols(self: Pin<&mut Self>) {
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = share_list(&["protocols", "--apps"]);
+            let _ = qt.queue(move |mut f| f.as_mut().share_protocols_ready(&QString::from(&json)));
+        });
+    }
+
+    pub fn share_peers(self: Pin<&mut Self>, proto: &QString, tag: &QString) {
+        let (proto, tag) = (proto.to_string(), tag.to_string());
+        let qt = self.qt_thread();
+        std::thread::spawn(move || {
+            let json = share_list(&["peers", &proto]);
+            let _ = qt.queue(move |mut f| {
+                f.as_mut().share_peers_ready(
+                    &QString::from(&proto),
+                    &QString::from(&tag),
+                    &QString::from(&json),
+                )
+            });
+        });
+    }
+
+    pub fn share_send(&self, proto: &QString, id: &QString, name: &QString, paths: &QString) {
+        let mut command = Command::new("fili-share");
+        command.args([
+            "send-files",
+            &proto.to_string(),
+            &id.to_string(),
+            &name.to_string(),
+        ]);
+        command.args(paths.to_string().lines());
+        spawn_and_wait(command.process_group(0));
     }
 
     pub fn open_capture(&self) {
@@ -527,6 +937,10 @@ impl qobject::Fili {
         spawn_and_wait(Command::new("xdg-open").arg(path));
     }
 
+    pub fn start_at_end(&self) -> bool {
+        args().iter().any(|a| a == "--end")
+    }
+
     pub fn start_file(&self) -> QString {
         QString::from(&start_file_of(&args()))
     }
@@ -595,6 +1009,8 @@ fn daily_settings() -> (String, String) {
     )
 }
 
+pub static PREFILL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
 fn capture_into(vault: &vault::Vault, thought: &str) -> Result<PathBuf, String> {
     let (folder, template) = daily_settings();
     vault.capture(
@@ -627,6 +1043,59 @@ pub fn deliver_capture(thought: &str) -> Result<(), String> {
     capture_into(&vault, thought)
         .map(|_| ())
         .map_err(|e| i18n::tr(&e).to_string())
+}
+
+/// A capture the user then sees: the open window shows the note of the day and takes the focus, else a new window opens on
+/// it. Either way the cursor is after what was added, and this returns at once (the caller may be waiting).
+pub fn capture_and_show(thought: &str) -> Result<(), String> {
+    if let Some(pid) = crate::ctl::windows().first().copied() {
+        deliver_capture(thought)?;
+        crate::ctl::client(&[
+            "--pid".into(),
+            pid.to_string(),
+            "action".into(),
+            "today".into(),
+        ])?;
+        crate::window::focus_pid(pid);
+        return Ok(());
+    }
+    if thought.trim().is_empty() {
+        return Err(i18n::tr("nothing to capture").to_string());
+    }
+    let mut vault = vault::Vault::new(vault_root());
+    vault.scan();
+    let path = capture_into(&vault, thought).map_err(|e| i18n::tr(&e).to_string())?;
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    // A process group of its own: the window outlives who asked for it
+    quiet(Command::new(exe).arg("--end").arg(path).process_group(0))
+        .spawn()
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// The error of a command, translated; empty when done
+fn error_text(result: Result<(), String>) -> QString {
+    QString::from(
+        &result
+            .err()
+            .map(|e| i18n::tr(&e).to_string())
+            .unwrap_or_default(),
+    )
+}
+
+/// A list `fili-share` answers with, empty without it
+fn share_list(args: &[&str]) -> String {
+    Command::new("fili-share")
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map_or_else(
+            || "[]".to_string(),
+            |o| String::from_utf8_lossy(&o.stdout).into_owned(),
+        )
 }
 
 /// A program started and left to itself, reaped when it ends
@@ -702,6 +1171,45 @@ impl qobject::Vault {
 
     pub fn tags(&self) -> QString {
         counts(self.vault.tags())
+    }
+
+    pub fn insert_rows(&self, trigger: &QString, query: &QString) -> QString {
+        let (trigger, query) = (trigger.to_string(), query.to_string());
+        let rows: Vec<serde_json::Value> = match trigger.as_str() {
+            "#" => {
+                let typed = query.to_lowercase();
+                let mut tags: Vec<(String, usize)> = self
+                    .vault
+                    .tags()
+                    .into_iter()
+                    .filter(|(t, _)| t.to_lowercase().contains(&typed))
+                    .collect();
+                // The most used first, those that start with what is typed before the others
+                tags.sort_by_key(|(t, n)| (!t.to_lowercase().starts_with(&typed), usize::MAX - n));
+                tags.into_iter()
+                    .take(12)
+                    .map(|(t, n)| {
+                        serde_json::json!({ "label": format!("#{t}"), "hint": n.to_string(), "insert": format!("#{t}") })
+                    })
+                    .collect()
+            }
+            "heading" => {
+                let (note, typed) = query.split_once('#').unwrap_or((&query, ""));
+                let typed = typed.to_lowercase();
+                self.vault
+                    .find(note)
+                    .and_then(|m| std::fs::read_to_string(self.vault.root.join(&m.path)).ok())
+                    .map(|text| vault::headings(&text))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|h| h.to_lowercase().contains(&typed))
+                    .take(30)
+                    .map(|h| serde_json::json!({ "label": h, "insert": h }))
+                    .collect()
+            }
+            _ => Vec::new(),
+        };
+        QString::from(&serde_json::Value::from(rows).to_string())
     }
 
     pub fn titles(&self) -> QString {
@@ -798,6 +1306,193 @@ impl qobject::Vault {
             ),
             Err(e) => path_answer(Err(e)),
         }
+    }
+
+    pub fn create_folder(mut self: Pin<&mut Self>, parent: &QString, name: &QString) -> QString {
+        let result = self
+            .vault
+            .create_folder(&parent.to_string(), &name.to_string());
+        self.as_mut().rust_mut().vault.scan();
+        let v = match result {
+            Ok(folder) => serde_json::json!({ "folder": folder }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&v.to_string())
+    }
+
+    pub fn move_note(self: Pin<&mut Self>, path: &QString, folder: &QString) -> QString {
+        let result = self.vault.move_note(&path.to_string(), &folder.to_string());
+        self.changed(result)
+    }
+
+    pub fn views(&self) -> QString {
+        let list: Vec<serde_json::Value> = self
+            .vault
+            .views()
+            .into_iter()
+            .map(|(rel, name)| serde_json::json!({ "rel": rel, "name": name }))
+            .collect();
+        QString::from(&serde_json::Value::from(list).to_string())
+    }
+
+    pub fn table(&self, rel: &QString, query: &QString) -> QString {
+        let out = match self.vault.table(&rel.to_string(), &query.to_string()) {
+            Ok(t) => serde_json::to_string(&t).unwrap_or_default(),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }).to_string(),
+        };
+        QString::from(&out)
+    }
+
+    pub fn view_def(&self, rel: &QString) -> QString {
+        let out = match self.vault.view_def(&rel.to_string()) {
+            Ok((def, editable)) => serde_json::json!({ "def": def, "editable": editable }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&out.to_string())
+    }
+
+    pub fn count(&self, def: &QString) -> i32 {
+        let def = serde_json::from_str(&def.to_string()).unwrap_or_default();
+        self.vault.count(&def) as i32
+    }
+
+    pub fn properties(&self) -> QString {
+        QString::from(&serde_json::to_string(&self.vault.properties()).unwrap_or_default())
+    }
+
+    pub fn save_view(
+        mut self: Pin<&mut Self>,
+        rel: &QString,
+        name: &QString,
+        def: &QString,
+    ) -> QString {
+        let result = serde_json::from_str(&def.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|def| {
+                self.vault
+                    .save_view(&rel.to_string(), &name.to_string(), &def)
+            });
+        self.as_mut().rust_mut().vault.scan();
+        let v = match result {
+            Ok(view) => serde_json::json!({ "view": view }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&v.to_string())
+    }
+
+    pub fn arrange_view(
+        &self,
+        rel: &QString,
+        order: &QString,
+        sort: &QString,
+        descending: bool,
+    ) -> QString {
+        let order = serde_json::from_str(&order.to_string()).unwrap_or_default();
+        let sort = sort.to_string();
+        let sort = (!sort.is_empty()).then_some((sort, descending));
+        let result = self.vault.arrange_view(&rel.to_string(), order, sort);
+        error_text(result)
+    }
+
+    pub fn set_property(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        key: &QString,
+        kind: &QString,
+        value: &QString,
+    ) -> QString {
+        let result = self.vault.set_property(
+            &path.to_string(),
+            &key.to_string(),
+            &kind.to_string(),
+            &value.to_string(),
+        );
+        self.as_mut().rust_mut().vault.scan();
+        error_text(result)
+    }
+
+    pub fn new_in_view(self: Pin<&mut Self>, rel: &QString) -> QString {
+        let result = self.vault.new_in_view(&rel.to_string());
+        self.changed(result)
+    }
+
+    pub fn trashed(&self) -> QString {
+        let list = trash::list(&self.vault.root);
+        QString::from(&serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()))
+    }
+
+    pub fn restore(self: Pin<&mut Self>, id: &QString) -> QString {
+        let result = trash::restore(&self.vault.root, &id.to_string());
+        self.changed(result)
+    }
+
+    pub fn delete_trashed(&self, id: &QString) -> QString {
+        error_text(trash::delete(&self.vault.root, &id.to_string()))
+    }
+
+    pub fn empty_trash(&self) -> QString {
+        error_text(trash::empty(&self.vault.root))
+    }
+
+    pub fn rename_folder(mut self: Pin<&mut Self>, folder: &QString, name: &QString) -> QString {
+        let (folder, name) = (folder.to_string(), name.to_string());
+        let v = match self.as_mut().rust_mut().vault.rename_folder(&folder, &name) {
+            Ok(folder) => serde_json::json!({ "folder": folder }),
+            Err(e) => serde_json::json!({ "error": i18n::tr(&e) }),
+        };
+        QString::from(&v.to_string())
+    }
+
+    pub fn filter_view(&self, rel: &QString, conditions: &QString) -> QString {
+        let result = serde_json::from_str(&conditions.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|c| self.vault.filter_view(&rel.to_string(), c));
+        error_text(result)
+    }
+
+    pub fn schema(&self) -> QString {
+        QString::from(&serde_json::to_string(&self.vault.schema()).unwrap_or_else(|_| "{}".into()))
+    }
+
+    pub fn set_type(&self, key: &QString, kind: &QString) -> QString {
+        error_text(schema::set_type(
+            &self.vault.root,
+            &key.to_string(),
+            &kind.to_string(),
+        ))
+    }
+
+    pub fn set_option(&self, key: &QString, name: &QString, color: &QString) -> QString {
+        error_text(schema::set_option(
+            &self.vault.root,
+            &key.to_string(),
+            &name.to_string(),
+            &color.to_string(),
+        ))
+    }
+
+    pub fn remove_option(&self, key: &QString, name: &QString) -> QString {
+        error_text(schema::remove_option(
+            &self.vault.root,
+            &key.to_string(),
+            &name.to_string(),
+        ))
+    }
+
+    pub fn set_items(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        key: &QString,
+        items: &QString,
+    ) -> QString {
+        let result = serde_json::from_str::<Vec<String>>(&items.to_string())
+            .map_err(|e| e.to_string())
+            .and_then(|items| {
+                self.vault
+                    .set_items(&path.to_string(), &key.to_string(), &items)
+            });
+        self.as_mut().rust_mut().vault.scan();
+        error_text(result)
     }
 
     pub fn trash_note(mut self: Pin<&mut Self>, path: &QString) -> QString {

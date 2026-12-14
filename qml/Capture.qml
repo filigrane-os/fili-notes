@@ -53,6 +53,11 @@ ApplicationWindow {
                 contentHeight: field.height
                 TextEdit {
                     id: field
+                    // The selection proposed, the cursor above it for a word of one's own
+                    Component.onCompleted: {
+                        text = Fili.capturePrefill();
+                        cursorPosition = 0;
+                    }
                     width: flick.width
                     height: Math.max(flick.height, contentHeight)
                     focus: true

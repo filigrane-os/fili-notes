@@ -24,7 +24,7 @@ The fields above a note are its properties (the front matter Obsidian reads): ad
 
 ## Text
 
-**Bold**, *italic*, ~~struck~~, ==highlighted==, `inline code`, a [web link](https://voidlinux.org) and a #welcome tag. In the block you are writing, the marks stay visible, greyed, and the style applies as you type.
+**Bold**, *italic*, ~~struck~~, ==highlighted==, `inline code`, a [web link](https://voidlinux.org) and a #welcome tag. In the block you are writing, the marks stay visible, greyed, and the style applies as you type. Select some text and a bar comes over it: turn the block into another kind, bold, italic, strike, highlight, code, link, change the case or clear the formatting.
 
 ## Lists and tasks
 
@@ -48,7 +48,7 @@ fili-notes ctl state          # the note shown
 fili-notes ctl action today   # today's note
 ```
 
-Tables are kept and edited as Markdown:
+Tables are grids you type in: Tab and Enter move from cell to cell (at the last one they add a row), *+* at the right and at the bottom add a column and a row, right click a cell (or click the handle of a row or column) to insert, move, sort, align or delete. Drag over cells, or Shift+click, to select them, then merge them or give them a background. *Table* in the `/` menu makes a new one. The file stays plain Markdown (merges and backgrounds in a comment above the table):
 
 | Block | Typed as |
 |---|---|
@@ -57,11 +57,22 @@ Tables are kept and edited as Markdown:
 
 ---
 
+## Links, pictures and files
+
+- Ctrl+K, `/web` or the bar over a selection makes a web link; an address pasted over words does too
+- `/image`, `/audio`, `/video`, `/file` and `/pdf` choose a file. It is copied into `attachments/` (or the folder Obsidian is set to), as are the files you drop and a picture you paste
+- A line that is only `![[photo.png]]` shows the picture; a video or a PDF shows a preview. Drag the corner to resize, or write the size: `![[photo.png|300]]`, `![[clip.mp4|480x270]]`
+- The play button plays audio and video in the note; a click elsewhere opens them (videos in Cinema). Click beside to edit the line. `![[report.pdf#page=3]]` shows and opens that page. A picture on the web is fetched only when you click it
+- Right click a picture, a video, a PDF or a card: **Float Left** or **Float Right**, and the next blocks run beside it. Drag its corner to change its width
+- A link alone on its line to an event, a person or a conversation is a card
+- `/event`, `/contact` and `/conversation` link a thing of Agenda, Rolodex or Conversations; after `@`, type to find events, conversations and files too
+- `#` suggests the tags you already use
+
 ## Links between notes
 
 Type two opening brackets to link a note: its name is suggested. A link to a note that does not exist yet creates it: try [[My first note]]. At the bottom of a note, **Mentioned in** lists the notes that link to it.
 
-Renaming a note updates the links that lead to it.
+Add `#` after the name of a note inside the brackets to link one of its headings. Renaming a note updates the links that lead to it.
 
 ## Pins, templates, capture
 
@@ -69,16 +80,36 @@ Renaming a note updates the links that lead to it.
 - Put notes in a `Templates` folder, then *New from Template* (Ctrl+Shift+N). In a template, `{{title}}`, `{{date}}` and `{{time}}` are filled in. A note named `Daily` there starts each daily note
 - *Capture a Thought* opens a small field whose text is added to today's note. From a terminal or a keyboard shortcut: `fili-notes capture`, or `fili-notes capture buy bread`
 
+## Folders, blocks, sharing
+
+- *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note
+- Select blocks (drag across them, or Esc then Shift+arrows), then press `/` or right click to turn them, merged into one, into something else
+- Right click the text for copy, formats, links and *Turn Into*; click the type of a property to change it
+- *Views* in the sidebar are tables of notes. *New View* asks for their folders, tags and filters on properties
+- In a view, click a cell to change it and a title to open the note; *New* adds a note that fits the view
+- A view can also be shown as a *Board* (one column per status; drag a card to change its status) or as a *Chart* counting notes by a property
+- Click a column to sort; drag its header to move it; right click it to filter, change its type, move or hide it
+- *Filter* on a column adds a condition to the bar above the table, as *+ Filter* does; click a condition to change or remove it
+- A property can be a select, multi-select, status, date, number, checkbox, link, e-mail, phone, person or files: the values of lists are coloured, and a click on one picks, creates or recolours them
+- *Export* writes the note as a web page, Markdown or plain text, without its properties and `%% comments %%` (the Markdown copy keeps everything)
+- *Share* sends the note's file as it is, properties included
+
 ## People, days, files
 
 - Type `@` then a name to mention someone of your address book (Rolodex). A click on the mention shows them
 - Type `@today`, `@tomorrow`, a weekday or `@2026-12-10` for a date. A click on a date opens Agenda
 - In a line with a date (and a time, if you like), *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda
 - Drop files from Casier on a note: they become links that open them
+- In Facteur, *Copy Message Link* (or *Add to Note*) gives a link to a mail (*Add to Note* also shows it here, in today's note). A click on it shows the mail, wherever it was filed since
+
+## From any application
+
+Select some text (or files in Casier), then *Add to Note* in the application menu of the bar: the capture window proposes it with its source, and Enter keeps it in today's note.
 
 ## Finding your way
 
-- The sidebar shows all notes, today's note, your folders and your tags
+- The sidebar shows all notes, today's note, your folders and your tags; right click a row for its commands (rename a folder, new view of a tag…)
+- *Trash* restores what was thrown away; right click to delete for good, or *Empty Trash* (this cannot be undone)
 - The field at the top of the list filters the notes shown; the search of the header reads their whole text
 - The chevrons of the header go back and forward through the notes you visited
 - The title at the top of a note renames its file
@@ -96,7 +127,8 @@ Notes
 - Ctrl+;: add a property
 - Ctrl+Shift+R: add a reminder from the date of the line
 - F2: rename the note
-- Delete: move to the trash, when the list has the focus
+- Ctrl+P: print the note
+- Delete: move to the trash, when the list has the focus. *Trash*, in the sidebar, puts a note back
 - Ctrl+W: close the window
 
 Moving around
@@ -110,7 +142,7 @@ Moving around
 
 Writing
 
-- Ctrl+B: bold. Ctrl+I: italic. Ctrl+E: inline code
+- Ctrl+B: bold. Ctrl+I: italic. Ctrl+E: inline code (again to remove it)
 - Ctrl+Z: undo. Ctrl+Shift+Z: redo
 - Ctrl+Shift+Up and Ctrl+Shift+Down: move the block
 - Esc: select the block, then Shift+Up or Down to extend
