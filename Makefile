@@ -50,7 +50,7 @@ uninstall:
 	rm -f $(DESTDIR)$(DATADIR)/applications/fili-notes.desktop
 	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes.svg
 	rm -rf $(DESTDIR)$(DATADIR)/licenses/fili-notes
-	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-notes.md
+	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-notes.md $(DESTDIR)$(DATADIR)/filigrane/shell/firewall/fili-notes.toml
 
 dev:
 	$(CARGO) build --profile fast
