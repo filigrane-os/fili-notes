@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
 
+- Fixed: a picture, video or card floated beside the text no longer sets off a binding loop when a block above the view grows (fili-ui 0.40.1).
 - Opening a file that is not a Markdown note says so in the footer instead of doing nothing.
 
 ## 0.9.0
