@@ -56,6 +56,20 @@ pub mod qobject {
         // What the "/" menu offers to insert, JSON [{id, label, pick}]
         #[qinvokable]
         fn inserts(self: &Fili) -> QString;
+        // The text of a task with a date field ("due", "scheduled", "done") set to `day`, or taken out when it is ""
+        #[qinvokable]
+        #[cxx_name = "taskWithDate"]
+        fn task_with_date(self: &Fili, text: &QString, field: &QString, day: &QString) -> QString;
+        // The day of today and the day `days` from it, "YYYY-MM-DD"
+        #[qinvokable]
+        fn today(self: &Fili) -> QString;
+        #[qinvokable]
+        #[cxx_name = "dayAfter"]
+        fn day_after(self: &Fili, days: i32) -> QString;
+        // The metadata of the text of a task (tasks.rs Fields), JSON
+        #[qinvokable]
+        #[cxx_name = "taskFields"]
+        fn task_fields(self: &Fili, text: &QString) -> QString;
         // The rows of a source of the editor, found aside: rowsReady(ticket, JSON [{group, label, hint, insert}])
         #[qinvokable]
         #[cxx_name = "requestRows"]
@@ -282,6 +296,21 @@ pub mod qobject {
         // The notes with a link to this one: JSON of Meta
         #[qinvokable]
         fn backlinks(self: &Vault, path: &QString) -> QString;
+        // The tasks of every note (the templates aside) that match a search, by group then date:
+        // JSON [Task + {path, rel, note, group}] (tasks.rs)
+        #[qinvokable]
+        fn tasks(self: &Vault, query: &QString) -> QString;
+        // A task of a note that no editor has open, ticked or unticked in its file (its done date with it), if its
+        // block still has this text: the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "toggleTask"]
+        fn toggle_task(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            block: i32,
+            text: &QString,
+            done: bool,
+        ) -> QString;
         // A new note, the note of today, the note a link names (made when missing): JSON {"path"} or {"error"}
         #[qinvokable]
         fn create(self: Pin<&mut Vault>, folder: &QString) -> QString;
@@ -433,7 +462,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{attach, i18n, insert, links, logs, schema, state, theme, trash, vault, window};
+use crate::{attach, i18n, insert, links, logs, schema, state, tasks, theme, trash, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -637,6 +666,32 @@ impl qobject::Fili {
 
     pub fn inserts(&self) -> QString {
         QString::from(&insert::entries().to_string())
+    }
+
+    pub fn task_with_date(&self, text: &QString, field: &QString, day: &QString) -> QString {
+        let marker = match field.to_string().as_str() {
+            "scheduled" => tasks::SCHEDULED,
+            "start" => tasks::START,
+            "done" => tasks::DONE,
+            _ => tasks::DUE,
+        };
+        QString::from(&tasks::with_date(
+            &text.to_string(),
+            marker,
+            &day.to_string(),
+        ))
+    }
+
+    pub fn today(&self) -> QString {
+        QString::from(&vault::today())
+    }
+
+    pub fn day_after(&self, days: i32) -> QString {
+        QString::from(&vault::day_after(days as i64))
+    }
+
+    pub fn task_fields(&self, text: &QString) -> QString {
+        QString::from(&serde_json::to_string(&tasks::fields(&text.to_string())).unwrap_or_default())
     }
 
     pub fn request_card(self: Pin<&mut Self>, target: &QString) {
@@ -1275,6 +1330,34 @@ impl qobject::Vault {
         QString::from(&serde_json::to_string(&list).unwrap_or_default())
     }
 
+    pub fn tasks(&self, query: &QString) -> QString {
+        QString::from(&tasks_json(&self.vault, &query.to_string()).to_string())
+    }
+
+    pub fn toggle_task(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        block: i32,
+        text: &QString,
+        done: bool,
+    ) -> QString {
+        let result = tasks::toggle(
+            &PathBuf::from(path.to_string()),
+            block.max(0) as usize,
+            &text.to_string(),
+            done,
+            &vault::today(),
+        );
+        self.as_mut().rust_mut().vault.scan();
+        QString::from(
+            result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default()
+                .as_str(),
+        )
+    }
+
     pub fn create(self: Pin<&mut Self>, folder: &QString) -> QString {
         let result = self.vault.create(&folder.to_string(), i18n::tr("Untitled"));
         self.changed(result)
@@ -1558,4 +1641,57 @@ impl qobject::Vault {
         };
         QString::from(&error)
     }
+}
+
+/// The tasks of the vault for the Tasks view and `ctl tasks`: the open ones by group (overdue, today, upcoming, no date)
+/// then day, priority and note, the done ones last, the most recently done first. A search keeps the tasks whose
+/// text or note name has all its words. The notes of the templates folder are left out.
+pub fn tasks_json(vault: &vault::Vault, query: &str) -> serde_json::Value {
+    let today = vault::today();
+    let templates = templates_folder();
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let order = |g: &str| {
+        ["overdue", "today", "upcoming", "none", "done"]
+            .iter()
+            .position(|x| *x == g)
+            .unwrap_or(5)
+    };
+    let mut rows: Vec<(&vault::Meta, &tasks::Task, &'static str)> = vault
+        .notes()
+        .iter()
+        .filter(|m| templates.is_empty() || !m.folder.eq_ignore_ascii_case(&templates))
+        .flat_map(|m| m.tasks.iter().map(move |t| (m, t)))
+        .filter(|(m, t)| {
+            let text = format!("{} {}", t.text, m.title).to_lowercase();
+            words.iter().all(|w| text.contains(w.as_str()))
+        })
+        .map(|(m, t)| (m, t, tasks::group(t, &today)))
+        .collect();
+    rows.sort_by(|a, b| {
+        let (ga, gb) = (order(a.2), order(b.2));
+        ga.cmp(&gb).then_with(|| {
+            if a.2 == "done" {
+                b.1.fields.done_date.cmp(&a.1.fields.done_date)
+            } else {
+                tasks::when(a.1)
+                    .cmp(tasks::when(b.1))
+                    .then(tasks::rank(&a.1.fields.priority).cmp(&tasks::rank(&b.1.fields.priority)))
+            }
+            .then_with(|| a.0.title.to_lowercase().cmp(&b.0.title.to_lowercase()))
+            .then(a.1.line.cmp(&b.1.line))
+        })
+    });
+    rows.into_iter()
+        .map(|(m, t, g)| {
+            let mut v = serde_json::to_value(t).unwrap_or_default();
+            if let Some(o) = v.as_object_mut() {
+                o.insert("path".into(), m.path.clone().into());
+                o.insert("rel".into(), m.rel.clone().into());
+                o.insert("note".into(), m.title.clone().into());
+                o.insert("group".into(), g.into());
+            }
+            v
+        })
+        .collect::<Vec<_>>()
+        .into()
 }

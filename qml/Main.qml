@@ -185,6 +185,8 @@ ApplicationWindow {
     property var views: []
     // The notes of the vault in the trash, which takes the place of the list and of the note as a view does
     readonly property bool inTrash: filter === "trash"
+    // The tasks of every note (TasksView), in the place of the list
+    readonly property bool inTasks: filter === "tasks"
     property var trashed: []
     readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, ordered: false, conditions: [] })
     property var tableData: noTable
@@ -213,7 +215,7 @@ ApplicationWindow {
     }
     // A note is on screen: what its commands act on
     function has() { return note !== "" && !inView && !inTrash; }
-    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inTrash ? Fili.tr("Trash") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
+    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inTrash ? Fili.tr("Trash") : inTasks ? Fili.tr("Tasks") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
     function countText(n) { return n === 1 ? Fili.tr("1 note") : Fili.tr("%1 notes").replace("%1", n); }
 
     // The folder again, then everything shown from it
@@ -230,7 +232,7 @@ ApplicationWindow {
         trashed = JSON.parse(vault.trashed());
         readSchema();
         // A folder, a tag or a view that is gone
-        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !inTrash && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
+        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !inTrash && !inTasks && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
             filter = "";
         if (inView)
             readTable();
@@ -244,6 +246,8 @@ ApplicationWindow {
             p.editor.backlinks = p.note !== "" ? JSON.parse(vault.backlinks(p.note)) : [];
         }
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
+        if (inTasks)
+            tasksView_.reload();
     }
     onQueryChanged: {
         if (inView)
@@ -270,6 +274,8 @@ ApplicationWindow {
                 trashView_.reset();
         } else {
             notes = JSON.parse(vault.view(query, filter));
+            if (inTasks)
+                tasksView_.reload();
         }
         list.positionViewAtBeginning();
     }
@@ -445,6 +451,7 @@ ApplicationWindow {
     // The pane whose tools show (the one under the pointer); kept while its pane is being moved
     property var toolsPane: null
     function hoverAt(x, y) {
+        pointer = Qt.point(x, y);
         if (paneDrag !== null || paneTools.dragging)
             return;
         const at = x < 0 ? null : split.paneAt(x, y, false);
@@ -453,6 +460,8 @@ ApplicationWindow {
     // Panes moved with the mouse, by the grip of their tools: let go on a side of another pane, the two share its place;
     // in its middle, they exchange places. `paneDrag` is the pane carried (null: none), `dropAt` the target meanwhile
     property var paneDrag: null
+    // Where the pointer was last seen over the panes (page coordinates)
+    property point pointer: Qt.point(-1, -1)
     property var dropAt: null
     property point dragPoint: Qt.point(0, 0)
     function paneDropAt(v, x, y) {
@@ -1041,6 +1050,8 @@ ApplicationWindow {
 
     // A reminder in Agenda from the dated line the cursor is in
     function remind() {
+        if (remindTask(editor, editor.current))
+            return;
         const line = editor.datedLine();
         if (!line) {
             notice = Fili.tr("Put the cursor in a line with a date, such as 2026-12-10 14:00");
@@ -1051,6 +1062,26 @@ ApplicationWindow {
             problem = error;
         else
             notice = Fili.tr("Reminder added in Agenda: %1").replace("%1", line.day + " " + line.time);
+    }
+
+    // A reminder for a task with a due date (block `i` of `ed`), at 09:00 that day; false when it is not one
+    function remindTask(ed, i) {
+        const b = i >= 0 && i < ed.model.count ? ed.model.get(i) : null;
+        const f = b && b.kind === "todo" ? JSON.parse(Fili.taskFields(b.text)) : null;
+        if (!f || f.due === "")
+            return false;
+        const name = ed.path.split("/").pop().replace(/\.md$/, "");
+        const error = Fili.addReminder(f.due + " 09:00", f.description || name, "Carnet: [[" + name + "]]", ed.path);
+        if (error !== "")
+            problem = error;
+        else
+            notice = Fili.tr("Reminder added in Agenda: %1").replace("%1", f.due + " 09:00");
+        return true;
+    }
+    // The due date of the block the cursor is in, chosen on a calendar
+    function askDue() {
+        showView("blocks");
+        duePicker.ask(editor, Math.max(0, editor.current), null);
     }
 
     function step(n) {
@@ -1127,6 +1158,20 @@ ApplicationWindow {
         }
     }
 
+    function taskMenu(task, at) {
+        const p = scene.mapFromItem(null, at.x, at.y);
+        taskMenu_.task = task;
+        taskMenu_.open(p.x, p.y, [
+            { id: "open", label: Fili.tr("Open Note") },
+            { id: "due", label: Fili.tr("Due Date…"), hint: "Ctrl+Shift+T" },
+            { separator: true },
+            { id: "agenda", label: Fili.tr("Show in Agenda"), enabled: task.due !== "" },
+            { id: "remind", label: Fili.tr("Add Reminder"), enabled: task.due !== "" && !task.done }
+        ]);
+    }
+    // The pointer over the panes, in window coordinates
+    function pointerInWindow() { return page.mapToItem(null, pointer.x, pointer.y); }
+
     // ---- Commands: the menu of the fili-bar and the assistant (fili-notes ctl) ------------------------------------
     readonly property var actions: ({
         "about": { on: () => true, run: () => aboutCard.show() },
@@ -1167,9 +1212,11 @@ ApplicationWindow {
         "turn-code": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("code") },
         "trash-note": { on: () => win.has(), run: () => win.trash() },
         "show-trash": { on: () => true, run: () => win.setFilter("trash") },
+        "show-tasks": { on: () => true, run: () => win.setFilter("tasks") },
+        "due-date": { on: () => win.has() && win.view === "blocks", run: () => win.askDue() },
         "restore-note": { on: () => win.inTrash && trashView_.chosen !== "", run: () => win.restore(trashView_.chosen) },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
-        "filter": { on: () => win.listShown && !win.inView && !win.inTrash, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
+        "filter": { on: () => win.listShown && !win.inView && !win.inTrash && !win.inTasks, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
         "tour": { on: () => true, run: () => { search.text = ""; win.setFilter(""); win.openAnswer(vault.tour()); } },
         "refresh": { on: () => true, run: () => { win.refreshWhere(p => true); win.rescan(); } },
         "show-all": { on: () => true, run: () => win.setFilter("") },
@@ -1208,6 +1255,18 @@ ApplicationWindow {
         "window-actions": { on: () => win.windowButtons, run: () => windowPanel.visible ? windowPanel.close() : windowPanel.open() },
         "close": { on: () => true, run: () => win.closeCurrent() }
     })
+    // `ctl toggle-task LINE FILE`: the task on that line of the note (as `ctl tasks` lists it) ticked or unticked
+    function toggleTaskAt(arg) {
+        const m = arg.match(/^(\d+) (.+)$/);
+        if (!m)
+            return { ok: false, error: "usage: toggle-task LINE FILE" };
+        saveWhere(p => p === m[2]);
+        rescan();
+        const t = JSON.parse(vault.tasks("")).find(t => t.path === m[2] && t.line === +m[1]);
+        if (!t)
+            return { ok: false, error: "no task on line " + m[1] + " of " + m[2] };
+        return tasksView_.toggle(t, !t.done) ? { ok: true, done: !t.done } : { ok: false, error: problem };
+    }
     function runAction(name, rest) {
         const a = actions[name];
         if (!a)
@@ -1241,6 +1300,10 @@ ApplicationWindow {
                 if (!arg.endsWith(".md"))
                     win.refuse(arg);
                 answer = arg.endsWith(".md") && FiliMarkdown.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
+            } else if (verb === "tasks") {
+                answer = { ok: true, tasks: JSON.parse(vault.tasks(arg)) };
+            } else if (verb === "toggle-task") {
+                answer = win.toggleTaskAt(arg);
             } else
                 answer = { ok: false, error: "unknown command: " + verb };
             Fili.reply(id, JSON.stringify(answer));
@@ -1266,6 +1329,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+F"; onActivated: win.runAction("filter") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("show-all") }
+    Shortcut { sequence: "Ctrl+2"; onActivated: win.runAction("show-tasks") }
+    Shortcut { sequence: "Ctrl+Shift+T"; onActivated: win.runAction("due-date") }
     Shortcut { sequence: "Alt+Left"; onActivated: win.runAction("back") }
     Shortcut { sequence: "Alt+Right"; onActivated: win.runAction("forward") }
     Shortcut { sequence: "Alt+Down"; onActivated: win.runAction("next-note") }
@@ -1455,6 +1520,14 @@ ApplicationWindow {
                     acceptedButtons: Qt.RightButton
                     onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [{ id: "today", label: Fili.tr("Open Today's Note"), hint: "Ctrl+T" }])
                 }
+            }
+            FiliSidebarRow {
+                width: parent.width
+                label: Fili.tr("Tasks")
+                iconName: "square-check"
+                count: tasksView_.open > 0 ? String(tasksView_.open) : ""
+                selected: win.inTasks
+                onClicked: win.setFilter("tasks")
             }
             // The pinned notes; a note dragged from the list onto the section is pinned
             FiliSidebarSection {
@@ -1767,12 +1840,31 @@ ApplicationWindow {
             }
         }
 
+        // In the place of the list (over the note in a narrow window)
+        TasksView {
+            id: tasksView_
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
+            width: win.listShown ? listPane.width - FiliTheme.borderWidth : win.width - side.width
+            z: win.listShown ? 0 : 5
+            visible: win.inTasks
+            host: win
+            vault: vault
+            query: win.query
+            onMenuAsked: (task, at) => win.taskMenu(task, at)
+        }
+        Rectangle {
+            visible: win.inTasks && win.listShown
+            anchors { top: tasksView_.top; bottom: tasksView_.bottom; left: tasksView_.right }
+            width: FiliTheme.borderWidth
+            color: FiliTheme.divider
+        }
+
         // ---- The list of notes ----------------------------------------------------------------------------------------
         Item {
             id: listPane
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
-            visible: win.listShown && !win.inView && !win.inTrash
-            width: win.listShown ? Math.max(200, Math.min(300, (win.width - side.width) * 0.3)) : 0
+            visible: win.listShown && !win.inView && !win.inTrash && !win.inTasks
+            width: win.listShown ? Math.max(200, Math.min(win.inTasks ? 380 : 300, (win.width - side.width) * (win.inTasks ? 0.36 : 0.3))) : 0
             Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: FiliTheme.borderWidth; color: FiliTheme.divider }
             ListFilter {
                 id: listFilterField
@@ -2100,6 +2192,7 @@ ApplicationWindow {
                         color: FiliTheme.divider
                     }
                 }
+                    DoneStamp { editor: ed }
                     FiliBlockEditor {
                         id: ed
                         anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
@@ -2144,6 +2237,11 @@ ApplicationWindow {
                                 Fili.requestRows(vault.root(), trigger, query, ticket);
                         }
                         onInsertRequested: (what, urls, ticket) => {
+                            // "/" then Due Date: the empty block becomes a task with the day chosen
+                            if (what === "due") {
+                                duePicker.ask(ed, ed.indexOfUid(ed.places[ticket].uid), null);
+                                return;
+                            }
                             if (what === "files" || what === "clipboard-image") {
                                 Fili.attach(vault.root(), ed.path, JSON.stringify(urls), false, ticket);
                                 return;
@@ -2155,7 +2253,8 @@ ApplicationWindow {
                         }
                         contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
                         linkDays: true
-                        onDayClicked: day => Fili.openDay(day)
+                        // The due date of a task opens its calendar; another day opens Agenda
+                        onDayClicked: day => { if (!duePicker.clicked(ed, day, win.pointerInWindow())) Fili.openDay(day); }
                         onPersonClicked: link => Fili.openPerson(link)
                         propertySchema: win.schema
                         onPropertyTypeChosen: (key, type) => win.kept(vault.setType(key, type))
@@ -2337,6 +2436,26 @@ ApplicationWindow {
             id: trashMenu
             onActivated: id => win.runAction(id)
         }
+        // A task of the Tasks view: open, its due date, Agenda, a reminder
+        FiliMenu {
+            id: taskMenu_
+            property var task: null
+            onActivated: id => {
+                const t = task;
+                if (id === "agenda") {
+                    Fili.openDay(t.due);
+                    return;
+                }
+                const at = tasksView_.show(t);
+                if (!at)
+                    return;
+                if (id === "due")
+                    duePicker.ask(at.editor, at.index, null);
+                else if (id === "remind")
+                    win.remindTask(at.editor, at.index);
+            }
+        }
+        DuePicker { id: duePicker }
         FiliDialog {
             id: renameFolderDialog
             property string folder: ""

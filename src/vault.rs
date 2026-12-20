@@ -10,7 +10,7 @@ use std::time::UNIX_EPOCH;
 use fili_ui::markdown::props;
 use serde::Serialize;
 
-use crate::{schema, views};
+use crate::{schema, tasks, views};
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Meta {
@@ -33,6 +33,9 @@ pub struct Meta {
     /// The properties of the front matter, for the views
     #[serde(skip)]
     props: Vec<props::Prop>,
+    /// Its to-do items (tasks.rs)
+    #[serde(skip)]
+    pub tasks: Vec<tasks::Task>,
     #[serde(skip)]
     size: u64,
     #[serde(skip)]
@@ -659,6 +662,7 @@ impl Vault {
                 let front = split_front(&text).0;
                 let pinned = front_pinned(&front);
                 let props = props::read(&front.join("\n"));
+                let tasks = tasks::of_text(&text);
                 self.notes.push(Meta {
                     path: path.to_string_lossy().into_owned(),
                     folder: rel
@@ -673,6 +677,7 @@ impl Vault {
                     excerpt,
                     pinned,
                     props,
+                    tasks,
                     size: info.len(),
                     nanos: since.as_nanos(),
                 });
@@ -696,6 +701,8 @@ impl Vault {
             .filter(|m| match filter.split_once(':') {
                 Some(("folder", f)) => under(&m.folder, f),
                 Some(("tag", t)) => m.tags.iter().any(|x| under(x, t)),
+                // The Tasks view: the notes with a task still open
+                _ if filter == "tasks" => m.tasks.iter().any(|t| !t.done),
                 _ => true,
             })
             .filter(|m| {

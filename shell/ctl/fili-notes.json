@@ -32,6 +32,18 @@
       "args": "TEXT",
       "summary": "Add a thought to the note of the day",
       "reads": false
+    },
+    {
+      "verb": "tasks",
+      "args": "[QUERY]",
+      "summary": "JSON list of the tasks of every note, grouped by due date, with file, line, dates and priority",
+      "reads": true
+    },
+    {
+      "verb": "toggle-task",
+      "args": "LINE FILE",
+      "summary": "Tick or untick the task on that line of a note (its done date with it)",
+      "reads": false
     }
   ],
   "actions": [
@@ -195,6 +207,16 @@
     {
       "name": "show-trash",
       "label": "Trash"
+    },
+    {
+      "name": "show-tasks",
+      "label": "Tasks",
+      "keys": "Ctrl+2"
+    },
+    {
+      "name": "due-date",
+      "label": "Due Date…",
+      "keys": "Ctrl+Shift+T"
     },
     {
       "name": "restore-note",

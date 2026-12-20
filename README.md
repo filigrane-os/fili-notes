@@ -28,6 +28,8 @@ of every Filigrane window. No database, no daemon, no web engine.
   links.
 - `@` mentions people and dates; events, contacts and conversations of Agenda, Rolodex and Conversations, shown as cards.
 - A reminder from a dated line (Ctrl+Shift+R); links to mails of Facteur open them.
+- Tasks of every note in one view (Overdue, Today, Upcoming, No Date, Done), ticked in place; due dates on a calendar, done
+  dates, priorities and recurrences written as the Tasks plugin of Obsidian does.
 
 **Properties and views**
 - Typed properties (text, number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files) with

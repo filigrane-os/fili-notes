@@ -35,6 +35,13 @@ The fields above a note are its properties (the front matter Obsidian reads): ad
 - [ ] Drag this task above the other one
 - [x] Open Carnet
 
+Every task of every note is gathered in *Tasks*, in the sidebar (Ctrl+2): *Overdue*, *Today*, *Upcoming*, *No Date*, then *Done*. Tick one there and its note changes; click it and the note opens on it.
+
+- A task gets a due date with *Due Date…* (Ctrl+Shift+T), or with `/` then *Due Date* on an empty line. It is written `📅 2026-12-24`, as the Tasks plugin of Obsidian does; a click on the date picks another
+- A ticked task gets the day it was done, `✅ 2026-12-20`; unticked, it loses it
+- `⏳` (scheduled), `⏫` `🔼` `🔽` (priority) and `🔁` (recurrence) written after a task are shown in *Tasks* too
+- On a task with a due date, *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda that morning; a right click in *Tasks* also shows the day in Agenda
+
 ## Quotes, callouts, code
 
 > A quote.
@@ -137,7 +144,8 @@ Notes
 - Ctrl+Shift+N: new note from a template
 - Ctrl+Shift+P: pin or unpin the note
 - Ctrl+;: add a property
-- Ctrl+Shift+R: add a reminder from the date of the line
+- Ctrl+Shift+R: add a reminder from the date of the line (or the due date of the task)
+- Ctrl+Shift+T: due date of the task
 - F2: rename the note
 - Ctrl+P: print the note
 - Delete: move to the trash, when the list has the focus. *Trash*, in the sidebar, puts a note back
@@ -150,6 +158,7 @@ Moving around
 - Alt+Left and Alt+Right: back and forward
 - Alt+Up and Alt+Down: previous and next note of the list
 - Ctrl+1: all notes
+- Ctrl+2: tasks of all notes
 - F5: read the folder again
 
 Writing

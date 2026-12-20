@@ -9,6 +9,9 @@ Item {
     id: test
     property var w: null
     property int failures: 0
+    property var tv: null
+    property var dp: null
+    property string closedText: ""
     property int stepNo: 0
     property string root: ""
     property string copy: ""
@@ -386,7 +389,7 @@ Item {
         () => { fresh("Slashes.md", "\n"); },
         () => {}, () => { focusEnd(0); },
         () => { keys("/"); },
-        () => { check("the entries of Carnet", labels(w.current.slashMenu).indexOf("Insert:Web Link|Insert:Image|Insert:Audio|Insert:Video|Insert:File|Insert:PDF|Insert:Event|Insert:Contact|Insert:Conversation") > 0, true); shot("slash"); },
+        () => { check("the entries of Carnet", labels(w.current.slashMenu).indexOf("Insert:Web Link|Insert:Image|Insert:Audio|Insert:Video|Insert:File|Insert:PDF|Insert:Event|Insert:Contact|Insert:Conversation|Insert:Due Date") > 0, true); shot("slash"); },
         () => { for (let i = 0; i < 13; i++) press(Qt.Key_Down); },
         () => { const m = w.current.slashMenu; check("the list scrolls with the keys", m.current === 13 && m.items[13].label, "Web Link"); shot("slash-scrolled"); },
         () => {}, () => { press(Qt.Key_Escape); },
@@ -597,6 +600,72 @@ Item {
             w.savePanes();
             check("one pane: nothing more kept", Fili.uiState("panes"), "");
             check("close pane is off with one pane", w.actions["close-pane"].on(), false);
+        },
+        // ---- Tasks ----
+        () => {
+            test.closedText = "x\n\n* [ ] Closed task 📅 " + dayAhead(3) + "\n\n|a|b|\n|-|-|\n";
+            FiliMarkdown.writeText(root + "/closed.md", test.closedText);
+            fresh("tasks.md", "Intro\n\n- [ ] Buy bread 📅 " + dayAhead(0) + "\n- [ ] Late ⏫ 📅 " + dayAhead(-2) + "\n- [ ] Someday\n\ntail  text\n");
+            w.runAction("show-tasks");
+        },
+        () => {
+            test.tv = find(w.contentItem, c => c.toggle !== undefined && c.tasks !== undefined && c.blockIn !== undefined);
+            check("tasks view shown", w.inTasks && test.tv !== null && test.tv.visible, true);
+            const mine = test.tv.tasks.filter(t => t.path.endsWith("/tasks.md") || t.path.endsWith("/closed.md"));
+            check("tasks grouped", mine.map(t => t.group + ":" + t.title).join(","), "overdue:Late,today:Buy bread,upcoming:Closed task,none:Someday");
+            check("task priority and line", mine[0].priority + " " + mine[0].line, "high 4");
+            w.contentItem.children[0].grabToImage(r => r.saveToFile(root.slice(0, root.lastIndexOf("/")) + "/tasks.png"));
+            check("the list keeps the notes with open tasks", w.notes.every(n => n.title !== "a"), true);
+            const closed = test.tv.tasks.find(t => t.title === "Closed task");
+            check("tick a task of a closed note", test.tv.toggle(closed, true), true);
+        },
+        () => {
+            check("closed note: only its line changes", file("closed.md"), test.closedText.replace("* [ ] Closed task 📅 " + dayAhead(3), "* [x] Closed task 📅 " + dayAhead(3) + " ✅ " + dayAhead(0)));
+            const bread = test.tv.tasks.find(t => t.title === "Buy bread");
+            check("tick a task of an open note", test.tv.toggle(bread, true), true);
+        },
+        () => {
+            check("open note: ticked through the editor", w.editor.model.get(1).checked, true);
+            check("open note: the done date in the file", file("tasks.md").split("\n")[2], "- [x] Buy bread 📅 " + dayAhead(0) + " ✅ " + dayAhead(0));
+            check("the rest of the open note stays", file("tasks.md").split("\n").slice(3).join("\n"), "- [ ] Late ⏫ 📅 " + dayAhead(-2) + "\n- [ ] Someday\n\ntail  text\n");
+            w.editor.setChecked(1, false);
+        },
+        () => {
+            check("unticked in the editor: the done date goes", w.editor.model.get(1).text, "Buy bread 📅 " + dayAhead(0));
+            w.editor.undo();
+        },
+        () => {
+            check("one undo brings back the tick and its date", w.editor.model.get(1).checked + " " + w.editor.model.get(1).text, "true Buy bread 📅 " + dayAhead(0) + " ✅ " + dayAhead(0));
+            const r = w.toggleTaskAt("5 " + root + "/tasks.md");
+            check("ctl toggle-task", r.ok, true);
+        },
+        () => {
+            check("ctl toggle-task ticks that line", w.editor.model.get(3).checked + " " + w.editor.model.get(3).text, "true Someday ✅ " + dayAhead(0));
+            check("ctl toggle-task: wrong line", w.toggleTaskAt("1 " + root + "/tasks.md").ok, false);
+            test.dp = find(w.contentItem, c => c.ask !== undefined && c.clicked !== undefined && c.picked !== undefined);
+            w.editor.focusBlock(2, 0);
+        },
+        () => {
+            w.runAction("due-date");
+            check("due date: the calendar opens on the task's day", test.dp.visible && test.dp.opened === dayAhead(-2), true);
+            test.dp.picked(dayAhead(5));
+            test.dp.close();
+        },
+        () => {
+            check("due date changed in the block", w.editor.model.get(2).text, "Late ⏫ 📅 " + dayAhead(5));
+            test.dp.ask(w.editor, 4, null);
+            test.dp.picked(dayAhead(1));
+            test.dp.close();
+        },
+        () => {
+            const b = w.editor.model.get(4);
+            check("due date on a paragraph makes it a task", b.kind + " " + b.checked + " " + b.text, "todo false tail  text 📅 " + dayAhead(1));
+            check("the date chip of a task opens its calendar", test.dp.clicked(w.editor, dayAhead(9), Qt.point(0, 0)), false);
+            check("the \"/\" menu offers Due Date", JSON.parse(Fili.inserts()).some(x => x.id === "due"), true);
+            w.runAction("show-all");
+        },
+        () => {
+            check("back to all notes", w.inTasks, false);
         },
         () => {}
     ]

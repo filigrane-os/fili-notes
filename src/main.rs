@@ -15,6 +15,7 @@ mod player;
 mod player_item;
 mod schema;
 mod state;
+mod tasks;
 mod theme;
 mod trash;
 mod vault;

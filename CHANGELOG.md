@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Tasks: the `- [ ]` items of every note in one view of the sidebar (Ctrl+2), by Overdue, Today, Upcoming, No Date and Done; ticking one there changes only its line in the note, a click opens the note on it, a right click sets its due date, shows the day in Agenda or adds a reminder.
+- The metadata of the Tasks plugin of Obsidian: due `📅`, scheduled `⏳`, priority `⏫🔼🔽`, recurrence `🔁` (shown); a ticked task gets its done date `✅`, unticked it loses it.
+- Due Date… (Ctrl+Shift+T, or `/` then Due Date) picks the day on a calendar; a click on the due date of a task picks another. Add Reminder from Date uses the due date of a task.
+- `fili-notes ctl tasks [QUERY]` lists the tasks as JSON; `ctl toggle-task LINE FILE` ticks one.
+
 ## 0.11.0
 
 - Split panes: View > Split Right (Ctrl+Shift+D) and Split Down show a note in several panes, each with its own note, history and scroll; Ctrl+click opens a note of the list in a new pane; Ctrl+Alt+arrows move between panes; Ctrl+Shift+Return zooms one.
