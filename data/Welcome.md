@@ -124,7 +124,7 @@ Select some text (or files in Casier), then *Add to Note* in the application men
 - *View > Split Right* (Ctrl+Shift+D) or *Split Down* shows the note in a second pane beside it; each pane has its own note, history and scroll
 - A note chosen in the list or followed by a link opens in the active pane, the one with the accented caption. Ctrl+click or middle click a note of the list to open it in a new pane
 - Ctrl+Alt+Left, Right, Up and Down move between the panes; Ctrl+Shift+Return zooms the active one to the whole window and back
-- The tools at the top right of a pane split it, close it, or move it by their grip: drop it on a side of another pane, or on its middle to exchange them
+- The tools at the top right of a pane split it, close it, or move it by their grip: drop it on a side of another pane, or on its middle to exchange them. Let go outside the window: the note opens in a window of its own
 - Drag the line between two panes to resize them. The panes come back as you left them
 - The same note in two panes stays the same in both: what you type in one shows in the other after a moment
 

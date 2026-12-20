@@ -470,12 +470,24 @@ ApplicationWindow {
         dropAt = null;
     }
     function paneDragEnded(v) {
-        const d = dropAt;
+        const d = dropAt, out = dragPoint.x < 0 || dragPoint.y < 0 || dragPoint.x > width || dragPoint.y > height;
         paneDragCanceled();
         if (d)
             dropPane(v, d);
+        else if (out && v.note !== "")
+            takeOut(v);
         else
             split.focusActive();
+    }
+    // A pane let go outside the window: its note opens in a window of its own, and the pane goes (the only one stays)
+    function takeOut(v) {
+        v.current.saveNow();
+        if (v.current.pending) {
+            problem = Fili.tr("This note could not be saved: %1").replace("%1", v.current.error);
+            return;
+        }
+        Fili.openInNewWindow(v.note);
+        closePane(v);
     }
     function dropPane(v, d) {
         if (split.leaves.indexOf(v) < 0 || d.kind !== "pane")
@@ -489,7 +501,7 @@ ApplicationWindow {
     // The panes (their notes, views, places and the active one) are kept in the state file and come back with the window;
     // one pane keeps nothing more than the note shown, as before
     function savePanes() {
-        if (!pane)
+        if (!pane || Fili.isNewWindow())
             return;
         Fili.setUiState("panes", split.leaves.length < 2 ? "" : JSON.stringify(split.saveTree((v, on) => {
             const leaf = { note: v.note, view: v.view };
@@ -505,7 +517,8 @@ ApplicationWindow {
     }
     function restorePanes() {
         let saved = null;
-        try { saved = JSON.parse(Fili.uiState("panes") || "null"); } catch (e) { saved = null; }
+        // A window opened by taking a pane out: one pane on that note, and the layout kept belongs to the first window
+        if (!Fili.isNewWindow()) try { saved = JSON.parse(Fili.uiState("panes") || "null"); } catch (e) { saved = null; }
         const valid = n => n !== null && typeof n === "object" && (n.dir ? valid(n.a) && valid(n.b) : typeof n.note === "string");
         if (saved && saved.dir && valid(saved)) {
             split.loadTree(saved, leaf => {
@@ -1901,7 +1914,6 @@ ApplicationWindow {
             // pointer shows its tools (on the page under the panes, so that what is in them still answers the pointer),
             // a press in a pane makes it the active one (above them, a passive grab: the click goes on)
             HoverHandler {
-                enabled: win.severalPanes
                 onPointChanged: win.hoverAt(point.position.x, point.position.y)
                 onHoveredChanged: if (!hovered) win.hoverAt(-1, -1)
             }
@@ -1925,7 +1937,7 @@ ApplicationWindow {
             Item {
                 id: toolsBox
                 readonly property var p: win.toolsPane
-                readonly property bool on: p !== null && win.severalPanes && (paneTools.dragging || win.paneDrag === null)
+                readonly property bool on: p !== null && (paneTools.dragging || win.paneDrag === null)
                 x: p ? p.x + p.width - paneTools.width - FiliTheme.space3 : 0
                 y: p ? p.y : 0
                 z: 60
@@ -1933,11 +1945,10 @@ ApplicationWindow {
                 height: paneTools.height
                 opacity: on ? 1 : 0
                 enabled: on
-                visible: win.severalPanes
                 FiliPaneTools {
                     id: paneTools
                     movable: true
-                    closable: true
+                    closable: win.severalPanes
                     onSplitRequested: dir => win.splitPane(toolsBox.p, dir)
                     onCloseRequested: win.closePane(toolsBox.p)
                     onDragMoved: (x, y) => win.paneDragMoved(toolsBox.p, x, y)
