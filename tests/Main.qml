@@ -56,6 +56,23 @@ Window {
         mouse.mousePress(win.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
         mouse.mouseRelease(win.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
     }
+    // A click with Shift held, in the middle of an item
+    function shiftClick(item, x) {
+        const p = item.mapToItem(win.contentItem, x === undefined ? item.width / 2 : x, item.height / 2);
+        mouse.mouseMove(win.contentItem, p.x, p.y, 0, 0, Qt.ShiftModifier);
+        mouse.mousePress(win.contentItem, p.x, p.y, Qt.LeftButton, Qt.ShiftModifier, 0);
+        mouse.mouseRelease(win.contentItem, p.x, p.y, Qt.LeftButton, Qt.ShiftModifier, 0);
+    }
+    // A drag of the handle of block `i` to the top quarter of block `to`
+    function dragHandle(i, to) {
+        const h = ed.view.itemAtIndex(i).handleItem, t = ed.view.itemAtIndex(to);
+        const a = h.mapToItem(win.contentItem, h.width / 2, h.height / 2), b = t.mapToItem(win.contentItem, t.width / 2, t.height / 4);
+        mouse.mouseMove(win.contentItem, a.x, a.y, 0, 0, 0);
+        mouse.mousePress(win.contentItem, a.x, a.y, Qt.LeftButton, 0, 0);
+        for (let k = 1; k <= 8; k++)
+            mouse.mouseMove(win.contentItem, a.x, a.y + (b.y - a.y) * k / 8, 0, Qt.LeftButton, 0);
+        mouse.mouseRelease(win.contentItem, a.x, b.y, Qt.LeftButton, 0, 0);
+    }
     // The keyboard leaves the text of the blocks
     function title() {
         ed.selectBlocks(0, 0);
@@ -140,6 +157,20 @@ Window {
         () => { check("a click on the bar applies the mark", ed.model.get(1).text, "**~~Para~~** one"); check("and the bar stays", ed.selectionBar.visible, true); click(ed.selectionBar.button("mark:~~")); },
         () => { check("clicked again, it goes", ed.model.get(1).text, "**Para** one"); },
         () => { check("the edited block keeps its source", ed.view.itemAtIndex(1).plain(), "**Para** one"); ed.undo(); },
+        // Shift+click selects whole blocks, from the block being edited to the one clicked
+        () => { ed.clearSelection(); edit(1).forceActiveFocus(); edit(1).cursorPosition = 2; },
+        () => { shiftClick(edit(3), 4); },
+        () => { check("Shift+click on another block selects the blocks between", ed.selFrom + "-" + ed.selTo, "1-3"); check("the text is not edited", edit(3).activeFocus, false); shiftClick(ed.view.itemAtIndex(4).handleItem); },
+        () => { check("Shift+click on a handle extends the selection", ed.selFrom + "-" + ed.selTo, "1-4"); ed.clearSelection(); edit(1).forceActiveFocus(); edit(1).cursorPosition = 0; },
+        () => { shiftClick(edit(1), 30); },
+        () => { check("Shift+click in the block being edited stays a text selection", ed.blockMode, false); check("of its text", edit(1).selectedText.length > 0, true); },
+        // The selected blocks move together, dragged by the handle of any of them
+        () => { ed.selectBlocks(2, 3); dragHandle(3, 1); },
+        () => { check("selected blocks dragged together", texts(), "heading:Title|bullet:a|bullet:b|para:Para one|para:end"); check("and still selected", ed.selFrom + "-" + ed.selTo, "1-2"); ed.undo(); },
+        () => { edit(3).forceActiveFocus(); edit(3).cursorPosition = 0; key(3, Qt.Key_Tab); },
+        () => { ed.selectBlocks(2, 3); dragHandle(3, 1); },
+        () => { check("an indented item's handle drags the whole selection", texts(), "heading:Title|bullet:a|bullet:b|para:Para one|para:end"); ed.undo(); ed.undo(); ed.clearSelection(); },
+        () => { check("back after the drags", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); },
         () => { ed.saveNow(); src.open(); check("source view shows the file", src.children[0].contentItem.children[0].text, original); },
         () => { const e = src.children[0].contentItem.children[0]; e.insert(e.length, "\nadded\n"); src.saveNow(); ed.reload(); },
         () => { check("back to blocks reads the source edit", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end|para:added"); ed.undo(); },

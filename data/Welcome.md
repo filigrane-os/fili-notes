@@ -14,13 +14,13 @@ Every paragraph, title or list item is a block. Hover one: the handle on its lef
 
 - Type `/` at the start of an empty line to pick a kind of block
 - Or type `# `, `- `, `1. `, `[] `, `> `, a code fence or `---`
-- Drag across several blocks to select them, then copy, cut, delete or duplicate them (Ctrl+D)
+- Drag across several blocks to select them, or Shift+click another block, then copy, cut, delete or duplicate them (Ctrl+D). Drag the handle of one of them to move them all
   - Tab and Shift+Tab indent a list item
 - Enter splits a block, Backspace at its start joins it to the one above
 
 ## Properties
 
-The fields above a note are its properties (the front matter Obsidian reads): add one with *+ Add property* above the title of a note that has none (then under the last field), with `/property` on an empty line, or with Ctrl+;. Type its name, then its value. `true` or `false` makes a check box, `[a, b]` a list, and `tags` is always a list.
+The fields above a note are its properties (the front matter Obsidian reads): add one with *+ Add property* above the title of a note that has none (then under the last field), with `/property` on an empty line, or with Ctrl+;. Type its name, then its value. `true` or `false` makes a check box, `[a, b]` a list, and `tags` is always a list. A text can run over several lines: Shift+Enter starts a new one.
 
 ## Text
 
@@ -76,13 +76,13 @@ Add `#` after the name of a note inside the brackets to link one of its headings
 
 ## Pins, templates, capture
 
-- Pin a note (Ctrl+Shift+P) to keep it at the top of the lists: it is `pinned: true` in its properties
+- Pin a note (Ctrl+Shift+P) to keep it at the top of the lists and in the *Favorites* of the sidebar: it is `pinned: true` in its properties
 - Put notes in a `Templates` folder, then *New from Template* (Ctrl+Shift+N). In a template, `{{title}}`, `{{date}}` and `{{time}}` are filled in. A note named `Daily` there starts each daily note
 - *Capture a Thought* opens a small field whose text is added to today's note. From a terminal or a keyboard shortcut: `fili-notes capture`, or `fili-notes capture buy bread`
 
 ## Folders, blocks, sharing
 
-- *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note
+- *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note, or drag the note from the list onto a folder (onto *All Notes* to take it out of its folder, onto *Favorites* to pin it); Ctrl+Z undoes it
 - Select blocks (drag across them, or Esc then Shift+arrows), then press `/` or right click to turn them, merged into one, into something else
 - Right click the text for copy, formats, links and *Turn Into*; click the type of a property to change it
 - *Views* in the sidebar are tables of notes. *New View* asks for their folders, tags and filters on properties
@@ -99,7 +99,8 @@ Add `#` after the name of a note inside the brackets to link one of its headings
 - Type `@` then a name to mention someone of your address book (Rolodex). A click on the mention shows them
 - Type `@today`, `@tomorrow`, a weekday or `@2026-12-10` for a date. A click on a date opens Agenda
 - In a line with a date (and a time, if you like), *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda
-- Drop files from Casier on a note: they become links that open them
+- Drag a note from the list (or from *Favorites*) onto the text of another: a `[[link]]` to it goes where you drop it
+- Drop files from Casier on a note, where they should go: pictures, audio, video and PDF are copied into `attachments/` and shown, other files become links that open them
 - In Facteur, *Copy Message Link* (or *Add to Note*) gives a link to a mail (*Add to Note* also shows it here, in today's note). A click on it shows the mail, wherever it was filed since
 
 ## From any application
@@ -109,6 +110,8 @@ Select some text (or files in Casier), then *Add to Note* in the application men
 ## Finding your way
 
 - The sidebar shows all notes, today's note, your folders and your tags; right click a row for its commands (rename a folder, new view of a tag…)
+- ▾ beside a folder hides the folders inside it, and a click on the title of a section folds it; Carnet remembers both
+- Only your most used tags are listed: *Show All* shows the others
 - *Trash* restores what was thrown away; right click to delete for good, or *Empty Trash* (this cannot be undone)
 - The field at the top of the list filters the notes shown; the search of the header reads their whole text
 - The chevrons of the header go back and forward through the notes you visited

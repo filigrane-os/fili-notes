@@ -132,6 +132,33 @@ Item {
     function rel() {
         return w.note.slice(root.length + 1);
     }
+    // A real drag with the left button, from a point of `from` to the place of character `pos` of block `i` of the note
+    // (pos < 0: under the last block)
+    function dragInto(from, fx, fy, i, pos) {
+        const a = from.mapToItem(w.contentItem, fx, fy);
+        let b;
+        if (pos < 0) {
+            const last = row(w.current.model.count - 1);
+            b = last.mapToItem(w.contentItem, last.width / 2, last.height + 30);
+        } else {
+            const e = row(i).editItem, r = e.positionToRectangle(pos);
+            b = e.mapToItem(w.contentItem, r.x + 1, r.y + r.height / 2);
+        }
+        ev().mouseMove(w.contentItem, a.x, a.y, 0, 0, 0);
+        ev().mousePress(w.contentItem, a.x, a.y, Qt.LeftButton, 0, 0);
+        for (let k = 1; k <= 12; k++)
+            ev().mouseMove(w.contentItem, a.x + (b.x - a.x) * k / 12, a.y + (b.y - a.y) * k / 12, 0, Qt.LeftButton, 0);
+        dragged = w.draggedNote;
+        ev().mouseRelease(w.contentItem, b.x, b.y, Qt.LeftButton, 0, 0);
+    }
+    property string dragged: ""
+    // Files dropped from another application at the place of character `pos` of block `i` (an external drag cannot be
+    // made without a screen: the event the editor's drop area receives)
+    function dropFiles(urls, i, pos) {
+        const e = row(i).editItem, r = e.positionToRectangle(pos);
+        const p = e.mapToItem(w.current, r.x + 1, r.y + r.height / 2);
+        return w.current.takeDrop({ x: p.x, y: p.y, keys: ["text/uri-list"], hasUrls: true, urls: urls, accept: () => {} });
+    }
 
     readonly property var steps: [
         () => { root = w.note.slice(0, w.note.lastIndexOf("/")); check("opens the one note of the vault", rel(), "a.md"); w.newNote(); },
@@ -170,6 +197,16 @@ Item {
         () => { w.current.editProperties(0, { name: [0, "tags"] }); w.current.editProperties(0, { items: [0, ["x", "y"]] }); w.runAction("add-property"); },
         () => { w.current.editProperties(0, { name: [1, "done"] }); w.current.editProperties(0, { value: [1, "false"] }); w.current.editProperties(0, { check: [1, true] }); w.current.saveNow(); check("properties written as front matter", file("Props.md"), "---\ntags: [x, y]\ndone: true\n---\n\nbody\n"); w.current.moveBlocks(1, 1, 0); check("nothing goes above them", w.current.model.get(0).kind, "front"); },
         () => { w.current.editProperties(0, { remove: 1 }); w.current.editProperties(0, { remove: 0 }); w.current.saveNow(); check("the last one takes the block with it", file("Props.md"), "body\n"); w.current.undo(); w.current.saveNow(); check("undo brings it back", file("Props.md").indexOf("tags: [x, y]") > 0, true); },
+        () => { FiliMarkdown.writeText(root + "/Long.md", "---\nsummary: short\n---\nbody\n"); w.rescan(); w.openNote(root + "/Long.md"); },
+        () => {
+            w.current.editProperties(0, { value: [0, "first line\n\nsecond: line"] });
+            w.current.saveNow();
+            check("a text of several lines is a literal block", file("Long.md").indexOf("---\nsummary: |-\n  first line\n  \n  second: line\n---\n") === 0, true);
+            const f = find(w.current, c => c.objectName === "propertyText" && c.visible);
+            check("shown in a field that wraps", f !== null && f.text, "first line\n\nsecond: line");
+        },
+        () => { w.current.checkDisk(); w.openNote(root + "/a.md"); w.openNote(root + "/Long.md"); },
+        () => { const f = find(w.current, c => c.objectName === "propertyText" && c.visible); check("read back as one value", f !== null && f.text, "first line\n\nsecond: line"); },
         () => { FiliMarkdown.writeText(root + "/Links.md", "call\n"); w.rescan(); w.openNote(root + "/Links.md"); type("\u00a0@ann"); },
         () => {},
         () => { w.current.offerPeople(); },
@@ -185,6 +222,29 @@ Item {
         () => { w.runAction("new-folder", "Work"); check("a new folder is listed and shown", w.folders.map(f => f.name).join() + " " + w.filter, "Work folder:Work"); w.setFilter(""); w.openNote(root + "/a.md"); w.moveNote("Work"); },
         () => { check("moved into the folder", rel(), "Work/a.md"); check("with its text", file("Work/a.md"), "see [[Moved]]\n"); check("gone from the root", exists("a.md"), false); w.moveNote(""); },
         () => { check("and back", rel(), "a.md"); w.runAction("export", root + "/out.html"); check("exported", file("out.html").indexOf("<h1>a</h1>") > 0, true); w.runAction("export", root + "/Goal.md"); check("never over a file from ctl", file("Goal.md"), "target more again\n"); check("and says so", w.problem !== "", true); },
+        // ---- Sidebar ------------------------------------------------------------------------------------------------
+        () => { FiliMarkdown.writeText(root + "/Deep.md", "deep\n"); w.rescan(); w.openNote(root + "/Deep.md"); w.moveNote("Work/Sub"); w.openNote(root + "/a.md"); },
+        () => { check("a folder under its parent", w.folders.map(f => f.name).join(), "Work,Work/Sub"); w.foldFolder("Work"); check("folded, its folders are hidden", w.folderHidden("Work/Sub"), true); check("and kept", Fili.uiState("folded_folders"), "[\"Work\"]"); w.foldFolder("Work"); check("unfolded", w.folderHidden("Work/Sub"), false); },
+        () => { w.setPin(root + "/Goal.md", true); check("a pinned note is a favorite", w.favorites.map(n => n.title).join(), "Goal"); w.setPin(root + "/Goal.md", false); check("and no more", w.favorites.length, 0); check("its file as it was", file("Goal.md"), "target more again\n"); },
+        () => { const d = { getDataAsString: () => root + "/Goal.md" }; w.dropNote(d, "Work"); check("a note dropped on a folder moves there", exists("Work/Goal.md") && !exists("Goal.md"), true); check("and says how to undo it", w.notice.indexOf("Ctrl+Z") > 0, true); w.undoDrop(); check("undone", exists("Goal.md") && !exists("Work/Goal.md"), true); check("once", w.lastDrop, null); },
+        () => { w.dropNote({ getDataAsString: () => root + "/Goal.md" }, "favorites"); check("dropped on the Favorites: pinned", file("Goal.md").indexOf("pinned: true") > 0, true); check("and listed there", w.favorites.map(n => n.title).join(), "Goal"); w.undoDrop(); check("unpinned by undo", file("Goal.md"), "target more again\n"); check("gone from the Favorites", w.favorites.length, 0); },
+        () => {
+            const item = find(w.contentItem, c => c.chosen !== undefined && c.modelData !== undefined && c.modelData.path === root + "/Work/Sub/Deep.md");
+            const target = find(w.contentItem, c => c.parentFolder !== undefined && c.modelData.name === "Work");
+            const a = item.mapToItem(w.contentItem, 40, 10), b = target.mapToItem(w.contentItem, 30, target.height / 2);
+            ev().mouseMove(w.contentItem, a.x, a.y, 0, 0, 0);
+            ev().mousePress(w.contentItem, a.x, a.y, Qt.LeftButton, 0, 0);
+            for (let k = 1; k <= 10; k++)
+                ev().mouseMove(w.contentItem, a.x + (b.x - a.x) * k / 10, a.y + (b.y - a.y) * k / 10, 0, Qt.LeftButton, 0);
+            check("a note carried from the list", w.draggedNote, root + "/Work/Sub/Deep.md");
+            ev().mouseRelease(w.contentItem, b.x, b.y, Qt.LeftButton, 0, 0);
+        },
+        () => { check("dragged onto a folder of the sidebar, moved", exists("Work/Deep.md") && !exists("Work/Sub/Deep.md"), true); check("not opened", rel(), "a.md"); press(Qt.Key_Z, Qt.ControlModifier); },
+        () => { check("Ctrl+Z in the list puts it back", exists("Work/Sub/Deep.md"), true); },
+        () => { FiliMarkdown.writeText(root + "/Tags.md", "---\ntags: [t01, t02, t03, t04, t05, t06, t07, t08, t09, t10, t11]\n---\nx\n"); FiliMarkdown.writeText(root + "/More.md", "---\ntags: [t11]\n---\nx\n"); w.rescan(); w.showAllTags(false); },
+        () => { check("only the most used tags", w.topTags.length, w.tagsShown); check("the most used first in", w.topTags.some(t => t.name === "t11"), true); w.setFilter("tag:t10"); check("and the one shown", w.topTags.length, w.tagsShown + 1); w.setFilter(""); w.showAllTags(true); check("then all of them", w.topTags.length, w.tags.length); w.showAllTags(false); },
+        () => { w.openNote(root + "/Tags.md"); w.trash(); w.openNote(root + "/More.md"); w.trash(); w.openNote(root + "/a.md"); },
+        () => { w.openNote(root + "/Work/Sub/Deep.md"); w.trash(); w.openNote(root + "/a.md"); },
         () => { FiliMarkdown.writeText(root + "/Work/Task.md", "---\nstatus: open\ndone: false\n---\nbody\n"); w.rescan(); w.setFilter("folder:Work"); w.runAction("new-view", "Board"); },
         () => { check("a view is a file of the vault", file("Board.base").indexOf('file.inFolder("Work")') > 0, true); check("shown", w.filter, "view:Board.base"); check("with the properties as columns", w.tableData.columns.join(), "file.name,status,done"); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.setCell(root + "/Work/Task.md", "status", "text", "closed"); },
         () => { check("a cell writes its property only", file("Work/Task.md"), "---\nstatus: closed\ndone: false\n---\nbody\n"); check("and the table shows it", w.tableData.rows.filter(r => r.title === "Task")[0].values.status.text, "closed"); w.arrange(["file.name", "status"], "status", true); },
@@ -435,6 +495,37 @@ Item {
         () => {}, () => { check("scrolled a little, the float is still drawn", named(0, "grip") !== null && row(0).drawing.visible, true); shot("float-scrolled"); },
         () => { fresh("float-card.md", "<!-- fili: float=left width=45% -->\n[@Ann](mailto:ann@example.org)\n\nbeside the card\n\nand more\n"); },
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => { check("a card floats too", row(1).insetLeft > 0, true); shot("float-card"); },
+        // ---- Drops on the text: notes of the list or the Favorites, files ---------------------------------------------
+        () => { FiliMarkdown.writeText(root + "/Linked.md", "x\n"); FiliMarkdown.writeText(root + "/Starred.md", "x\n"); fresh("Drops.md", "one two\n\nend\n"); w.listFilter = "Linked"; },
+        () => {}, () => {
+            const item = find(w.contentItem, c => c.chosen !== undefined && c.modelData !== undefined && c.modelData.path === root + "/Linked.md");
+            dragInto(item, 40, 10, 0, 3);
+        },
+        () => {}, () => { check("a note of the list carried over the text", dragged, root + "/Linked.md"); check("dropped on the text, linked where it fell", saved(), "one [[Linked]] two\n\nend\n"); check("the note stays open", rel(), "Drops.md"); w.listFilter = ""; w.setPin(root + "/Starred.md", true); },
+        () => {}, () => {
+            const item = find(w.contentItem, c => c.modelData !== undefined && c.modelData.path === root + "/Starred.md" && c.label === "Starred");
+            dragInto(item, 30, item.height / 2, 0, -1);
+        },
+        () => {}, () => { check("a favorite carried over the text", dragged, root + "/Starred.md"); check("dropped under the last block, linked at the end", saved(), "one [[Linked]] two\n\nend [[Starred]]\n"); w.setPin(root + "/Starred.md", false); },
+        () => {
+            // While something is carried over the text (the drag moves the scene graph only with a screen: shown directly)
+            const e = row(0).editItem, r = e.positionToRectangle(4), p = e.mapToItem(w.current, r.x + 1, r.y + r.height / 2);
+            w.current.showDrop(p.x, p.y);
+            const caret = find(w.current, c => c.objectName === "dropCaret");
+            check("a caret shows where a drop would go", caret.visible && Math.abs(caret.mapToItem(e, 1, 0).x - r.x) < 2 && caret.width === 2, true);
+            const last = row(1), q = last.mapToItem(w.current, last.width / 2, last.height + 40);
+            w.current.showDrop(q.x, q.y);
+            check("under the last block, at the end of its text", Math.abs(caret.mapToItem(last.editItem, 1, 0).x - last.editItem.positionToRectangle(last.editItem.length).x) < 2, true);
+            w.current.takeDrop({ x: q.x, y: q.y, keys: ["text/plain"], hasUrls: false, accept: () => {} });
+            check("a drop leaves no caret", caret.visible, false);
+        },
+        () => {
+            FiliMarkdown.writeText(outside("todo.txt"), "list\n");
+            check("a file dropped is taken", dropFiles(["file://" + outside("todo.txt")], 1, 0), true);
+        },
+        () => {}, () => {}, () => { check("a file that is not a media: a link where it fell", saved(), "one [[Linked]] two\n\n[[todo.txt]] end [[Starred]]\n"); check("copied into the attachments", exists("attachments/todo.txt"), true); },
+        () => { dropFiles(["file://" + outside("green.svg")], 0, 3); },
+        () => {}, () => {}, () => { check("a picture dropped in a paragraph: embedded after it", /^one \[\[Linked\]\] two\n\n!\[\[green[^\]]*\.svg\]\]\n\n\[\[todo\.txt\]\] end/.test(saved()), true); },
         // ---- Cards ----------------------------------------------------------------------------------------------
         () => { fresh("Cards.md", "[@Ann](mailto:ann@example.org)\n\n[Quarter review](agenda:" + dayAhead(2) + "#ev1)\n\n[Review team](conversation:7)\n"); },
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},

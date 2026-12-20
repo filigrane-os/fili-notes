@@ -69,6 +69,56 @@ ApplicationWindow {
     }
     property var folders: []
     property var tags: []
+    // ---- Folding in the sidebar (kept in the state file): folders whose subfolders are hidden, sections folded
+    function readList(key) {
+        try { const l = JSON.parse(Fili.uiState(key) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+    }
+    property var foldedFolders: readList("folded_folders")
+    property var foldedSections: readList("folded_sections")
+    function toggled(list, name) {
+        return list.indexOf(name) >= 0 ? list.filter(x => x !== name) : list.concat([name]);
+    }
+    function foldFolder(name) {
+        foldedFolders = toggled(foldedFolders, name);
+        Fili.setUiState("folded_folders", JSON.stringify(foldedFolders));
+    }
+    function foldSection(id) {
+        foldedSections = toggled(foldedSections, id);
+        Fili.setUiState("folded_sections", JSON.stringify(foldedSections));
+    }
+    // A folder is hidden when one of the folders around it is folded
+    function folderHidden(name) {
+        const parts = name.split("/");
+        for (let k = 1; k < parts.length; k++)
+            if (foldedFolders.indexOf(parts.slice(0, k).join("/")) >= 0)
+                return true;
+        return false;
+    }
+    // Tags: the most used ones, the others behind "Show All" (kept), and the tag shown whatever its rank
+    readonly property int tagsShown: 8
+    property bool allTags: Fili.uiState("all_tags") === "1"
+    function showAllTags(on) {
+        allTags = on;
+        Fili.setUiState("all_tags", on ? "1" : "");
+    }
+    readonly property var topTags: {
+        if (allTags || tags.length <= tagsShown + 1)
+            return tags;
+        const top = tags.slice().sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, tagsShown).map(t => t.name);
+        return tags.filter(t => top.indexOf(t.name) >= 0 || filter === "tag:" + t.name);
+    }
+    function hasSubfolders(name) { return folders.some(f => f.name.startsWith(name + "/")); }
+    // Folders as a tree: each one right under the folder around it ("A", "A/B", then "A B")
+    function treeOrder(list) {
+        const key = n => n.split("/").map(p => p.toLowerCase());
+        return list.slice().sort((a, b) => {
+            const x = key(a.name), y = key(b.name);
+            for (let k = 0; k < Math.min(x.length, y.length); k++)
+                if (x[k] !== y[k])
+                    return x[k] < y[k] ? -1 : 1;
+            return x.length - y.length;
+        });
+    }
     property int total: 0
     // The note shown, "" when none; "blocks" or "source"
     property string note: ""
@@ -160,7 +210,7 @@ ApplicationWindow {
     }
     function reread() {
         const y = list.contentY - list.originY;
-        folders = JSON.parse(vault.folders());
+        folders = treeOrder(JSON.parse(vault.folders()));
         tags = JSON.parse(vault.tags());
         total = vault.total();
         views = JSON.parse(vault.views());
@@ -173,7 +223,8 @@ ApplicationWindow {
             readTable();
         else if (!inTrash)
             notes = JSON.parse(vault.view(query, filter));
-        allPinned = JSON.parse(vault.view("", "")).filter(n => n.pinned).map(n => n.path);
+        favorites = JSON.parse(vault.view("", "")).filter(n => n.pinned).sort((a, b) => a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1);
+        allPinned = favorites.map(n => n.path);
         editor.titles = JSON.parse(vault.titles());
         editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
@@ -362,18 +413,27 @@ ApplicationWindow {
     // The note shown is pinned: from the folder, so that the menu says what it would do
     readonly property bool pinned: notes.some(n => n.path === note && n.pinned) || allPinned.indexOf(note) >= 0
     property var allPinned: []
+    // The pinned notes, by title: the Favorites of the sidebar
+    property var favorites: []
     function togglePin() {
-        const was = pinned;
-        current.saveNow();
-        if (current.pending)
-            return;
-        const error = vault.setPinned(note, !was);
+        setPin(note, !pinned);
+    }
+    // Pins or unpins any note; the one shown writes what waits first. False when it could not be done
+    function setPin(path, on) {
+        if (path === note) {
+            current.saveNow();
+            if (current.pending)
+                return false;
+        }
+        const error = vault.setPinned(path, on);
         if (error !== "") {
             problem = error;
-            return;
+            return false;
         }
-        current.checkDisk();
+        if (path === note)
+            current.checkDisk();
         reread();
+        return true;
     }
     function chooseTemplate(rest) {
         vault.refresh();
@@ -520,22 +580,83 @@ ApplicationWindow {
         const entries = [{ id: "/", label: root }].concat(folders.map(f => ({ id: "/" + f.name, label: f.name })));
         folderMenu.open(Math.round(width / 2 - 110), toolbar.height + 8, entries);
     }
-    function moveNote(folder) {
-        current.saveNow();
-        if (current.pending)
-            return;
-        const r = JSON.parse(vault.moveNote(note, folder));
+    // Moves a note (the one shown by default) into `folder` ("" the root), never over another note: its new path, or ""
+    function moveNote(folder, path) {
+        const from = path === undefined ? note : path, shown = from === note;
+        if (shown) {
+            current.saveNow();
+            if (current.pending)
+                return "";
+        }
+        const r = JSON.parse(vault.moveNote(from, folder));
         if (r.error) {
             problem = r.error;
-            return;
+            return "";
         }
         problem = "";
-        past = past.map(p => p === note ? r.path : p);
-        ahead = ahead.map(p => p === note ? r.path : p);
-        note = "";
+        past = past.map(p => p === from ? r.path : p);
+        ahead = ahead.map(p => p === from ? r.path : p);
+        if (shown)
+            note = "";
         reread();
-        openNote(r.path, true);
+        if (shown)
+            openNote(r.path, true);
         notice = folder === "" ? Fili.tr("Moved out of its folder") : Fili.tr("Moved to %1").replace("%1", folder);
+        return r.path;
+    }
+    // A note dragged from the list: its path while it is carried, what dropping it did, to undo it with Ctrl+Z
+    property string draggedNote: ""
+    property var lastDrop: null
+    function noteFolder(path) {
+        const f = folderOf(path);
+        return f === "" ? "" : f.slice(7);
+    }
+    // `target` is a folder ("" the root) or "favorites"
+    function dropNote(drop, target) {
+        const path = drop.getDataAsString("text/x-carnet-note") || draggedNote;
+        draggedNote = "";
+        if (path === "")
+            return;
+        if (target === "favorites") {
+            if (!allPinned.includes(path) && setPin(path, true)) {
+                lastDrop = { pinned: path };
+                notice = Fili.tr("Added to Favorites (Ctrl+Z to undo)");
+            }
+        } else if (noteFolder(path) !== target) {
+            const was = noteFolder(path), to = moveNote(target, path);
+            if (to !== "") {
+                lastDrop = { path: to, folder: was };
+                notice += " " + Fili.tr("(Ctrl+Z to undo)");
+            }
+        }
+        list.forceActiveFocus();
+    }
+    // The image of a note being dragged, under the pointer (the drag of a MouseArea moves it late by its threshold,
+    // which would drop it a word too early)
+    function carryNote(area, mouse, title) {
+        const p = area.mapToItem(scene, mouse.x, mouse.y);
+        noteGhost.x = p.x + 8;
+        noteGhost.y = p.y + 4;
+        if (title !== undefined)
+            noteGhost.title = title;
+    }
+    // A note dropped on the text of the open one: a link to it there
+    function linkDropped(drop, ticket) {
+        const path = drop.getDataAsString("text/x-carnet-note") || draggedNote;
+        draggedNote = "";
+        const link = path !== "" ? vault.linkTo(path) : "";
+        if (link !== "")
+            editor.insertAt(ticket, link);
+    }
+    function undoDrop() {
+        const d = lastDrop;
+        lastDrop = null;
+        if (!d)
+            return;
+        if (d.pinned !== undefined)
+            setPin(d.pinned, false);
+        else
+            moveNote(d.folder, d.path);
     }
 
     // ---- Views -----------------------------------------------------------------------------------------------------
@@ -822,7 +943,7 @@ ApplicationWindow {
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
         "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
-        "undo": { on: () => win.has() && win.view === "blocks", run: () => editor.undo() },
+        "undo": { on: () => win.lastDrop !== null && list.activeFocus || win.has() && win.view === "blocks", run: () => win.lastDrop !== null && list.activeFocus ? win.undoDrop() : editor.undo() },
         "redo": { on: () => win.has() && win.view === "blocks", run: () => editor.redo() },
         "add-link": { on: () => win.writing, run: () => editor.addLink() },
         "bold": { on: () => win.writing, run: () => editor.format("**") },
@@ -896,6 +1017,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+P"; onActivated: win.runAction("toggle-pin") }
     Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }
     Shortcut { sequence: "Delete"; enabled: list.activeFocus; onActivated: win.runAction("trash-note") }
+    Shortcut { sequence: "Ctrl+Z"; enabled: list.activeFocus && win.lastDrop !== null; onActivated: win.undoDrop() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
     Shortcut { sequence: "Ctrl+Shift+F"; onActivated: win.runAction("filter") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
@@ -1058,6 +1180,9 @@ ApplicationWindow {
                 count: win.total > 0 ? String(win.total) : ""
                 selected: win.filter === ""
                 onClicked: win.setFilter("")
+                // A note dropped here leaves its folder
+                dropEnabled: win.draggedNote !== ""
+                onDropped: drop => win.dropNote(drop, "")
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton
@@ -1081,23 +1206,114 @@ ApplicationWindow {
                     onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [{ id: "today", label: Fili.tr("Open Today's Note"), hint: "Ctrl+T" }])
                 }
             }
+            // The pinned notes; a note dragged from the list onto the section is pinned
+            FiliSidebarSection {
+                id: favoriteSection
+                width: parent.width
+                title: Fili.tr("Favorites")
+                visible: !side.folded && (win.favorites.length > 0 || win.draggedNote !== "")
+                autoFold: false
+                folded: win.foldedSections.indexOf("favorites") >= 0
+                onToggled: win.foldSection("favorites")
+                Repeater {
+                    model: win.favorites
+                    FiliSidebarRow {
+                        id: favoriteRow
+                        required property var modelData
+                        width: parent.width
+                        label: modelData.title
+                        iconName: "star"
+                        selected: win.note === modelData.path && !win.inView && !win.inTrash
+                        onClicked: win.openNote(modelData.path)
+                        dropEnabled: win.draggedNote !== ""
+                        onDropped: drop => win.dropNote(drop, "favorites")
+                        // A click opens the note, a right click offers to unpin it; dragged onto the text of a note, it is
+                        // linked there (or onto a folder, moved)
+                        MouseArea {
+                            id: favoriteArea
+                            anchors.fill: parent
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            preventStealing: true
+                            drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
+                            drag.threshold: 6
+                            onPressed: mouse => win.carryNote(favoriteArea, mouse, favoriteRow.modelData.title)
+                            onPositionChanged: mouse => { if (drag.active) win.carryNote(favoriteArea, mouse); }
+                            drag.onActiveChanged: {
+                                if (drag.active) {
+                                    win.draggedNote = favoriteRow.modelData.path;
+                                } else if (win.draggedNote !== "") {
+                                    const w = win, ghost = noteGhost;
+                                    ghost.Drag.drop();
+                                    w.draggedNote = "";
+                                }
+                            }
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.LeftButton) {
+                                    win.openNote(favoriteRow.modelData.path);
+                                    return;
+                                }
+                                const p = mapToItem(scene, mouse.x, mouse.y);
+                                favoriteMenu.path = favoriteRow.modelData.path;
+                                favoriteMenu.open(p.x, p.y, [{ id: "unpin", label: Fili.tr("Remove from Favorites") }]);
+                            }
+                        }
+                    }
+                }
+                // Room to drop a note while there is no favorite yet
+                FiliSidebarRow {
+                    width: parent.width
+                    visible: win.favorites.length === 0
+                    label: Fili.tr("Drop a Note Here")
+                    iconName: "star"
+                    dim: true
+                    dropEnabled: win.draggedNote !== ""
+                    onDropped: drop => win.dropNote(drop, "favorites")
+                }
+            }
             FiliSidebarSection {
                 id: folderSection
                 width: parent.width
                 title: Fili.tr("Folders")
                 visible: !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("folders") >= 0
+                onToggled: win.foldSection("folders")
                 Repeater {
                     model: win.folders
                     FiliSidebarRow {
                         id: folderRow
                         required property var modelData
+                        readonly property bool parentFolder: win.hasSubfolders(modelData.name)
+                        readonly property bool closed: win.foldedFolders.indexOf(modelData.name) >= 0
                         width: parent.width
+                        visible: !win.folderHidden(modelData.name)
                         indent: (modelData.name.split("/").length - 1) * 12
                         label: modelData.name.split("/").pop()
                         iconName: "folder"
                         count: String(modelData.count)
                         selected: win.filter === "folder:" + modelData.name
                         onClicked: win.setFilter("folder:" + modelData.name)
+                        dropEnabled: win.draggedNote !== ""
+                        onDropped: drop => win.dropNote(drop, modelData.name)
+                        // A folder with folders inside: ▾ shows them, ▸ hides them (like the fold arrow of a section)
+                        trailing: Text {
+                            visible: folderRow.parentFolder
+                            width: 16
+                            height: 20
+                            text: folderRow.closed ? "▸" : "▾"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: FiliTheme.sizeSmall
+                            color: foldArea.containsMouse ? FiliTheme.text : FiliTheme.muted
+                            Accessible.role: Accessible.Button
+                            Accessible.name: folderRow.closed ? Fili.tr("Show Subfolders") : Fili.tr("Hide Subfolders")
+                            MouseArea {
+                                id: foldArea
+                                anchors { fill: parent; margins: -4 }
+                                hoverEnabled: true
+                                onClicked: win.foldFolder(folderRow.modelData.name)
+                            }
+                        }
                         MouseArea {
                             anchors.fill: parent
                             acceptedButtons: Qt.RightButton
@@ -1125,6 +1341,9 @@ ApplicationWindow {
                 width: parent.width
                 title: Fili.tr("Views")
                 visible: !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("views") >= 0
+                onToggled: win.foldSection("views")
                 Repeater {
                     model: win.views
                     FiliSidebarRow {
@@ -1162,8 +1381,11 @@ ApplicationWindow {
                 width: parent.width
                 title: Fili.tr("Tags")
                 visible: win.tags.length > 0 && !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("tags") >= 0
+                onToggled: win.foldSection("tags")
                 Repeater {
-                    model: win.tags
+                    model: win.topTags
                     FiliSidebarRow {
                         id: tagRow
                         required property var modelData
@@ -1179,6 +1401,13 @@ ApplicationWindow {
                             onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), "tag:" + tagRow.modelData.name, [{ id: "new-view", label: Fili.tr("New View of Tag…") }])
                         }
                     }
+                }
+                FiliSidebarRow {
+                    width: parent.width
+                    visible: win.tags.length > win.tagsShown + 1
+                    label: win.allTags ? Fili.tr("Show Fewer") : Fili.tr("Show All (%1)").replace("%1", win.tags.length)
+                    iconName: win.allTags ? "chevron-up" : "chevron-down"
+                    onClicked: win.showAllTags(!win.allTags)
                 }
             }
             FiliSidebarRow {
@@ -1364,6 +1593,22 @@ ApplicationWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        // Dragged onto a folder or the Favorites of the sidebar: moved there or pinned
+                        preventStealing: true
+                        drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
+                        drag.threshold: 6
+                        onPressed: mouse => win.carryNote(area, mouse, row.modelData.title)
+                        onPositionChanged: mouse => { if (drag.active) win.carryNote(area, mouse); }
+                        drag.onActiveChanged: {
+                            if (drag.active) {
+                                win.draggedNote = row.modelData.path;
+                            } else if (win.draggedNote !== "") {
+                                // Dropping can move the note and rebuild the list, this row with it: held before
+                                const w = win, ghost = noteGhost;
+                                ghost.Drag.drop();
+                                w.draggedNote = "";
+                            }
+                        }
                         onClicked: mouse => {
                             const p = mapToItem(scene, mouse.x, mouse.y);
                             list.forceActiveFocus();
@@ -1407,6 +1652,9 @@ ApplicationWindow {
                 // What can be inserted: files copied beside the notes, things of the other applications
                 inserts: JSON.parse(Fili.inserts())
                 importsFiles: true
+                // A note dragged from the list or the Favorites: a link where it is dropped
+                dropKeys: ["text/x-carnet-note"]
+                onItemDropped: (key, drop, ticket) => win.linkDropped(drop, ticket)
                 rowSources: ["@", "#", "heading"]
                 resolveFile: target => Fili.fileOf(vault.root(), editor.path, target)
                 openEmbed: (what, file) => Fili.openFile(file, what.page)
@@ -1582,6 +1830,39 @@ ApplicationWindow {
         FiliMenu {
             id: templateMenu
             onActivated: id => win.fromTemplate(id)
+        }
+        // What a note dragged from the list or the Favorites looks like under the pointer
+        Rectangle {
+            id: noteGhost
+            property string title
+            visible: win.draggedNote !== ""
+            z: 100
+            width: Math.min(220, ghostText.implicitWidth + 2 * FiliTheme.space3)
+            height: 24
+            radius: FiliTheme.radiusControl
+            color: FiliTheme.surface
+            border.color: FiliTheme.border
+            border.width: FiliTheme.borderWidth
+            Drag.active: win.draggedNote !== ""
+            Drag.keys: ["text/x-carnet-note"]
+            Drag.mimeData: ({ "text/x-carnet-note": win.draggedNote })
+            Drag.hotSpot.x: -8
+            Drag.hotSpot.y: -4
+            Text {
+                id: ghostText
+                anchors { fill: parent; leftMargin: FiliTheme.space3; rightMargin: FiliTheme.space3 }
+                verticalAlignment: Text.AlignVCenter
+                text: noteGhost.title
+                elide: Text.ElideRight
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: FiliTheme.text
+            }
+        }
+        FiliMenu {
+            id: favoriteMenu
+            property string path
+            onActivated: id => win.setPin(path, false)
         }
         FiliMenu {
             id: folderMenu
