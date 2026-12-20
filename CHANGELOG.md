@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- Kit 0.42.1: selecting text with the mouse no longer makes the editor scroll by itself.
+
 ## 0.10.0
 
 - Shift+click on another block selects whole blocks; dragging the handle of a selected block moves the whole selection.
