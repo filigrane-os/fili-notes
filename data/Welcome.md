@@ -99,7 +99,8 @@ Add `#` after the name of a note inside the brackets to link one of its headings
 - Type `@` then a name to mention someone of your address book (Rolodex). A click on the mention shows them
 - Type `@today`, `@tomorrow`, a weekday or `@2026-12-10` for a date. A click on a date opens Agenda
 - In a line with a date (and a time, if you like), *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda
-- Drop files from Casier on a note: they become links that open them
+- Drag a note from the list (or from *Favorites*) onto the text of another: a `[[link]]` to it goes where you drop it
+- Drop files from Casier on a note, where they should go: pictures, audio, video and PDF are copied into `attachments/` and shown, other files become links that open them
 - In Facteur, *Copy Message Link* (or *Add to Note*) gives a link to a mail (*Add to Note* also shows it here, in today's note). A click on it shows the mail, wherever it was filed since
 
 ## From any application

@@ -782,6 +782,33 @@ impl Vault {
             .min_by_key(|m| (m.rel.matches('/').count(), m.rel.clone()))
     }
 
+    /// The wikilink to the note at `path`, as Obsidian writes it: `[[Name]]` when the name leads to it, else its place in
+    /// the vault without ".md". None for a file that is not a note of the vault
+    pub fn link_to(&self, path: &str) -> Option<String> {
+        let m = self.notes.iter().find(|m| m.path == path)?;
+        let target = match self.find(&m.title) {
+            Some(found) if found.path == m.path => m.title.clone(),
+            _ => m.rel.strip_suffix(".md").unwrap_or(&m.rel).to_string(),
+        };
+        // Characters a wikilink cannot hold: a relative Markdown link
+        if target.contains(['[', ']', '#', '^', '|']) {
+            let address: String = m
+                .rel
+                .split('/')
+                .map(|part| {
+                    part.replace('%', "%25")
+                        .replace(' ', "%20")
+                        .replace('#', "%23")
+                        .replace('(', "%28")
+                        .replace(')', "%29")
+                })
+                .collect::<Vec<_>>()
+                .join("/");
+            return Some(format!("[{}]({address})", m.title.replace(['[', ']'], "")));
+        }
+        Some(format!("[[{target}]]"))
+    }
+
     /// The notes with a link to the note at `path`
     pub fn backlinks(&self, path: &str) -> Vec<&Meta> {
         self.notes
@@ -1578,6 +1605,32 @@ mod tests {
         let mut v = Vault::new(root);
         v.scan();
         v
+    }
+
+    #[test]
+    fn link_to_a_dropped_note() {
+        let v = vault(
+            "link-to",
+            &[
+                ("Plan.md", "x"),
+                ("Work/Plan.md", "x"),
+                ("Work/Sub/Budget 2027.md", "x"),
+                ("Odd #1.md", "x"),
+            ],
+        );
+        let link = |rel: &str| v.link_to(&v.root.join(rel).to_string_lossy());
+        assert_eq!(
+            link("Work/Sub/Budget 2027.md").as_deref(),
+            Some("[[Budget 2027]]")
+        );
+        // The name leads to the one nearer the root: the other one by its place
+        assert_eq!(link("Plan.md").as_deref(), Some("[[Plan]]"));
+        assert_eq!(link("Work/Plan.md").as_deref(), Some("[[Work/Plan]]"));
+        assert_eq!(
+            link("Odd #1.md").as_deref(),
+            Some("[Odd #1](Odd%20%231.md)")
+        );
+        assert_eq!(link("missing.md"), None);
     }
 
     fn titles(list: &[&Meta]) -> Vec<String> {

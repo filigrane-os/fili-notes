@@ -134,7 +134,8 @@ fn markdown(root: &Path, file: &Path, pdf_page: bool) -> String {
     }
     match kind(file) {
         "pdf" if pdf_page => format!("![[{target}#page=1]]"),
-        "file" => format!("[[{target}]]"),
+        // A note is named without its extension, as Obsidian links notes
+        "file" => format!("[[{}]]", target.strip_suffix(".md").unwrap_or(&target)),
         _ => format!("![[{target}]]"),
     }
 }
@@ -389,6 +390,13 @@ mod tests {
         assert_eq!(
             import(&root, &note, &root.join("old/deep/doc.pdf"), false).unwrap(),
             "![[old/deep/doc.pdf]]"
+        );
+        // A note of the vault dropped from the file manager: linked by its name, as a note
+        fs::write(root.join("old/Plan.md"), "x").unwrap();
+        forget();
+        assert_eq!(
+            import(&root, &note, &root.join("old/Plan.md"), false).unwrap(),
+            "[[Plan]]"
         );
         assert!(import(&root, &note, &d.join("nothing"), false).is_err());
         assert_eq!(path_of("file:///a%20b/%C3%A9%"), PathBuf::from("/a b/é%"));

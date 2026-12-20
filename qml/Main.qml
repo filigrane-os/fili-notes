@@ -631,6 +631,23 @@ ApplicationWindow {
         }
         list.forceActiveFocus();
     }
+    // The image of a note being dragged, under the pointer (the drag of a MouseArea moves it late by its threshold,
+    // which would drop it a word too early)
+    function carryNote(area, mouse, title) {
+        const p = area.mapToItem(scene, mouse.x, mouse.y);
+        noteGhost.x = p.x + 8;
+        noteGhost.y = p.y + 4;
+        if (title !== undefined)
+            noteGhost.title = title;
+    }
+    // A note dropped on the text of the open one: a link to it there
+    function linkDropped(drop, ticket) {
+        const path = drop.getDataAsString("text/x-carnet-note") || draggedNote;
+        draggedNote = "";
+        const link = path !== "" ? vault.linkTo(path) : "";
+        if (link !== "")
+            editor.insertAt(ticket, link);
+    }
     function undoDrop() {
         const d = lastDrop;
         lastDrop = null;
@@ -1210,10 +1227,31 @@ ApplicationWindow {
                         onClicked: win.openNote(modelData.path)
                         dropEnabled: win.draggedNote !== ""
                         onDropped: drop => win.dropNote(drop, "favorites")
+                        // A click opens the note, a right click offers to unpin it; dragged onto the text of a note, it is
+                        // linked there (or onto a folder, moved)
                         MouseArea {
+                            id: favoriteArea
                             anchors.fill: parent
-                            acceptedButtons: Qt.RightButton
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            preventStealing: true
+                            drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
+                            drag.threshold: 6
+                            onPressed: mouse => win.carryNote(favoriteArea, mouse, favoriteRow.modelData.title)
+                            onPositionChanged: mouse => { if (drag.active) win.carryNote(favoriteArea, mouse); }
+                            drag.onActiveChanged: {
+                                if (drag.active) {
+                                    win.draggedNote = favoriteRow.modelData.path;
+                                } else if (win.draggedNote !== "") {
+                                    const w = win, ghost = noteGhost;
+                                    ghost.Drag.drop();
+                                    w.draggedNote = "";
+                                }
+                            }
                             onClicked: mouse => {
+                                if (mouse.button === Qt.LeftButton) {
+                                    win.openNote(favoriteRow.modelData.path);
+                                    return;
+                                }
                                 const p = mapToItem(scene, mouse.x, mouse.y);
                                 favoriteMenu.path = favoriteRow.modelData.path;
                                 favoriteMenu.open(p.x, p.y, [{ id: "unpin", label: Fili.tr("Remove from Favorites") }]);
@@ -1559,12 +1597,8 @@ ApplicationWindow {
                         preventStealing: true
                         drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
                         drag.threshold: 6
-                        onPressed: mouse => {
-                            const p = mapToItem(scene, mouse.x, mouse.y);
-                            noteGhost.x = p.x + 8;
-                            noteGhost.y = p.y + 4;
-                            noteGhost.title = row.modelData.title;
-                        }
+                        onPressed: mouse => win.carryNote(area, mouse, row.modelData.title)
+                        onPositionChanged: mouse => { if (drag.active) win.carryNote(area, mouse); }
                         drag.onActiveChanged: {
                             if (drag.active) {
                                 win.draggedNote = row.modelData.path;
@@ -1618,6 +1652,9 @@ ApplicationWindow {
                 // What can be inserted: files copied beside the notes, things of the other applications
                 inserts: JSON.parse(Fili.inserts())
                 importsFiles: true
+                // A note dragged from the list or the Favorites: a link where it is dropped
+                dropKeys: ["text/x-carnet-note"]
+                onItemDropped: (key, drop, ticket) => win.linkDropped(drop, ticket)
                 rowSources: ["@", "#", "heading"]
                 resolveFile: target => Fili.fileOf(vault.root(), editor.path, target)
                 openEmbed: (what, file) => Fili.openFile(file, what.page)
@@ -1794,7 +1831,7 @@ ApplicationWindow {
             id: templateMenu
             onActivated: id => win.fromTemplate(id)
         }
-        // What a note dragged from the list looks like under the pointer
+        // What a note dragged from the list or the Favorites looks like under the pointer
         Rectangle {
             id: noteGhost
             property string title

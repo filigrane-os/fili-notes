@@ -132,6 +132,33 @@ Item {
     function rel() {
         return w.note.slice(root.length + 1);
     }
+    // A real drag with the left button, from a point of `from` to the place of character `pos` of block `i` of the note
+    // (pos < 0: under the last block)
+    function dragInto(from, fx, fy, i, pos) {
+        const a = from.mapToItem(w.contentItem, fx, fy);
+        let b;
+        if (pos < 0) {
+            const last = row(w.current.model.count - 1);
+            b = last.mapToItem(w.contentItem, last.width / 2, last.height + 30);
+        } else {
+            const e = row(i).editItem, r = e.positionToRectangle(pos);
+            b = e.mapToItem(w.contentItem, r.x + 1, r.y + r.height / 2);
+        }
+        ev().mouseMove(w.contentItem, a.x, a.y, 0, 0, 0);
+        ev().mousePress(w.contentItem, a.x, a.y, Qt.LeftButton, 0, 0);
+        for (let k = 1; k <= 12; k++)
+            ev().mouseMove(w.contentItem, a.x + (b.x - a.x) * k / 12, a.y + (b.y - a.y) * k / 12, 0, Qt.LeftButton, 0);
+        dragged = w.draggedNote;
+        ev().mouseRelease(w.contentItem, b.x, b.y, Qt.LeftButton, 0, 0);
+    }
+    property string dragged: ""
+    // Files dropped from another application at the place of character `pos` of block `i` (an external drag cannot be
+    // made without a screen: the event the editor's drop area receives)
+    function dropFiles(urls, i, pos) {
+        const e = row(i).editItem, r = e.positionToRectangle(pos);
+        const p = e.mapToItem(w.current, r.x + 1, r.y + r.height / 2);
+        return w.current.takeDrop({ x: p.x, y: p.y, keys: ["text/uri-list"], hasUrls: true, urls: urls, accept: () => {} });
+    }
 
     readonly property var steps: [
         () => { root = w.note.slice(0, w.note.lastIndexOf("/")); check("opens the one note of the vault", rel(), "a.md"); w.newNote(); },
@@ -468,6 +495,37 @@ Item {
         () => {}, () => { check("scrolled a little, the float is still drawn", named(0, "grip") !== null && row(0).drawing.visible, true); shot("float-scrolled"); },
         () => { fresh("float-card.md", "<!-- fili: float=left width=45% -->\n[@Ann](mailto:ann@example.org)\n\nbeside the card\n\nand more\n"); },
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => { check("a card floats too", row(1).insetLeft > 0, true); shot("float-card"); },
+        // ---- Drops on the text: notes of the list or the Favorites, files ---------------------------------------------
+        () => { FiliMarkdown.writeText(root + "/Linked.md", "x\n"); FiliMarkdown.writeText(root + "/Starred.md", "x\n"); fresh("Drops.md", "one two\n\nend\n"); w.listFilter = "Linked"; },
+        () => {}, () => {
+            const item = find(w.contentItem, c => c.chosen !== undefined && c.modelData !== undefined && c.modelData.path === root + "/Linked.md");
+            dragInto(item, 40, 10, 0, 3);
+        },
+        () => {}, () => { check("a note of the list carried over the text", dragged, root + "/Linked.md"); check("dropped on the text, linked where it fell", saved(), "one [[Linked]] two\n\nend\n"); check("the note stays open", rel(), "Drops.md"); w.listFilter = ""; w.setPin(root + "/Starred.md", true); },
+        () => {}, () => {
+            const item = find(w.contentItem, c => c.modelData !== undefined && c.modelData.path === root + "/Starred.md" && c.label === "Starred");
+            dragInto(item, 30, item.height / 2, 0, -1);
+        },
+        () => {}, () => { check("a favorite carried over the text", dragged, root + "/Starred.md"); check("dropped under the last block, linked at the end", saved(), "one [[Linked]] two\n\nend [[Starred]]\n"); w.setPin(root + "/Starred.md", false); },
+        () => {
+            // While something is carried over the text (the drag moves the scene graph only with a screen: shown directly)
+            const e = row(0).editItem, r = e.positionToRectangle(4), p = e.mapToItem(w.current, r.x + 1, r.y + r.height / 2);
+            w.current.showDrop(p.x, p.y);
+            const caret = find(w.current, c => c.objectName === "dropCaret");
+            check("a caret shows where a drop would go", caret.visible && Math.abs(caret.mapToItem(e, 1, 0).x - r.x) < 2 && caret.width === 2, true);
+            const last = row(1), q = last.mapToItem(w.current, last.width / 2, last.height + 40);
+            w.current.showDrop(q.x, q.y);
+            check("under the last block, at the end of its text", Math.abs(caret.mapToItem(last.editItem, 1, 0).x - last.editItem.positionToRectangle(last.editItem.length).x) < 2, true);
+            w.current.takeDrop({ x: q.x, y: q.y, keys: ["text/plain"], hasUrls: false, accept: () => {} });
+            check("a drop leaves no caret", caret.visible, false);
+        },
+        () => {
+            FiliMarkdown.writeText(outside("todo.txt"), "list\n");
+            check("a file dropped is taken", dropFiles(["file://" + outside("todo.txt")], 1, 0), true);
+        },
+        () => {}, () => {}, () => { check("a file that is not a media: a link where it fell", saved(), "one [[Linked]] two\n\n[[todo.txt]] end [[Starred]]\n"); check("copied into the attachments", exists("attachments/todo.txt"), true); },
+        () => { dropFiles(["file://" + outside("green.svg")], 0, 3); },
+        () => {}, () => {}, () => { check("a picture dropped in a paragraph: embedded after it", /^one \[\[Linked\]\] two\n\n!\[\[green[^\]]*\.svg\]\]\n\n\[\[todo\.txt\]\] end/.test(saved()), true); },
         // ---- Cards ----------------------------------------------------------------------------------------------
         () => { fresh("Cards.md", "[@Ann](mailto:ann@example.org)\n\n[Quarter review](agenda:" + dayAhead(2) + "#ev1)\n\n[Review team](conversation:7)\n"); },
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
