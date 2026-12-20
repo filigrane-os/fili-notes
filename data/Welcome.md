@@ -76,7 +76,7 @@ Add `#` after the name of a note inside the brackets to link one of its headings
 
 ## Pins, templates, capture
 
-- Pin a note (Ctrl+Shift+P) to keep it at the top of the lists: it is `pinned: true` in its properties
+- Pin a note (Ctrl+Shift+P) to keep it at the top of the lists and in the *Favorites* of the sidebar: it is `pinned: true` in its properties
 - Put notes in a `Templates` folder, then *New from Template* (Ctrl+Shift+N). In a template, `{{title}}`, `{{date}}` and `{{time}}` are filled in. A note named `Daily` there starts each daily note
 - *Capture a Thought* opens a small field whose text is added to today's note. From a terminal or a keyboard shortcut: `fili-notes capture`, or `fili-notes capture buy bread`
 

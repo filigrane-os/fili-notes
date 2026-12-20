@@ -223,7 +223,8 @@ ApplicationWindow {
             readTable();
         else if (!inTrash)
             notes = JSON.parse(vault.view(query, filter));
-        allPinned = JSON.parse(vault.view("", "")).filter(n => n.pinned).map(n => n.path);
+        favorites = JSON.parse(vault.view("", "")).filter(n => n.pinned).sort((a, b) => a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1);
+        allPinned = favorites.map(n => n.path);
         editor.titles = JSON.parse(vault.titles());
         editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
@@ -412,18 +413,27 @@ ApplicationWindow {
     // The note shown is pinned: from the folder, so that the menu says what it would do
     readonly property bool pinned: notes.some(n => n.path === note && n.pinned) || allPinned.indexOf(note) >= 0
     property var allPinned: []
+    // The pinned notes, by title: the Favorites of the sidebar
+    property var favorites: []
     function togglePin() {
-        const was = pinned;
-        current.saveNow();
-        if (current.pending)
-            return;
-        const error = vault.setPinned(note, !was);
+        setPin(note, !pinned);
+    }
+    // Pins or unpins any note; the one shown writes what waits first. False when it could not be done
+    function setPin(path, on) {
+        if (path === note) {
+            current.saveNow();
+            if (current.pending)
+                return false;
+        }
+        const error = vault.setPinned(path, on);
         if (error !== "") {
             problem = error;
-            return;
+            return false;
         }
-        current.checkDisk();
+        if (path === note)
+            current.checkDisk();
         reread();
+        return true;
     }
     function chooseTemplate(rest) {
         vault.refresh();
@@ -1131,6 +1141,37 @@ ApplicationWindow {
                     onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [{ id: "today", label: Fili.tr("Open Today's Note"), hint: "Ctrl+T" }])
                 }
             }
+            // The pinned notes
+            FiliSidebarSection {
+                id: favoriteSection
+                width: parent.width
+                title: Fili.tr("Favorites")
+                visible: !side.folded && win.favorites.length > 0
+                autoFold: false
+                folded: win.foldedSections.indexOf("favorites") >= 0
+                onToggled: win.foldSection("favorites")
+                Repeater {
+                    model: win.favorites
+                    FiliSidebarRow {
+                        id: favoriteRow
+                        required property var modelData
+                        width: parent.width
+                        label: modelData.title
+                        iconName: "star"
+                        selected: win.note === modelData.path && !win.inView && !win.inTrash
+                        onClicked: win.openNote(modelData.path)
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton
+                            onClicked: mouse => {
+                                const p = mapToItem(scene, mouse.x, mouse.y);
+                                favoriteMenu.path = favoriteRow.modelData.path;
+                                favoriteMenu.open(p.x, p.y, [{ id: "unpin", label: Fili.tr("Remove from Favorites") }]);
+                            }
+                        }
+                    }
+                }
+            }
             FiliSidebarSection {
                 id: folderSection
                 width: parent.width
@@ -1670,6 +1711,11 @@ ApplicationWindow {
         FiliMenu {
             id: templateMenu
             onActivated: id => win.fromTemplate(id)
+        }
+        FiliMenu {
+            id: favoriteMenu
+            property string path
+            onActivated: id => win.setPin(path, false)
         }
         FiliMenu {
             id: folderMenu
