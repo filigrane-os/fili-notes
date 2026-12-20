@@ -69,6 +69,43 @@ ApplicationWindow {
     }
     property var folders: []
     property var tags: []
+    // ---- Folding in the sidebar (kept in the state file): folders whose subfolders are hidden, sections folded
+    function readList(key) {
+        try { const l = JSON.parse(Fili.uiState(key) || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+    }
+    property var foldedFolders: readList("folded_folders")
+    property var foldedSections: readList("folded_sections")
+    function toggled(list, name) {
+        return list.indexOf(name) >= 0 ? list.filter(x => x !== name) : list.concat([name]);
+    }
+    function foldFolder(name) {
+        foldedFolders = toggled(foldedFolders, name);
+        Fili.setUiState("folded_folders", JSON.stringify(foldedFolders));
+    }
+    function foldSection(id) {
+        foldedSections = toggled(foldedSections, id);
+        Fili.setUiState("folded_sections", JSON.stringify(foldedSections));
+    }
+    // A folder is hidden when one of the folders around it is folded
+    function folderHidden(name) {
+        const parts = name.split("/");
+        for (let k = 1; k < parts.length; k++)
+            if (foldedFolders.indexOf(parts.slice(0, k).join("/")) >= 0)
+                return true;
+        return false;
+    }
+    function hasSubfolders(name) { return folders.some(f => f.name.startsWith(name + "/")); }
+    // Folders as a tree: each one right under the folder around it ("A", "A/B", then "A B")
+    function treeOrder(list) {
+        const key = n => n.split("/").map(p => p.toLowerCase());
+        return list.slice().sort((a, b) => {
+            const x = key(a.name), y = key(b.name);
+            for (let k = 0; k < Math.min(x.length, y.length); k++)
+                if (x[k] !== y[k])
+                    return x[k] < y[k] ? -1 : 1;
+            return x.length - y.length;
+        });
+    }
     property int total: 0
     // The note shown, "" when none; "blocks" or "source"
     property string note: ""
@@ -160,7 +197,7 @@ ApplicationWindow {
     }
     function reread() {
         const y = list.contentY - list.originY;
-        folders = JSON.parse(vault.folders());
+        folders = treeOrder(JSON.parse(vault.folders()));
         tags = JSON.parse(vault.tags());
         total = vault.total();
         views = JSON.parse(vault.views());
@@ -1086,18 +1123,43 @@ ApplicationWindow {
                 width: parent.width
                 title: Fili.tr("Folders")
                 visible: !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("folders") >= 0
+                onToggled: win.foldSection("folders")
                 Repeater {
                     model: win.folders
                     FiliSidebarRow {
                         id: folderRow
                         required property var modelData
+                        readonly property bool parentFolder: win.hasSubfolders(modelData.name)
+                        readonly property bool closed: win.foldedFolders.indexOf(modelData.name) >= 0
                         width: parent.width
+                        visible: !win.folderHidden(modelData.name)
                         indent: (modelData.name.split("/").length - 1) * 12
                         label: modelData.name.split("/").pop()
                         iconName: "folder"
                         count: String(modelData.count)
                         selected: win.filter === "folder:" + modelData.name
                         onClicked: win.setFilter("folder:" + modelData.name)
+                        // A folder with folders inside: ▾ shows them, ▸ hides them (like the fold arrow of a section)
+                        trailing: Text {
+                            visible: folderRow.parentFolder
+                            width: 16
+                            height: 20
+                            text: folderRow.closed ? "▸" : "▾"
+                            horizontalAlignment: Text.AlignHCenter
+                            verticalAlignment: Text.AlignVCenter
+                            font.pixelSize: FiliTheme.sizeSmall
+                            color: foldArea.containsMouse ? FiliTheme.text : FiliTheme.muted
+                            Accessible.role: Accessible.Button
+                            Accessible.name: folderRow.closed ? Fili.tr("Show Subfolders") : Fili.tr("Hide Subfolders")
+                            MouseArea {
+                                id: foldArea
+                                anchors { fill: parent; margins: -4 }
+                                hoverEnabled: true
+                                onClicked: win.foldFolder(folderRow.modelData.name)
+                            }
+                        }
                         MouseArea {
                             anchors.fill: parent
                             acceptedButtons: Qt.RightButton
@@ -1125,6 +1187,9 @@ ApplicationWindow {
                 width: parent.width
                 title: Fili.tr("Views")
                 visible: !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("views") >= 0
+                onToggled: win.foldSection("views")
                 Repeater {
                     model: win.views
                     FiliSidebarRow {
@@ -1162,6 +1227,9 @@ ApplicationWindow {
                 width: parent.width
                 title: Fili.tr("Tags")
                 visible: win.tags.length > 0 && !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("tags") >= 0
+                onToggled: win.foldSection("tags")
                 Repeater {
                     model: win.tags
                     FiliSidebarRow {
