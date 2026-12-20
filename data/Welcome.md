@@ -110,6 +110,7 @@ Select some text (or files in Casier), then *Add to Note* in the application men
 
 - The sidebar shows all notes, today's note, your folders and your tags; right click a row for its commands (rename a folder, new view of a tag…)
 - ▾ beside a folder hides the folders inside it, and a click on the title of a section folds it; Carnet remembers both
+- Only your most used tags are listed: *Show All* shows the others
 - *Trash* restores what was thrown away; right click to delete for good, or *Empty Trash* (this cannot be undone)
 - The field at the top of the list filters the notes shown; the search of the header reads their whole text
 - The chevrons of the header go back and forward through the notes you visited

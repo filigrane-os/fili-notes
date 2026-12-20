@@ -94,6 +94,19 @@ ApplicationWindow {
                 return true;
         return false;
     }
+    // Tags: the most used ones, the others behind "Show All" (kept), and the tag shown whatever its rank
+    readonly property int tagsShown: 8
+    property bool allTags: Fili.uiState("all_tags") === "1"
+    function showAllTags(on) {
+        allTags = on;
+        Fili.setUiState("all_tags", on ? "1" : "");
+    }
+    readonly property var topTags: {
+        if (allTags || tags.length <= tagsShown + 1)
+            return tags;
+        const top = tags.slice().sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1)).slice(0, tagsShown).map(t => t.name);
+        return tags.filter(t => top.indexOf(t.name) >= 0 || filter === "tag:" + t.name);
+    }
     function hasSubfolders(name) { return folders.some(f => f.name.startsWith(name + "/")); }
     // Folders as a tree: each one right under the folder around it ("A", "A/B", then "A B")
     function treeOrder(list) {
@@ -1231,7 +1244,7 @@ ApplicationWindow {
                 folded: win.foldedSections.indexOf("tags") >= 0
                 onToggled: win.foldSection("tags")
                 Repeater {
-                    model: win.tags
+                    model: win.topTags
                     FiliSidebarRow {
                         id: tagRow
                         required property var modelData
@@ -1247,6 +1260,13 @@ ApplicationWindow {
                             onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), "tag:" + tagRow.modelData.name, [{ id: "new-view", label: Fili.tr("New View of Tag…") }])
                         }
                     }
+                }
+                FiliSidebarRow {
+                    width: parent.width
+                    visible: win.tags.length > win.tagsShown + 1
+                    label: win.allTags ? Fili.tr("Show Fewer") : Fili.tr("Show All (%1)").replace("%1", win.tags.length)
+                    iconName: win.allTags ? "chevron-up" : "chevron-down"
+                    onClicked: win.showAllTags(!win.allTags)
                 }
             }
             FiliSidebarRow {
