@@ -10,8 +10,8 @@ build = "build.rs"
 cxx = "1.0.205"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
-# Unreleased kit change (fili-ui PR #45): back to a tag at release
-fili-ui = { git = "https://github.com/filigrane-os/fili-ui", rev = "fdf99e85993c538eebb5bf268b83e57a26915470", features = ["editor"] }
+# Unreleased kit changes (fili-ui PR #45, then #46): back to a tag at release
+fili-ui = { git = "https://github.com/filigrane-os/fili-ui", rev = "48b8202fda3fce4ba77c9d7530f62f3863a32d86", features = ["editor"] }
 env_logger = { version = "0.11", default-features = false }
 libc = "0.2.191"
 log = "0.4"

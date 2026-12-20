@@ -296,6 +296,10 @@ pub mod qobject {
         fn capture(self: Pin<&mut Vault>, thought: &QString) -> QString;
         #[qinvokable]
         fn resolve(self: Pin<&mut Vault>, target: &QString) -> QString;
+        // The link to a note of the vault (a note dropped on the text), "" for anything else
+        #[qinvokable]
+        #[cxx_name = "linkTo"]
+        fn link_to(self: &Vault, path: &QString) -> QString;
         #[qinvokable]
         #[cxx_name = "renameNote"]
         fn rename_note(self: Pin<&mut Vault>, path: &QString, name: &QString) -> QString;
@@ -1289,6 +1293,10 @@ impl qobject::Vault {
         self.as_mut().rust_mut().vault.scan();
         let result = self.vault.resolve(&target.to_string());
         self.changed(result)
+    }
+
+    pub fn link_to(&self, path: &QString) -> QString {
+        QString::from(&self.vault.link_to(&path.to_string()).unwrap_or_default())
     }
 
     pub fn rename_note(mut self: Pin<&mut Self>, path: &QString, name: &QString) -> QString {
