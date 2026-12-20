@@ -219,24 +219,18 @@ pub fn open_day(day: &str) {
     start(&calendar(), &["--goto", day]);
 }
 
-/// A reminder in Agenda at "YYYY-MM-DD HH:MM"; the error of Agenda, or that it is missing
-pub fn remind(when: &str, title: &str, note: &str) -> Result<(), String> {
+/// A reminder in Agenda at "YYYY-MM-DD HH:MM", made from the note at `path` (absolute, "" none); the error of Agenda, or that
+/// it is missing
+pub fn remind(when: &str, title: &str, note: &str, path: &str) -> Result<(), String> {
     let title = title.trim_start_matches(['-', ' ']);
     if title.is_empty() {
         return Err("a reminder needs a title".into());
     }
-    let Ok(out) = Command::new(calendar())
-        .args(["add", title, "--at", when, "--reminder", "--note", note])
-        .stdin(Stdio::null())
-        .output()
-    else {
-        return Err("Agenda is not installed".into());
-    };
-    if out.status.success() {
-        Ok(())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
-    }
+    run_cal_from(
+        &["add", title, "--at", when, "--reminder", "--note", note],
+        path,
+    )
+    .map(|_| ())
 }
 
 /// The uid of the person of Rolodex who has this e-mail or phone number, "" when nobody (or no Rolodex)
@@ -338,7 +332,27 @@ fn run_cal(args: &[&str]) -> Result<String, String> {
     }
 }
 
-fn add_event(title: &str, when: &str, end: &str, marker: &str) -> Result<(), String> {
+/// The event source of an event made from a note (the contract "Event source" of the Filigrane API): Agenda shows an "Open in
+/// Carnet" button that gives the path to the desktop entry of Carnet, `fili-notes %f`
+fn source_of(path: &str) -> Option<String> {
+    (path.starts_with('/') && !path.chars().any(char::is_control))
+        .then(|| format!("fili-notes:{path}"))
+}
+
+/// `fili-cal ARGS --source fili-notes:PATH`; an Agenda older than `--source` is asked again without it
+fn run_cal_from(args: &[&str], path: &str) -> Result<String, String> {
+    let Some(source) = source_of(path) else {
+        return run_cal(args);
+    };
+    let mut with = args.to_vec();
+    with.extend(["--source", &source]);
+    match run_cal(&with) {
+        Err(e) if e.contains("unknown option: --source") => run_cal(args),
+        other => other,
+    }
+}
+
+fn add_event(title: &str, when: &str, end: &str, marker: &str, path: &str) -> Result<(), String> {
     let mut args = vec![
         "add",
         title,
@@ -352,7 +366,7 @@ fn add_event(title: &str, when: &str, end: &str, marker: &str) -> Result<(), Str
     if !end.is_empty() {
         args.extend(["--end", end]);
     }
-    run_cal(&args).map(|_| ())
+    run_cal_from(&args, path).map(|_| ())
 }
 
 /// The event of a date of a property, in the calendar "Carnet" of Agenda: made when the date is new, moved when it
@@ -399,10 +413,10 @@ pub fn sync_date(note: &str, vault: &str, key: &str, when: &str) -> Result<(), S
         // Moved: made again, so that an end that is gone does not stay
         (Some(id), false) => {
             run_cal(&["rm", &id])?;
-            add_event(&title, &when, &end, &marker)
+            add_event(&title, &when, &end, &marker, note)
         }
         (None, true) => Ok(()),
-        (None, false) => add_event(&title, &when, &end, &marker),
+        (None, false) => add_event(&title, &when, &end, &marker, note),
     }
 }
 
@@ -479,6 +493,66 @@ pub fn selection() -> String {
 
 #[cfg(test)]
 mod tests {
+    /// A fake Agenda that writes its arguments, one per line, and refuses `--source` when `old` (an Agenda before it)
+    fn fake_cal(dir: &std::path::Path, old: bool) -> std::path::PathBuf {
+        let script = dir.join("fili-cal");
+        let refuse = if old {
+            "case \"$*\" in *--source*) echo 'fili-cal: unknown option: --source' >&2; exit 1;; esac\n"
+        } else {
+            ""
+        };
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\n{refuse}case \"$1\" in calendar) echo 'carnet\tCarnet\t#000';; list) echo '[]';; esac\nprintf '%s\\n' \"$@\" >> '{}'\n",
+                dir.join("args").display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        script
+    }
+
+    #[test]
+    fn events_made_from_a_note_say_which_note_for_agenda() {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        for old in [false, true] {
+            let dir = std::env::temp_dir()
+                .join(format!("fili-notes-source-{}-{old}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let cal = fake_cal(&dir, old);
+            // SAFETY: the only test that sets FILI_NOTES_CAL, under its lock
+            unsafe { std::env::set_var("FILI_NOTES_CAL", &cal) };
+            super::sync_date("/v/Projects/Plan.md", "/v", "due", "2026-12-24").unwrap();
+            super::remind(
+                "2026-12-24 10:00",
+                "Call",
+                "Carnet: [[Plan]]",
+                "/v/Projects/Plan.md",
+            )
+            .unwrap();
+            let args = std::fs::read_to_string(dir.join("args")).unwrap();
+            let adds: Vec<&str> = args.split("\nadd\n").skip(1).collect();
+            assert_eq!(adds.len(), 2, "{args}");
+            for add in adds {
+                // a new Agenda is told the source; an old one is asked again without it
+                assert_eq!(
+                    add.contains("--source\nfili-notes:/v/Projects/Plan.md"),
+                    !old,
+                    "{add}"
+                );
+            }
+            assert!(args.contains("carnet:Projects/Plan.md#due"));
+            unsafe { std::env::remove_var("FILI_NOTES_CAL") };
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        assert_eq!(super::source_of("relative.md"), None);
+        assert_eq!(super::source_of(""), None);
+    }
+
     #[test]
     fn a_field_takes_the_addresses_numbers_or_names_of_the_book() {
         let list = br#"[
