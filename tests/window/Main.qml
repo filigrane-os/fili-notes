@@ -170,6 +170,16 @@ Item {
         () => { w.current.editProperties(0, { name: [0, "tags"] }); w.current.editProperties(0, { items: [0, ["x", "y"]] }); w.runAction("add-property"); },
         () => { w.current.editProperties(0, { name: [1, "done"] }); w.current.editProperties(0, { value: [1, "false"] }); w.current.editProperties(0, { check: [1, true] }); w.current.saveNow(); check("properties written as front matter", file("Props.md"), "---\ntags: [x, y]\ndone: true\n---\n\nbody\n"); w.current.moveBlocks(1, 1, 0); check("nothing goes above them", w.current.model.get(0).kind, "front"); },
         () => { w.current.editProperties(0, { remove: 1 }); w.current.editProperties(0, { remove: 0 }); w.current.saveNow(); check("the last one takes the block with it", file("Props.md"), "body\n"); w.current.undo(); w.current.saveNow(); check("undo brings it back", file("Props.md").indexOf("tags: [x, y]") > 0, true); },
+        () => { FiliMarkdown.writeText(root + "/Long.md", "---\nsummary: short\n---\nbody\n"); w.rescan(); w.openNote(root + "/Long.md"); },
+        () => {
+            w.current.editProperties(0, { value: [0, "first line\n\nsecond: line"] });
+            w.current.saveNow();
+            check("a text of several lines is a literal block", file("Long.md").indexOf("---\nsummary: |-\n  first line\n  \n  second: line\n---\n") === 0, true);
+            const f = find(w.current, c => c.objectName === "propertyText" && c.visible);
+            check("shown in a field that wraps", f !== null && f.text, "first line\n\nsecond: line");
+        },
+        () => { w.current.checkDisk(); w.openNote(root + "/a.md"); w.openNote(root + "/Long.md"); },
+        () => { const f = find(w.current, c => c.objectName === "propertyText" && c.visible); check("read back as one value", f !== null && f.text, "first line\n\nsecond: line"); },
         () => { FiliMarkdown.writeText(root + "/Links.md", "call\n"); w.rescan(); w.openNote(root + "/Links.md"); type("\u00a0@ann"); },
         () => {},
         () => { w.current.offerPeople(); },
