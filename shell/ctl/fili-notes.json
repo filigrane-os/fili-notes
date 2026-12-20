@@ -13,7 +13,7 @@
     },
     {
       "verb": "state",
-      "summary": "JSON of the folder of notes, the note shown, the list and the search",
+      "summary": "JSON of the folder of notes, the note shown, the list, the search and the panes",
       "reads": true
     },
     {
@@ -248,6 +248,44 @@
       "name": "toggle-source",
       "label": "Markdown Source",
       "keys": "Ctrl+Shift+E"
+    },
+    {
+      "name": "split-right",
+      "label": "Split Right",
+      "keys": "Ctrl+Shift+D"
+    },
+    {
+      "name": "split-down",
+      "label": "Split Down"
+    },
+    {
+      "name": "close-pane",
+      "label": "Close Pane"
+    },
+    {
+      "name": "zoom-pane",
+      "label": "Zoom Pane",
+      "keys": "Ctrl+Shift+Return"
+    },
+    {
+      "name": "pane-left",
+      "label": "Focus Pane on the Left",
+      "keys": "Ctrl+Alt+Left"
+    },
+    {
+      "name": "pane-right",
+      "label": "Focus Pane on the Right",
+      "keys": "Ctrl+Alt+Right"
+    },
+    {
+      "name": "pane-up",
+      "label": "Focus Pane Above",
+      "keys": "Ctrl+Alt+Up"
+    },
+    {
+      "name": "pane-down",
+      "label": "Focus Pane Below",
+      "keys": "Ctrl+Alt+Down"
     },
     {
       "name": "undo",

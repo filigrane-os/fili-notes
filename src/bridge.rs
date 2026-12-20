@@ -201,6 +201,13 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "startFile"]
         fn start_file(self: &Fili) -> QString;
+        // A window of its own on a note (a pane taken out of the window), and whether this one is such a window
+        #[qinvokable]
+        #[cxx_name = "openInNewWindow"]
+        fn open_in_new_window(self: &Fili, path: &QString);
+        #[qinvokable]
+        #[cxx_name = "isNewWindow"]
+        fn is_new_window(self: &Fili) -> bool;
         // The note written to another file (.html, .md, .txt): the error, empty when done. `replace`: the user chose to
         // write over an existing one (the file dialog asked)
         #[qinvokable]
@@ -960,6 +967,24 @@ impl qobject::Fili {
 
     pub fn start_at_end(&self) -> bool {
         args().iter().any(|a| a == "--end")
+    }
+
+    pub fn is_new_window(&self) -> bool {
+        args().iter().any(|a| a == "--new-window")
+    }
+
+    pub fn open_in_new_window(&self, path: &QString) {
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
+        // A process group of its own: the window outlives this one
+        let _ = quiet(
+            Command::new(exe)
+                .arg("--new-window")
+                .arg(path.to_string())
+                .process_group(0),
+        )
+        .spawn();
     }
 
     pub fn start_file(&self) -> QString {

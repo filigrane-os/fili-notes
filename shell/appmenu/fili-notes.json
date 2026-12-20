@@ -346,6 +346,47 @@
      "sep": true
     },
     {
+     "label": "Split Right",
+     "exec": "fili-notes ctl --pid %pid action split-right",
+     "keys": "Ctrl+Shift+D"
+    },
+    {
+     "label": "Split Down",
+     "exec": "fili-notes ctl --pid %pid action split-down"
+    },
+    {
+     "label": "Close Pane",
+     "exec": "fili-notes ctl --pid %pid action close-pane"
+    },
+    {
+     "label": "Zoom Pane",
+     "exec": "fili-notes ctl --pid %pid action zoom-pane",
+     "keys": "Ctrl+Shift+Return"
+    },
+    {
+     "label": "Focus Pane on the Left",
+     "exec": "fili-notes ctl --pid %pid action pane-left",
+     "keys": "Ctrl+Alt+Left"
+    },
+    {
+     "label": "Focus Pane on the Right",
+     "exec": "fili-notes ctl --pid %pid action pane-right",
+     "keys": "Ctrl+Alt+Right"
+    },
+    {
+     "label": "Focus Pane Above",
+     "exec": "fili-notes ctl --pid %pid action pane-up",
+     "keys": "Ctrl+Alt+Up"
+    },
+    {
+     "label": "Focus Pane Below",
+     "exec": "fili-notes ctl --pid %pid action pane-down",
+     "keys": "Ctrl+Alt+Down"
+    },
+    {
+     "sep": true
+    },
+    {
      "label": "Debug Logs",
      "exec": "fili-notes ctl --pid %pid action debug",
      "keys": "Ctrl+Shift+L"

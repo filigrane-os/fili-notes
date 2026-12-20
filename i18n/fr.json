@@ -411,5 +411,12 @@
  "Sunday": "dimanche",
  "Float Left": "Flotter à gauche",
  "Float Right": "Flotter à droite",
- "No Float": "Ne plus flotter"
+ "No Float": "Ne plus flotter",
+ "New Tab": "Nouvel onglet",
+ "Split Right": "Scinder à droite",
+ "Split Down": "Scinder en bas",
+ "Close Pane": "Fermer le volet",
+ "Move Pane": "Déplacer le volet",
+ "No note": "Aucune note",
+ "This note could not be opened": "Impossible d'ouvrir cette note"
 }

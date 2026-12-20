@@ -119,6 +119,15 @@ Select some text (or files in Casier), then *Add to Note* in the application men
 - The switch in the header shows the Markdown source
 - A note changed by another program is never overwritten: your edits go to a "conflict" copy beside it
 
+## Side by side
+
+- *View > Split Right* (Ctrl+Shift+D) or *Split Down* shows the note in a second pane beside it; each pane has its own note, history and scroll
+- A note chosen in the list or followed by a link opens in the active pane, the one with the accented caption. Ctrl+click or middle click a note of the list to open it in a new pane
+- Ctrl+Alt+Left, Right, Up and Down move between the panes; Ctrl+Shift+Return zooms the active one to the whole window and back
+- The tools at the top right of a pane split it, close it, or move it by their grip: drop it on a side of another pane, or on its middle to exchange them. Let go outside the window: the note opens in a window of its own
+- Drag the line between two panes to resize them. The panes come back as you left them
+- The same note in two panes stays the same in both: what you type in one shows in the other after a moment
+
 ## Shortcuts
 
 Notes
@@ -132,7 +141,7 @@ Notes
 - F2: rename the note
 - Ctrl+P: print the note
 - Delete: move to the trash, when the list has the focus. *Trash*, in the sidebar, puts a note back
-- Ctrl+W: close the window
+- Ctrl+W: close the pane, or the window with one pane
 
 Moving around
 
@@ -154,4 +163,6 @@ Window
 
 - Ctrl+B, when not writing: fold the sidebar
 - Ctrl+Shift+E: Markdown source
+- Ctrl+Shift+D: split right. Ctrl+Shift+Return: zoom the pane
+- Ctrl+Alt+Left, Ctrl+Alt+Right, Ctrl+Alt+Up and Ctrl+Alt+Down: the pane in that direction
 - Ctrl+Shift+L: debug logs

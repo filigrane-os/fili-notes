@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Split panes: View > Split Right (Ctrl+Shift+D) and Split Down show a note in several panes, each with its own note, history and scroll; Ctrl+click opens a note of the list in a new pane; Ctrl+Alt+arrows move between panes; Ctrl+Shift+Return zooms one.
+- The pane tools (split, move, close) also show with a single pane; dragging a pane out of the window opens its note in a window of its own.
+- Kit 0.42.1: selecting text with the mouse no longer makes the editor scroll by itself.
+
 ## 0.10.1
 
 - Kit 0.42.1: selecting text with the mouse no longer makes the editor scroll by itself.

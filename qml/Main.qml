@@ -39,10 +39,12 @@ ApplicationWindow {
         if (active) {
             attentionText = "";
             // Another program (Obsidian, a synchronisation) may have changed the folder
-            current.checkDisk();
+            for (const p of allPanes())
+                p.refresh();
             rescan();
         } else {
-            current.saveNow();
+            for (const p of allPanes())
+                p.current.saveNow();
         }
     }
     // The search shows the header while it is used, even when the header is off
@@ -120,9 +122,10 @@ ApplicationWindow {
         });
     }
     property int total: 0
-    // The note shown, "" when none; "blocks" or "source"
-    property string note: ""
-    property string view: "blocks"
+    // The note shown in the active pane (the one with the keyboard), "" when none; "blocks" or "source". Each pane keeps
+    // its own note, view and history (paneComponent): what the window shows and every command follow the active one
+    readonly property string note: pane ? pane.note : ""
+    readonly property string view: pane ? pane.view : "blocks"
     // The views shown as a chart (their file names → the column counted by, "" = automatic)
     property var charts: ({})
     readonly property bool charted: inView && charts[viewRel] !== undefined
@@ -161,8 +164,18 @@ ApplicationWindow {
     readonly property string noteName: note === "" ? "" : note.split("/").pop().replace(/\.md$/, "")
     // A block is being written
     readonly property bool writing: note !== "" && view === "blocks" && typing
-    // The one of the two views that holds the file
-    readonly property var current: view === "blocks" ? editor : source
+    // The editor and the source view of the active pane, and the one of the two that holds the file. Before the first
+    // pane exists, a stand-in that holds nothing
+    readonly property var editor: pane ? pane.editor : null
+    readonly property var source: pane ? pane.source : null
+    readonly property var current: pane ? pane.current : idleView
+    QtObject {
+        id: idleView
+        property string error: ""
+        property bool pending: false
+        function saveNow() {}
+        function checkDisk() {}
+    }
     property string notice: ""
     property string problem: ""
     Timer { interval: 4000; running: win.notice !== ""; onTriggered: win.notice = "" }
@@ -225,8 +238,11 @@ ApplicationWindow {
             notes = JSON.parse(vault.view(query, filter));
         favorites = JSON.parse(vault.view("", "")).filter(n => n.pinned).sort((a, b) => a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1);
         allPinned = favorites.map(n => n.path);
-        editor.titles = JSON.parse(vault.titles());
-        editor.backlinks = note !== "" ? JSON.parse(vault.backlinks(note)) : [];
+        const titles = JSON.parse(vault.titles());
+        for (const p of allPanes()) {
+            p.editor.titles = titles;
+            p.editor.backlinks = p.note !== "" ? JSON.parse(vault.backlinks(p.note)) : [];
+        }
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
     }
     onQueryChanged: {
@@ -259,8 +275,8 @@ ApplicationWindow {
     }
 
     // The notes visited, for the chevrons of the header: those behind the one shown and those ahead, nearest last
-    property var past: []
-    property var ahead: []
+    readonly property var past: pane ? pane.past : []
+    readonly property var ahead: pane ? pane.ahead : []
     // The nearest of `stack` that still exists and is not the note shown, and what is left under it
     function visited(stack) {
         const left = stack.slice();
@@ -275,15 +291,246 @@ ApplicationWindow {
     function travel(delta) {
         const from = note, v = visited(delta < 0 ? past : ahead);
         if (v.path === "") {
-            if (delta < 0) past = v.left; else ahead = v.left;
+            if (delta < 0) pane.past = v.left; else pane.ahead = v.left;
             return;
         }
         if (!openNote(v.path, true))
             return;
         const other = delta < 0 ? ahead : past;
         const kept = from !== "" ? other.concat([from]) : other;
-        past = delta < 0 ? v.left : kept;
-        ahead = delta < 0 ? kept : v.left;
+        pane.past = delta < 0 ? v.left : kept;
+        pane.ahead = delta < 0 ? kept : v.left;
+    }
+
+    // ---- Panes -----------------------------------------------------------------------------------------------------
+    // The note area is a FiliSplitView (`split`) whose leaves are note panes (paneComponent), each with its own note,
+    // editor, Markdown source, history and scroll. View > Split Right / Split Down opens the note shown in a new pane
+    // beside it; a note chosen in the list, the sidebar or a link opens in the active pane (the one with the keyboard);
+    // Ctrl+click or middle click on a note of the list opens it in a new pane. The tools at the top right of a pane (while
+    // the pointer is over it, from two panes on) split, move or close it. With one pane, nothing of this shows.
+    //
+    // Two panes on the same note are both editable and stay the same: a pane that writes the file makes the others on it
+    // read it again (their place in the note kept), and the pane left for another one writes what waits first. If a pane
+    // still had edits of its own when the file changed (a second program), they go to a "(conflict)" copy as before:
+    // nothing is lost and no file is written over.
+    readonly property var pane: split.active
+    // Every pane, in reading order
+    function allPanes() {
+        return split.leaves.length > 0 ? split.leaves : pane ? [pane] : [];
+    }
+    readonly property bool severalPanes: split.leaves.length > 1
+    property int paneSerial: 0
+    function makePane() {
+        return split.create(paneComponent, { serial: ++paneSerial });
+    }
+    // What waits in the panes whose note passes `test` (its path) is written; false when one could not be (said)
+    function saveWhere(test) {
+        for (const p of allPanes()) {
+            if (p.note === "" || !test(p.note))
+                continue;
+            p.current.saveNow();
+            if (p.current.pending) {
+                problem = Fili.tr("This note could not be saved: %1").replace("%1", p.current.error);
+                return false;
+            }
+        }
+        return true;
+    }
+    // The panes whose note passes `test` read it again (changed by Carnet itself: a property, a pin, a capture)
+    function refreshWhere(test) {
+        for (const p of allPanes())
+            if (p.note !== "" && test(p.note))
+                p.refresh();
+    }
+    // Notes renamed, moved or gone: `map` gives each path its new one, the same, or "" when it is gone. The histories of
+    // every pane follow; the panes on such a note too, except `except` (the caller deals with it)
+    function retarget(map, except) {
+        for (const p of allPanes()) {
+            p.past = p.past.map(map).filter(x => x !== "");
+            p.ahead = p.ahead.map(map).filter(x => x !== "");
+            if (p === except || p.note === "")
+                continue;
+            const to = map(p.note);
+            if (to === "")
+                p.clear();
+            else if (to !== p.note)
+                p.moved(to);
+        }
+        panesTimer.restart();
+    }
+    // A pane wrote its note: the other panes on it read it again
+    function paneSaved(from) {
+        for (const p of allPanes())
+            if (p !== from && p.note === from.note)
+                p.refresh();
+    }
+    // The active pane changed (a click, the keys, a pane closed): the one left writes what waits, the one chosen reads
+    // its note again if another pane changed it, and the window (title, list, context) follows
+    property var lastPane: null
+    onPaneChanged: {
+        if (lastPane && lastPane !== pane && split.leaves.indexOf(lastPane) >= 0)
+            lastPane.current.saveNow();
+        lastPane = pane;
+        if (!pane || split.leaves.length < 2)
+            return;
+        pane.refresh();
+        problem = "";
+        if (note !== "") {
+            Fili.setUiState("note", note);
+            const i = listed.findIndex(n => n.path === note);
+            if (i >= 0)
+                list.positionViewAtIndex(i, ListView.Contain);
+        }
+        Qt.callLater(publishContext);
+        panesTimer.restart();
+    }
+    // A new pane beside `from` (right of it or below it) on the same note and view, with the keyboard
+    function splitPane(from, dir) {
+        if (!from || inView || inTrash)
+            return null;
+        from.current.saveNow();
+        split.setActive(from);
+        const n = makePane();
+        split.insert(n, dir);
+        if (from.note !== "")
+            n.show(from.note, from.view);
+        n.focusNote();
+        return n;
+    }
+    // A note in a new pane at the right of the active one (Ctrl+click or middle click in the list)
+    function openInPane(path) {
+        if (inView || inTrash || !pane)
+            return openNote(path);
+        pane.current.saveNow();
+        saveWhere(p => p === path);
+        const n = makePane();
+        split.insert(n, "right");
+        if (!n.show(path, "blocks")) {
+            problem = Fili.tr("This note could not be opened");
+            return false;
+        }
+        problem = "";
+        Fili.setUiState("note", path);
+        n.focusNote();
+        Qt.callLater(publishContext);
+        panesTimer.restart();
+        return true;
+    }
+    function closePane(v) {
+        if (!v || split.leaves.length < 2)
+            return false;
+        v.current.saveNow();
+        if (v.current.pending) {
+            problem = Fili.tr("This note could not be saved: %1").replace("%1", v.current.error);
+            return false;
+        }
+        if (toolsPane === v)
+            toolsPane = null;
+        split.remove(v);
+        split.focusActive();
+        panesTimer.restart();
+        return true;
+    }
+    // Ctrl+W: the active pane when there are several, else the window
+    function closeCurrent() {
+        if (severalPanes)
+            closePane(pane);
+        else
+            close();
+    }
+    // The pane whose editor gave a ticket (each counts from serial × 1000000)
+    function paneOfTicket(ticket) {
+        return allPanes().find(p => Math.floor(ticket / 1000000) === p.serial) || null;
+    }
+    // The pane whose tools show (the one under the pointer); kept while its pane is being moved
+    property var toolsPane: null
+    function hoverAt(x, y) {
+        if (paneDrag !== null || paneTools.dragging)
+            return;
+        const at = x < 0 ? null : split.paneAt(x, y, false);
+        toolsPane = at ? at.view : null;
+    }
+    // Panes moved with the mouse, by the grip of their tools: let go on a side of another pane, the two share its place;
+    // in its middle, they exchange places. `paneDrag` is the pane carried (null: none), `dropAt` the target meanwhile
+    property var paneDrag: null
+    property var dropAt: null
+    property point dragPoint: Qt.point(0, 0)
+    function paneDropAt(v, x, y) {
+        const p = split.mapFromItem(null, x, y);
+        const at = split.paneAt(p.x, p.y, true);
+        return at && at.view !== v ? { kind: "pane", view: at.view, side: at.side } : null;
+    }
+    function paneDragMoved(v, x, y) {
+        paneDrag = v;
+        dragPoint = Qt.point(x, y);
+        dropAt = paneDropAt(v, x, y);
+    }
+    function paneDragCanceled() {
+        paneDrag = null;
+        dropAt = null;
+    }
+    function paneDragEnded(v) {
+        const d = dropAt, out = dragPoint.x < 0 || dragPoint.y < 0 || dragPoint.x > width || dragPoint.y > height;
+        paneDragCanceled();
+        if (d)
+            dropPane(v, d);
+        else if (out && v.note !== "")
+            takeOut(v);
+        else
+            split.focusActive();
+    }
+    // A pane let go outside the window: its note opens in a window of its own, and the pane goes (the only one stays)
+    function takeOut(v) {
+        v.current.saveNow();
+        if (v.current.pending) {
+            problem = Fili.tr("This note could not be saved: %1").replace("%1", v.current.error);
+            return;
+        }
+        Fili.openInNewWindow(v.note);
+        closePane(v);
+    }
+    function dropPane(v, d) {
+        if (split.leaves.indexOf(v) < 0 || d.kind !== "pane")
+            return;
+        if (d.side === "middle")
+            split.swapViews(v, d.view);
+        else if (split.take(v))
+            split.graft({ view: v }, d.view, d.side);
+        panesTimer.restart();
+    }
+    // The panes (their notes, views, places and the active one) are kept in the state file and come back with the window;
+    // one pane keeps nothing more than the note shown, as before
+    function savePanes() {
+        if (!pane || Fili.isNewWindow())
+            return;
+        Fili.setUiState("panes", split.leaves.length < 2 ? "" : JSON.stringify(split.saveTree((v, on) => {
+            const leaf = { note: v.note, view: v.view };
+            if (on)
+                leaf.active = true;
+            return leaf;
+        })));
+    }
+    Timer {
+        id: panesTimer
+        interval: 500
+        onTriggered: win.savePanes()
+    }
+    function restorePanes() {
+        let saved = null;
+        // A window opened by taking a pane out: one pane on that note, and the layout kept belongs to the first window
+        if (!Fili.isNewWindow()) try { saved = JSON.parse(Fili.uiState("panes") || "null"); } catch (e) { saved = null; }
+        const valid = n => n !== null && typeof n === "object" && (n.dir ? valid(n.a) && valid(n.b) : typeof n.note === "string");
+        if (saved && saved.dir && valid(saved)) {
+            split.loadTree(saved, leaf => {
+                const p = makePane();
+                if (leaf.note !== "" && leaf.note.endsWith(".md") && FiliMarkdown.stamp(leaf.note) !== "")
+                    p.show(leaf.note, leaf.view === "source" ? "source" : "blocks");
+                return p;
+            });
+        } else {
+            split.start(makePane());
+        }
+        lastPane = pane;
     }
 
     // Shows a note; false when the one shown could not be written and stays. `travelling`: the history is already handled
@@ -294,17 +541,21 @@ ApplicationWindow {
         if (path === note)
             return true;
         current.saveNow();
+        // Another pane on that note writes what waits first: this one reads it as it is on screen there
+        if (!current.pending)
+            saveWhere(p => p === path);
         if (current.pending || !editor.open(path)) {
             problem = Fili.tr("This note could not be saved: %1").replace("%1", current.error);
             return false;
         }
         problem = "";
         if (!travelling && note !== "") {
-            past = past.concat([note]).slice(-100);
-            ahead = [];
+            pane.past = past.concat([note]).slice(-100);
+            pane.ahead = [];
         }
-        note = path;
+        pane.note = path;
         Fili.setUiState("note", path);
+        panesTimer.restart();
         if (view === "source")
             source.open();
         editor.backlinks = path !== "" ? JSON.parse(vault.backlinks(path)) : [];
@@ -356,8 +607,8 @@ ApplicationWindow {
     function rename(name) {
         if (note === "")
             return;
-        current.saveNow();
-        if (current.pending)
+        const old = note;
+        if (!saveWhere(p => p === old))
             return;
         const r = JSON.parse(vault.renameNote(note, name));
         if (r.error) {
@@ -365,18 +616,13 @@ ApplicationWindow {
             return;
         }
         problem = "";
-        const old = note;
-        past = past.map(x => x === old ? r.path : x);
-        ahead = ahead.map(x => x === old ? r.path : x);
-        note = r.path;
-        editor.moved(r.path);
+        // Every pane on it, and the histories, follow the new name
+        retarget(x => x === old ? r.path : x, null);
         // Links of the note to itself were rewritten in its file
-        if (r.own) {
-            if (view === "source")
-                source.open();
-            else
-                editor.reload();
-        }
+        if (r.own)
+            for (const p of allPanes())
+                if (p.note === r.path)
+                    p.refresh(true);
         if (r.failed > 0)
             problem = Fili.tr("Links not updated in %1 notes").replace("%1", r.failed);
         else if (r.updated > 0)
@@ -388,13 +634,14 @@ ApplicationWindow {
     function trash() {
         const path = note, name = noteName;
         const at = listed.findIndex(n => n.path === path);
-        // Written first, so that the trash holds what is on screen
-        current.saveNow();
-        if (current.pending)
+        // Written first, so that the trash holds what is on screen (in every pane on it)
+        if (!saveWhere(p => p === path))
             return;
         source.discard();
         editor.discard();
-        note = "";
+        pane.note = "";
+        // The other panes on it are left empty, the histories forget it
+        retarget(x => x === path ? "" : x, pane);
         const error = vault.trashNote(path);
         reread();
         if (error !== "") {
@@ -402,8 +649,6 @@ ApplicationWindow {
             openNote(path);
             return;
         }
-        past = past.filter(x => x !== path);
-        ahead = ahead.filter(x => x !== path);
         notice = Fili.tr("Moved to the trash: %1").replace("%1", name);
         if (listed.length > 0)
             openNote(listed[Math.max(0, Math.min(at, listed.length - 1))].path);
@@ -420,18 +665,14 @@ ApplicationWindow {
     }
     // Pins or unpins any note; the one shown writes what waits first. False when it could not be done
     function setPin(path, on) {
-        if (path === note) {
-            current.saveNow();
-            if (current.pending)
-                return false;
-        }
+        if (!saveWhere(p => p === path))
+            return false;
         const error = vault.setPinned(path, on);
         if (error !== "") {
             problem = error;
             return false;
         }
-        if (path === note)
-            current.checkDisk();
+        refreshWhere(p => p === path);
         reread();
         return true;
     }
@@ -463,13 +704,12 @@ ApplicationWindow {
     }
     // A thought from `fili-notes capture`: what is on screen is written first, then read back with it
     function capture(thought) {
-        current.saveNow();
-        if (current.pending)
-            return { ok: false, error: current.error };
+        if (!saveWhere(p => true))
+            return { ok: false, error: problem };
         const r = JSON.parse(vault.capture(thought));
         if (r.error)
             return { ok: false, error: r.error };
-        current.checkDisk();
+        refreshWhere(p => true);
         reread();
         notice = Fili.tr("Added to today's note");
         return { ok: true };
@@ -504,8 +744,7 @@ ApplicationWindow {
     }
     function inside(path, folder) { return path.startsWith(vault.root() + "/" + folder + "/"); }
     function renameFolder(folder, name) {
-        current.saveNow();
-        if (current.pending)
+        if (!saveWhere(p => inside(p, folder)))
             return;
         const shown = note;
         const r = JSON.parse(vault.renameFolder(folder, name));
@@ -515,12 +754,12 @@ ApplicationWindow {
         }
         problem = "";
         const moved = p => inside(p, folder) ? vault.root() + "/" + r.folder + p.slice(vault.root().length + 1 + folder.length) : p;
-        past = past.map(moved);
-        ahead = ahead.map(moved);
+        // The other panes in the folder, and the histories, follow it; the active one opens its note again below
+        retarget(moved, pane);
         if (shown !== "") {
             source.discard();
             editor.discard();
-            note = "";
+            pane.note = "";
         }
         filter = "folder:" + r.folder;
         reread();
@@ -530,19 +769,17 @@ ApplicationWindow {
     }
     // To the trash with what it holds: Restore brings it back
     function trashFolder(folder) {
-        current.saveNow();
-        if (current.pending)
+        if (!saveWhere(p => inside(p, folder)))
             return;
         const shown = note;
         if (shown !== "" && inside(shown, folder)) {
             source.discard();
             editor.discard();
-            note = "";
+            pane.note = "";
         }
         const error = vault.trashNote(vault.root() + "/" + folder);
         if (error === "") {
-            past = past.filter(p => !inside(p, folder));
-            ahead = ahead.filter(p => !inside(p, folder));
+            retarget(p => inside(p, folder) ? "" : p, pane);
             notice = Fili.tr("Moved to the trash: %1").replace("%1", folder);
             setFilter("");
         }
@@ -583,21 +820,17 @@ ApplicationWindow {
     // Moves a note (the one shown by default) into `folder` ("" the root), never over another note: its new path, or ""
     function moveNote(folder, path) {
         const from = path === undefined ? note : path, shown = from === note;
-        if (shown) {
-            current.saveNow();
-            if (current.pending)
-                return "";
-        }
+        if (!saveWhere(p => p === from))
+            return "";
         const r = JSON.parse(vault.moveNote(from, folder));
         if (r.error) {
             problem = r.error;
             return "";
         }
         problem = "";
-        past = past.map(p => p === from ? r.path : p);
-        ahead = ahead.map(p => p === from ? r.path : p);
+        retarget(p => p === from ? r.path : p, shown ? pane : null);
         if (shown)
-            note = "";
+            pane.note = "";
         reread();
         if (shown)
             openNote(r.path, true);
@@ -641,12 +874,12 @@ ApplicationWindow {
             noteGhost.title = title;
     }
     // A note dropped on the text of the open one: a link to it there
-    function linkDropped(drop, ticket) {
+    function linkDropped(drop, ticket, into) {
         const path = drop.getDataAsString("text/x-carnet-note") || draggedNote;
         draggedNote = "";
         const link = path !== "" ? vault.linkTo(path) : "";
         if (link !== "")
-            editor.insertAt(ticket, link);
+            into.insertAt(ticket, link);
     }
     function undoDrop() {
         const d = lastDrop;
@@ -740,9 +973,8 @@ ApplicationWindow {
         cellWritten(path);
     }
     function cellWritten(path) {
-        // The note of the editor, changed under it: read again
-        if (path === note)
-            current.checkDisk();
+        // The note of an editor, changed under it: read again
+        refreshWhere(p => p === path);
         tags = JSON.parse(vault.tags());
         readSchema();
         if (inView)
@@ -833,11 +1065,12 @@ ApplicationWindow {
         current.saveNow();
         if (current.pending)
             return;
-        view = v;
+        pane.view = v;
         if (v === "source")
             source.open();
         else
             editor.reload();
+        panesTimer.restart();
     }
     function when(seconds) {
         const d = new Date(seconds * 1000), now = new Date();
@@ -857,14 +1090,16 @@ ApplicationWindow {
     Component.onCompleted: {
         loadCharts();
         loadBoards();
+        restorePanes();
         rescan();
         const asked = Fili.startFile(), last = Fili.uiState("note");
         const refused = asked !== "" && !asked.endsWith(".md");
         if (asked !== "" && !refused)
             openNote(asked);
-        else if (notes.some(n => n.path === last))
+        // (Panes kept from the last time already show their notes)
+        else if (note === "" && notes.some(n => n.path === last))
             openNote(last);
-        else if (notes.length > 0)
+        else if (note === "" && notes.length > 0)
             openNote(notes[0].path);
         // Said last: opening the note shown instead clears the footer
         if (refused)
@@ -936,13 +1171,21 @@ ApplicationWindow {
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
         "filter": { on: () => win.listShown && !win.inView && !win.inTrash, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
         "tour": { on: () => true, run: () => { search.text = ""; win.setFilter(""); win.openAnswer(vault.tour()); } },
-        "refresh": { on: () => true, run: () => { current.checkDisk(); win.rescan(); } },
+        "refresh": { on: () => true, run: () => { win.refreshWhere(p => true); win.rescan(); } },
         "show-all": { on: () => true, run: () => win.setFilter("") },
         "next-note": { on: () => !win.inTrash && win.listed.length > 0, run: () => win.step(1) },
         "previous-note": { on: () => !win.inTrash && win.listed.length > 0, run: () => win.step(-1) },
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
         "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
+        "split-right": { on: () => !win.inView && !win.inTrash, run: () => win.splitPane(win.pane, "right") },
+        "split-down": { on: () => !win.inView && !win.inTrash, run: () => win.splitPane(win.pane, "down") },
+        "close-pane": { on: () => win.severalPanes, run: () => win.closePane(win.pane) },
+        "zoom-pane": { on: () => win.severalPanes, run: () => split.toggleZoom() },
+        "pane-left": { on: () => win.severalPanes, run: () => split.focusTowards("left") },
+        "pane-right": { on: () => win.severalPanes, run: () => split.focusTowards("right") },
+        "pane-up": { on: () => win.severalPanes, run: () => split.focusTowards("up") },
+        "pane-down": { on: () => win.severalPanes, run: () => split.focusTowards("down") },
         "undo": { on: () => win.lastDrop !== null && list.activeFocus || win.has() && win.view === "blocks", run: () => win.lastDrop !== null && list.activeFocus ? win.undoDrop() : editor.undo() },
         "redo": { on: () => win.has() && win.view === "blocks", run: () => editor.redo() },
         "add-link": { on: () => win.writing, run: () => editor.addLink() },
@@ -963,7 +1206,7 @@ ApplicationWindow {
         "debug": { on: () => true, run: () => debug.open = !debug.open },
         "toggle-window-buttons": { on: () => true, run: () => { win.windowButtons = !win.windowButtons; Fili.setWindowButtons(win.windowButtons); } },
         "window-actions": { on: () => win.windowButtons, run: () => windowPanel.visible ? windowPanel.close() : windowPanel.open() },
-        "close": { on: () => true, run: () => win.close() }
+        "close": { on: () => true, run: () => win.closeCurrent() }
     })
     function runAction(name, rest) {
         const a = actions[name];
@@ -985,7 +1228,8 @@ ApplicationWindow {
             else if (verb === "actions")
                 answer = { ok: true, actions: Object.keys(win.actions).map(n => ({ name: n, enabled: win.actions[n].on() })) };
             else if (verb === "state")
-                answer = { ok: true, vault: vault.root(), note: win.note, filter: win.filter, query: win.query, listFilter: win.listFilter, view: win.view, shown: win.listed.length, total: win.total };
+                answer = { ok: true, vault: vault.root(), note: win.note, filter: win.filter, query: win.query, listFilter: win.listFilter, view: win.view, shown: win.listed.length, total: win.total,
+                           panes: win.allPanes().map(p => ({ note: p.note, view: p.view, active: p === win.pane })), zoomed: split.zoomed !== null };
             else if (verb === "capture") {
                 // JSON from `fili-notes capture` (it keeps the lines), plain words from `ctl capture`
                 let thought = arg;
@@ -1007,7 +1251,7 @@ ApplicationWindow {
     // Text is being written somewhere: its own keys come first (Ctrl+B is bold in a block)
     readonly property bool typing: activeFocusItem !== null && activeFocusItem.cursorPosition !== undefined
     Shortcut { sequence: "Ctrl+W"; onActivated: win.runAction("close") }
-    Shortcut { sequence: "Ctrl+Q"; onActivated: win.runAction("close") }
+    Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
     Shortcut { sequence: "Ctrl+P"; onActivated: win.runAction("print") }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
@@ -1027,6 +1271,12 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+Down"; onActivated: win.runAction("next-note") }
     Shortcut { sequence: "Alt+Up"; onActivated: win.runAction("previous-note") }
     Shortcut { sequence: "Ctrl+Shift+E"; onActivated: win.runAction("toggle-source") }
+    Shortcut { sequence: "Ctrl+Shift+D"; onActivated: win.runAction("split-right") }
+    Shortcut { sequence: "Ctrl+Shift+Return"; onActivated: win.runAction("zoom-pane") }
+    Shortcut { sequence: "Ctrl+Alt+Left"; onActivated: win.runAction("pane-left") }
+    Shortcut { sequence: "Ctrl+Alt+Right"; onActivated: win.runAction("pane-right") }
+    Shortcut { sequence: "Ctrl+Alt+Up"; onActivated: win.runAction("pane-up") }
+    Shortcut { sequence: "Ctrl+Alt+Down"; onActivated: win.runAction("pane-down") }
     Shortcut { sequence: "Ctrl+B"; enabled: !win.typing; onActivated: win.runAction("toggle-sidebar") }
     Shortcut { sequence: "Ctrl+Shift+L"; onActivated: win.runAction("debug") }
     Shortcut { sequence: "Ctrl+Shift+W"; enabled: win.windowButtons; onActivated: win.runAction("window-actions") }
@@ -1232,7 +1482,7 @@ ApplicationWindow {
                         MouseArea {
                             id: favoriteArea
                             anchors.fill: parent
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
+                            acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                             preventStealing: true
                             drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
                             drag.threshold: 6
@@ -1248,6 +1498,10 @@ ApplicationWindow {
                                 }
                             }
                             onClicked: mouse => {
+                                if (mouse.button === Qt.MiddleButton || mouse.button === Qt.LeftButton && (mouse.modifiers & Qt.ControlModifier)) {
+                                    win.openInPane(favoriteRow.modelData.path);
+                                    return;
+                                }
                                 if (mouse.button === Qt.LeftButton) {
                                     win.openNote(favoriteRow.modelData.path);
                                     return;
@@ -1592,7 +1846,7 @@ ApplicationWindow {
                         id: area
                         anchors.fill: parent
                         hoverEnabled: true
-                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
                         // Dragged onto a folder or the Favorites of the sidebar: moved there or pinned
                         preventStealing: true
                         drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
@@ -1611,6 +1865,11 @@ ApplicationWindow {
                         }
                         onClicked: mouse => {
                             const p = mapToItem(scene, mouse.x, mouse.y);
+                            // Ctrl+click or middle click: in a new pane at the right of the active one
+                            if (mouse.button === Qt.MiddleButton || mouse.button === Qt.LeftButton && (mouse.modifiers & Qt.ControlModifier)) {
+                                win.openInPane(row.modelData.path);
+                                return;
+                            }
                             list.forceActiveFocus();
                             if (win.openNote(row.modelData.path) && mouse.button === Qt.RightButton)
                                 noteMenu.open(p.x, p.y, [
@@ -1639,130 +1898,331 @@ ApplicationWindow {
         }
 
         // ---- The note -----------------------------------------------------------------------------------------------
+        // The panes (paneComponent) in a split view; with several, the dividers, the tools of the pane under the pointer
+        // and the drop marks of a pane being moved come over them
         Item {
             id: page
             anchors { top: toolbar.bottom; bottom: debug.top; left: listPane.right; right: parent.right }
             visible: !win.inView && !win.inTrash
-            FiliBlockEditor {
-                id: editor
+            FiliSplitView {
+                id: split
                 anchors.fill: parent
-                visible: win.note !== "" && win.view === "blocks"
-                onRenameRequested: name => win.rename(name)
-                people: prefix => JSON.parse(Fili.people(prefix))
-                // What can be inserted: files copied beside the notes, things of the other applications
-                inserts: JSON.parse(Fili.inserts())
-                importsFiles: true
-                // A note dragged from the list or the Favorites: a link where it is dropped
-                dropKeys: ["text/x-carnet-note"]
-                onItemDropped: (key, drop, ticket) => win.linkDropped(drop, ticket)
-                rowSources: ["@", "#", "heading"]
-                resolveFile: target => Fili.fileOf(vault.root(), editor.path, target)
-                openEmbed: (what, file) => Fili.openFile(file, what.page)
-                // Cards and previews are made off the interface thread: asked once for the note, drawn when they arrive
-                property var cards: ({})
-                property var previews: ({})
-                onPathChanged: cards = ({})
-                cardFor: target => {
-                    if (cards[target] === undefined) {
-                        cards[target] = null;
-                        Fili.requestCard(target);
-                    }
-                    return cards[target];
-                }
-                previewFor: (what, file) => {
-                    const key = what.page + "|" + file;
-                    if (previews[key] === undefined) {
-                        previews[key] = "";
-                        Fili.requestPreview(key, file, what.page);
-                    }
-                    return previews[key];
-                }
-                player: Component { NotePlayer {} }
-                onRowsRequested: (trigger, query, ticket) => {
-                    if (trigger === "#" || trigger === "heading")
-                        editor.offerRows(ticket, JSON.parse(vault.insertRows(trigger, query)));
-                    else
-                        Fili.requestRows(vault.root(), trigger, query, ticket);
-                }
-                onInsertRequested: (what, urls, ticket) => {
-                    if (what === "files" || what === "clipboard-image") {
-                        Fili.attach(vault.root(), editor.path, JSON.stringify(urls), false, ticket);
-                        return;
-                    }
-                    insertDialog.what = what;
-                    insertDialog.ticket = ticket;
-                    insertDialog.open();
-                }
-                contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
-                linkDays: true
-                onDayClicked: day => Fili.openDay(day)
-                onPersonClicked: link => Fili.openPerson(link)
-                propertySchema: win.schema
-                onPropertyTypeChosen: (key, type) => win.kept(vault.setType(key, type))
-                onOptionChanged: (key, name, color) => {
-                    const type = (win.schema[key] || {}).type;
-                    // Addresses and numbers come from the address book, not from the options; a new person becomes a contact
-                    if (type === "email" || type === "phone")
-                        return;
-                    if (type === "person" && color === "") {
-                        const error = Fili.createContact("person", name);
-                        if (error !== "")
-                            win.notice = error;
-                    }
-                    win.kept(vault.setOption(key, name, color));
-                }
-                onOptionRemoved: (key, name) => win.kept(vault.removeOption(key, name))
-                contactOf: value => Fili.contactOf(value)
-                personOf: name => Fili.personOf(name)
-                onContactRequested: (type, value) => {
-                    const error = Fili.createContact(type, value);
-                    if (error !== "")
-                        win.notice = error;
-                }
-                onContactOpened: uid => Fili.openContact(uid)
-                onDateChanged: (key, before, after) => {
-                    const error = Fili.syncDate(win.note, key, after);
-                    if (error !== "")
-                        win.notice = error;
-                }
-                onFilesRequested: prop => {
-                    attachDialog.prop = prop;
-                    attachDialog.open();
-                }
-                onOpenLink: target => {
-                    if (Fili.openAppLink(target))
-                        return;
-                    // `[[sheet.ods]]`: a file of the vault, not a note to make
-                    const name = target.split("|")[0].split("#")[0].trim();
-                    if (/\.[A-Za-z0-9]{1,5}$/.test(name) && !/\.md$/i.test(name)) {
-                        const file = Fili.fileOf(vault.root(), editor.path, name);
-                        if (file !== "") {
-                            Fili.openFile(file, 0);
+                // The active pane says so with its caption; the others keep their colours
+                dimmed: 1
+            }
+            // One hover and one press for all the panes (a handler per pane costs CPU while idle): the pane under the
+            // pointer shows its tools (on the page under the panes, so that what is in them still answers the pointer),
+            // a press in a pane makes it the active one (above them, a passive grab: the click goes on)
+            HoverHandler {
+                onPointChanged: win.hoverAt(point.position.x, point.position.y)
+                onHoveredChanged: if (!hovered) win.hoverAt(-1, -1)
+            }
+            Item {
+                anchors.fill: parent
+                z: 50
+                visible: win.severalPanes
+                PointHandler {
+                    acceptedButtons: Qt.AllButtons
+                    onActiveChanged: {
+                        if (!active)
                             return;
-                        }
-                    } win.current.saveNow(); win.openAnswer(vault.resolve(target)); }
-                onOpenNote: path => win.openNote(path)
-                onSaved: reload_.restart()
-                onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); }
+                        const at = split.paneAt(point.position.x, point.position.y, false);
+                        if (at)
+                            at.view.activate();
+                    }
+                }
             }
-            SourceView {
-                id: source
-                anchors.fill: parent
-                path: win.note
-                visible: win.note !== "" && win.view === "source"
-                onSaved: reload_.restart()
-                onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); }
+            // Split Right, Split Down, the grip that moves the pane and Close Pane, at the top right of the pane under
+            // the pointer (from two panes on)
+            Item {
+                id: toolsBox
+                readonly property var p: win.toolsPane
+                readonly property bool on: p !== null && (paneTools.dragging || win.paneDrag === null)
+                x: p ? p.x + p.width - paneTools.width - FiliTheme.space3 : 0
+                y: p ? p.y : 0
+                z: 60
+                width: paneTools.width
+                height: paneTools.height
+                opacity: on ? 1 : 0
+                enabled: on
+                FiliPaneTools {
+                    id: paneTools
+                    movable: true
+                    closable: win.severalPanes
+                    onSplitRequested: dir => win.splitPane(toolsBox.p, dir)
+                    onCloseRequested: win.closePane(toolsBox.p)
+                    onDragMoved: (x, y) => win.paneDragMoved(toolsBox.p, x, y)
+                    onDragEnded: win.paneDragEnded(toolsBox.p)
+                    onDragCanceled: win.paneDragCanceled()
+                }
             }
-            FiliEmptyState {
+            // Moving a pane with the mouse: where it would go, and the note of the dragged pane under the pointer
+            FiliPaneDrop {
                 anchors.fill: parent
-                visible: win.note === ""
-                text: Fili.tr("No note shown: Ctrl+N makes one")
+                z: 45
+                view: split
+                dragging: win.paneDrag !== null
+                target: win.dropAt
+                point: win.dragPoint
+                band: false
+                label: win.paneDrag ? win.paneDrag.name : ""
+            }
+            // A line between the panes, and a wider band around it that takes the drag (double click: even again)
+            FiliSplitDividers {
+                anchors.fill: parent
+                z: 40
+                view: split
+                onMoved: panesTimer.restart()
             }
             // The list follows what was written, once the typing pauses
             Timer {
                 id: reload_
                 interval: 1200
                 onTriggered: win.rescan()
+            }
+        }
+        // One note pane: its note, editor, Markdown source and history. With several panes, a caption at its top names
+        // its note (accented on the active one)
+        Component {
+            id: paneComponent
+            FocusScope {
+                id: np
+                property int serial: 0
+                property real inset: 0
+                property string note: ""
+                property string view: "blocks"
+                property var past: []
+                property var ahead: []
+                readonly property alias editor: ed
+                readonly property alias source: sv
+                readonly property var current: view === "source" ? sv : ed
+                readonly property bool active: split.active === np
+                readonly property bool several: split.leaves.length > 1
+                readonly property string name: note === "" ? "" : note.split("/").pop().replace(/\.md$/i, "")
+                // Where the keyboard was in the pane, given back when the pane takes it again
+                property var lastFocus: null
+                // The window's commands go to this pane from now on (a click, a link followed in it)
+                function activate() {
+                    if (split.active !== np)
+                        split.setActive(np);
+                }
+                function focusNote() {
+                    if (view === "source") {
+                        sv.focusText();
+                        return;
+                    }
+                    if (ed.model.count > 0)
+                        ed.focusBlock(Math.max(0, ed.view.indexAt(FiliTheme.space3, ed.view.contentY + FiliTheme.space3)), 0);
+                    else
+                        ed.forceActiveFocus();
+                }
+                // Shows a note here (a new pane, a kept layout); the history is the caller's
+                function show(path, v) {
+                    view = v;
+                    if (!ed.open(path))
+                        return false;
+                    note = path;
+                    if (v === "source")
+                        sv.open(true);
+                    ed.titles = JSON.parse(vault.titles());
+                    ed.backlinks = JSON.parse(vault.backlinks(path));
+                    return true;
+                }
+                // Its note went away (trash): nothing shown
+                function clear() {
+                    sv.discard();
+                    ed.discard();
+                    note = "";
+                }
+                // Its note was renamed or moved
+                function moved(to) {
+                    note = to;
+                    ed.moved(to);
+                }
+                // Reads the note again if its file changed (another pane wrote it), keeping the place shown in it;
+                // `force`: even when it did not seem to
+                function refresh(force) {
+                    if (note === "")
+                        return;
+                    if (view === "source") {
+                        if (force)
+                            sv.open(true);
+                        else
+                            sv.checkDisk();
+                        return;
+                    }
+                    const top = ed.view.indexAt(FiliTheme.space3, ed.view.contentY + FiliTheme.space3), before = ed.stamp;
+                    if (force)
+                        ed.reload();
+                    else
+                        ed.checkDisk();
+                    if (ed.stamp !== before && top > 0)
+                        Qt.callLater(() => ed.view.positionViewAtIndex(top, ListView.Beginning));
+                }
+                // The keyboard given to the pane goes back where it was in it; any focus inside makes it the active pane
+                onActiveFocusChanged: {
+                    if (!activeFocus)
+                        return;
+                    activate();
+                    const f = win.activeFocusItem;
+                    if (f !== np) {
+                        lastFocus = f;
+                        return;
+                    }
+                    if (lastFocus && lastFocus.visible && np.contains(np.mapFromItem(lastFocus, 0, 0)))
+                        lastFocus.forceActiveFocus();
+                    else
+                        focusNote();
+                }
+                Rectangle {
+                    id: caption
+                    visible: np.several
+                    anchors { top: parent.top; left: parent.left; right: parent.right }
+                    height: visible ? 28 : 0
+                    color: FiliTheme.backgroundDeep
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; top: parent.top }
+                        height: 2
+                        color: np.active ? FiliTheme.accentColor : "transparent"
+                    }
+                    Text {
+                        anchors { left: parent.left; leftMargin: FiliTheme.space3; right: parent.right; rightMargin: FiliTheme.space3; verticalCenter: parent.verticalCenter }
+                        elide: Text.ElideMiddle
+                        text: np.note === "" ? Fili.tr("No note") : np.name
+                        font.family: FiliTheme.font
+                        font.pixelSize: FiliTheme.sizeSmall
+                        font.weight: np.active ? Font.DemiBold : Font.Normal
+                        color: np.active ? FiliTheme.text : FiliTheme.textSecondary
+                    }
+                    Rectangle {
+                        anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                        height: 1
+                        color: FiliTheme.divider
+                    }
+                }
+                    FiliBlockEditor {
+                        id: ed
+                        anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+                        visible: np.note !== "" && np.view === "blocks"
+                        // Answers of the host find their editor by ticket: each pane counts from its own range
+                        ticketSeq: np.serial * 1000000
+                        onRenameRequested: name => { np.activate(); win.rename(name); }
+                        people: prefix => JSON.parse(Fili.people(prefix))
+                        // What can be inserted: files copied beside the notes, things of the other applications
+                        inserts: JSON.parse(Fili.inserts())
+                        importsFiles: true
+                        // A note dragged from the list or the Favorites: a link where it is dropped
+                        dropKeys: ["text/x-carnet-note"]
+                        onItemDropped: (key, drop, ticket) => win.linkDropped(drop, ticket, ed)
+                        rowSources: ["@", "#", "heading"]
+                        resolveFile: target => Fili.fileOf(vault.root(), ed.path, target)
+                        openEmbed: (what, file) => Fili.openFile(file, what.page)
+                        // Cards and previews are made off the interface thread: asked once for the note, drawn when they arrive
+                        property var cards: ({})
+                        property var previews: ({})
+                        onPathChanged: cards = ({})
+                        cardFor: target => {
+                            if (cards[target] === undefined) {
+                                cards[target] = null;
+                                Fili.requestCard(target);
+                            }
+                            return cards[target];
+                        }
+                        previewFor: (what, file) => {
+                            const key = what.page + "|" + file;
+                            if (previews[key] === undefined) {
+                                previews[key] = "";
+                                Fili.requestPreview(key, file, what.page);
+                            }
+                            return previews[key];
+                        }
+                        player: Component { NotePlayer {} }
+                        onRowsRequested: (trigger, query, ticket) => {
+                            if (trigger === "#" || trigger === "heading")
+                                ed.offerRows(ticket, JSON.parse(vault.insertRows(trigger, query)));
+                            else
+                                Fili.requestRows(vault.root(), trigger, query, ticket);
+                        }
+                        onInsertRequested: (what, urls, ticket) => {
+                            if (what === "files" || what === "clipboard-image") {
+                                Fili.attach(vault.root(), ed.path, JSON.stringify(urls), false, ticket);
+                                return;
+                            }
+                            insertDialog.target = ed;
+                            insertDialog.what = what;
+                            insertDialog.ticket = ticket;
+                            insertDialog.open();
+                        }
+                        contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
+                        linkDays: true
+                        onDayClicked: day => Fili.openDay(day)
+                        onPersonClicked: link => Fili.openPerson(link)
+                        propertySchema: win.schema
+                        onPropertyTypeChosen: (key, type) => win.kept(vault.setType(key, type))
+                        onOptionChanged: (key, name, color) => {
+                            const type = (win.schema[key] || {}).type;
+                            // Addresses and numbers come from the address book, not from the options; a new person becomes a contact
+                            if (type === "email" || type === "phone")
+                                return;
+                            if (type === "person" && color === "") {
+                                const error = Fili.createContact("person", name);
+                                if (error !== "")
+                                    win.notice = error;
+                            }
+                            win.kept(vault.setOption(key, name, color));
+                        }
+                        onOptionRemoved: (key, name) => win.kept(vault.removeOption(key, name))
+                        contactOf: value => Fili.contactOf(value)
+                        personOf: name => Fili.personOf(name)
+                        onContactRequested: (type, value) => {
+                            const error = Fili.createContact(type, value);
+                            if (error !== "")
+                                win.notice = error;
+                        }
+                        onContactOpened: uid => Fili.openContact(uid)
+                        onDateChanged: (key, before, after) => {
+                            const error = Fili.syncDate(np.note, key, after);
+                            if (error !== "")
+                                win.notice = error;
+                        }
+                        onFilesRequested: prop => {
+                            attachDialog.target = ed;
+                            attachDialog.prop = prop;
+                            attachDialog.open();
+                        }
+                        onOpenLink: target => {
+                            np.activate();
+                            if (Fili.openAppLink(target))
+                                return;
+                            // `[[sheet.ods]]`: a file of the vault, not a note to make
+                            const name = target.split("|")[0].split("#")[0].trim();
+                            if (/\.[A-Za-z0-9]{1,5}$/.test(name) && !/\.md$/i.test(name)) {
+                                const file = Fili.fileOf(vault.root(), ed.path, name);
+                                if (file !== "") {
+                                    Fili.openFile(file, 0);
+                                    return;
+                                }
+                            }
+                            win.current.saveNow();
+                            win.openAnswer(vault.resolve(target));
+                        }
+                        onOpenNote: path => { np.activate(); win.openNote(path); }
+                        onSaved: { reload_.restart(); win.paneSaved(np); }
+                        onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); win.paneSaved(np); }
+                    }
+                SourceView {
+                    id: sv
+                    anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+                    path: np.note
+                    visible: np.note !== "" && np.view === "source"
+                    onSaved: { reload_.restart(); win.paneSaved(np); }
+                    onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); win.paneSaved(np); }
+                }
+                FiliEmptyState {
+                    anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+                    visible: np.note === ""
+                    text: Fili.tr("No note shown: Ctrl+N makes one")
+                }
             }
         }
 
@@ -1910,15 +2370,18 @@ ApplicationWindow {
         FileDialog {
             id: attachDialog
             property int prop: -1
+            // The editor of the pane that asked
+            property var target: null
             title: Fili.tr("Add Files")
             fileMode: FileDialog.OpenFiles
-            onAccepted: editor.addPropertyFiles(prop, selectedFiles)
+            onAccepted: if (target) target.addPropertyFiles(prop, selectedFiles)
         }
         // A file chosen for the note: copied beside the notes, then embedded or linked where the cursor was
         FileDialog {
             id: insertDialog
             property string what
             property int ticket
+            property var target: null
             readonly property var kinds: ({
                 image: [Fili.tr("Images"), "*.png *.jpg *.jpeg *.gif *.webp *.svg *.bmp *.avif"],
                 audio: [Fili.tr("Audio"), "*.m4a *.mp3 *.ogg *.oga *.opus *.flac *.wav"],
@@ -1928,26 +2391,35 @@ ApplicationWindow {
             title: Fili.tr("Add Files")
             fileMode: FileDialog.OpenFiles
             nameFilters: kinds[what] ? [kinds[what][0] + " (" + kinds[what][1] + " " + kinds[what][1].toUpperCase() + ")"] : [Fili.tr("All files") + " (*)"]
-            onAccepted: Fili.attach(vault.root(), editor.path, JSON.stringify(Array.from(selectedFiles).map(String)), what === "pdf", ticket)
+            onAccepted: if (target) Fili.attach(vault.root(), target.path, JSON.stringify(Array.from(selectedFiles).map(String)), what === "pdf", ticket)
         }
         Connections {
             target: Fili
+            // Cards and previews serve every pane; rows and files go to the editor that asked (its range of tickets)
             function onCardReady(target, card) {
-                editor.cards[target] = JSON.parse(card);
-                editor.embedRev++;
+                const c = JSON.parse(card);
+                for (const p of win.allPanes()) {
+                    p.editor.cards[target] = c;
+                    p.editor.embedRev++;
+                }
             }
             function onPreviewReady(key, file) {
-                editor.previews[key] = file;
-                editor.embedRev++;
+                for (const p of win.allPanes()) {
+                    p.editor.previews[key] = file;
+                    p.editor.embedRev++;
+                }
             }
             function onRowsReady(ticket, rows) {
-                editor.offerRows(ticket, JSON.parse(rows));
+                const p = win.paneOfTicket(ticket);
+                if (p)
+                    p.editor.offerRows(ticket, JSON.parse(rows));
             }
             function onAttached(ticket, markdown, error) {
                 if (error !== "")
                     win.notice = error;
-                if (markdown !== "")
-                    editor.insertAt(ticket, markdown);
+                const p = win.paneOfTicket(ticket);
+                if (markdown !== "" && p)
+                    p.editor.insertAt(ticket, markdown);
             }
         }
         FiliDialog {
@@ -2083,9 +2555,14 @@ ApplicationWindow {
 
     onClosing: close => {
         table.commit();
-        current.saveNow();
+        savePanes();
+        let stuck = false;
+        for (const p of allPanes()) {
+            p.current.saveNow();
+            stuck = stuck || p.current.pending;
+        }
         // A note that could not be written keeps the window, once: closing again gives up
-        if (current.pending && !gaveUp) {
+        if (stuck && !gaveUp) {
             gaveUp = true;
             close.accepted = false;
             problem = Fili.tr("This note could not be saved: close again to lose the last changes");

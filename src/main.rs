@@ -75,7 +75,8 @@ fn main() {
         let _ = bridge::PREFILL.set(links::selection());
     }
     // One window: a second launch brings it to the front (on the note given)
-    if let Some(pid) = ctl::windows().first().filter(|_| !capture) {
+    let new_window = args.iter().any(|a| a == "--new-window");
+    if let Some(pid) = ctl::windows().first().filter(|_| !capture && !new_window) {
         let file = bridge::start_file_of(&args[1..]);
         if !file.is_empty() {
             let _ = ctl::client(&["--pid".into(), pid.to_string(), "open".into(), file]);
