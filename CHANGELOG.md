@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.10.0
+
+- Shift+click on another block selects whole blocks; dragging the handle of a selected block moves the whole selection.
+- Sidebar: folders fold and are listed as a tree, a Favorites section lists the pinned notes, only the most used tags are
+  listed (Show All / Show Fewer). Folded folders and sections are kept.
+- Drag a note from the list onto a folder to move it, onto All Notes to take it out, onto Favorites to pin it (Ctrl+Z
+  undoes the last drop).
+- A note or a favorite dropped on the text becomes a link where it falls; files dropped from Casier are linked or embedded
+  at the place under the pointer.
+- A text property can span several lines (Shift+Enter), written as a YAML literal block.
+- Events made from a note say which note they come from: Agenda shows Open in Carnet on their card.
+- fili-ui 0.42.0.
+
 ## 0.9.1
 
 - Fixed: a picture, video or card floated beside the text no longer sets off a binding loop when a block above the view grows (fili-ui 0.40.1).

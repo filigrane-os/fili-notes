@@ -334,7 +334,7 @@ dependencies = [
 
 [[package]]
 name = "fili-notes"
-version = "0.9.1"
+version = "0.10.0"
 dependencies = [
  "cxx",
  "cxx-qt",
@@ -350,8 +350,8 @@ dependencies = [
 
 [[package]]
 name = "fili-ui"
-version = "0.41.0"
-source = "git+https://github.com/filigrane-os/fili-ui?rev=48b8202fda3fce4ba77c9d7530f62f3863a32d86#48b8202fda3fce4ba77c9d7530f62f3863a32d86"
+version = "0.42.0"
+source = "git+https://github.com/filigrane-os/fili-ui?tag=v0.42.0#a45e45635cd622e3b58396954f891c52bdc8ca0e"
 dependencies = [
  "comrak",
  "cxx",
