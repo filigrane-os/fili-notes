@@ -110,7 +110,13 @@ pub mod qobject {
         // A reminder in Agenda; the error, empty when done
         #[qinvokable]
         #[cxx_name = "addReminder"]
-        fn add_reminder(self: &Fili, when: &QString, title: &QString, note: &QString) -> QString;
+        fn add_reminder(
+            self: &Fili,
+            when: &QString,
+            title: &QString,
+            note: &QString,
+            path: &QString,
+        ) -> QString;
         // The uid of the person of Rolodex with this address or number ("" none)
         #[qinvokable]
         #[cxx_name = "contactOf"]
@@ -718,8 +724,19 @@ impl qobject::Fili {
         insert::open_link(&target.to_string())
     }
 
-    pub fn add_reminder(&self, when: &QString, title: &QString, note: &QString) -> QString {
-        let result = links::remind(&when.to_string(), &title.to_string(), &note.to_string());
+    pub fn add_reminder(
+        &self,
+        when: &QString,
+        title: &QString,
+        note: &QString,
+        path: &QString,
+    ) -> QString {
+        let result = links::remind(
+            &when.to_string(),
+            &title.to_string(),
+            &note.to_string(),
+            &path.to_string(),
+        );
         QString::from(
             &result
                 .err()

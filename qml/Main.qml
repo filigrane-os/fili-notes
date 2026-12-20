@@ -693,7 +693,7 @@ ApplicationWindow {
             notice = Fili.tr("Put the cursor in a line with a date, such as 2026-12-10 14:00");
             return;
         }
-        const error = Fili.addReminder(line.day + " " + line.time, line.title || noteName, "Carnet: [[" + noteName + "]]");
+        const error = Fili.addReminder(line.day + " " + line.time, line.title || noteName, "Carnet: [[" + noteName + "]]", note);
         if (error !== "")
             problem = error;
         else
