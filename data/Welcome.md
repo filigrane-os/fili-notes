@@ -14,7 +14,7 @@ Every paragraph, title or list item is a block. Hover one: the handle on its lef
 
 - Type `/` at the start of an empty line to pick a kind of block
 - Or type `# `, `- `, `1. `, `[] `, `> `, a code fence or `---`
-- Drag across several blocks to select them, then copy, cut, delete or duplicate them (Ctrl+D)
+- Drag across several blocks to select them, or Shift+click another block, then copy, cut, delete or duplicate them (Ctrl+D)
   - Tab and Shift+Tab indent a list item
 - Enter splits a block, Backspace at its start joins it to the one above
 
