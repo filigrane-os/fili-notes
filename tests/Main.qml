@@ -63,6 +63,16 @@ Window {
         mouse.mousePress(win.contentItem, p.x, p.y, Qt.LeftButton, Qt.ShiftModifier, 0);
         mouse.mouseRelease(win.contentItem, p.x, p.y, Qt.LeftButton, Qt.ShiftModifier, 0);
     }
+    // A drag of the handle of block `i` to the top quarter of block `to`
+    function dragHandle(i, to) {
+        const h = ed.view.itemAtIndex(i).handleItem, t = ed.view.itemAtIndex(to);
+        const a = h.mapToItem(win.contentItem, h.width / 2, h.height / 2), b = t.mapToItem(win.contentItem, t.width / 2, t.height / 4);
+        mouse.mouseMove(win.contentItem, a.x, a.y, 0, 0, 0);
+        mouse.mousePress(win.contentItem, a.x, a.y, Qt.LeftButton, 0, 0);
+        for (let k = 1; k <= 8; k++)
+            mouse.mouseMove(win.contentItem, a.x, a.y + (b.y - a.y) * k / 8, 0, Qt.LeftButton, 0);
+        mouse.mouseRelease(win.contentItem, a.x, b.y, Qt.LeftButton, 0, 0);
+    }
     // The keyboard leaves the text of the blocks
     function title() {
         ed.selectBlocks(0, 0);
@@ -154,6 +164,13 @@ Window {
         () => { check("Shift+click on a handle extends the selection", ed.selFrom + "-" + ed.selTo, "1-4"); ed.clearSelection(); edit(1).forceActiveFocus(); edit(1).cursorPosition = 0; },
         () => { shiftClick(edit(1), 30); },
         () => { check("Shift+click in the block being edited stays a text selection", ed.blockMode, false); check("of its text", edit(1).selectedText.length > 0, true); },
+        // The selected blocks move together, dragged by the handle of any of them
+        () => { ed.selectBlocks(2, 3); dragHandle(3, 1); },
+        () => { check("selected blocks dragged together", texts(), "heading:Title|bullet:a|bullet:b|para:Para one|para:end"); check("and still selected", ed.selFrom + "-" + ed.selTo, "1-2"); ed.undo(); },
+        () => { edit(3).forceActiveFocus(); edit(3).cursorPosition = 0; key(3, Qt.Key_Tab); },
+        () => { ed.selectBlocks(2, 3); dragHandle(3, 1); },
+        () => { check("an indented item's handle drags the whole selection", texts(), "heading:Title|bullet:a|bullet:b|para:Para one|para:end"); ed.undo(); ed.undo(); ed.clearSelection(); },
+        () => { check("back after the drags", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); },
         () => { ed.saveNow(); src.open(); check("source view shows the file", src.children[0].contentItem.children[0].text, original); },
         () => { const e = src.children[0].contentItem.children[0]; e.insert(e.length, "\nadded\n"); src.saveNow(); ed.reload(); },
         () => { check("back to blocks reads the source edit", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end|para:added"); ed.undo(); },
