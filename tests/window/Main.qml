@@ -181,7 +181,7 @@ Item {
         () => { check("to the trash", exists("Renamed note.md"), false); check("not written again afterwards", w.rescan() || exists("Renamed note.md"), false); check("another note shown", w.note !== "" && rel() !== "Renamed note.md", true); w.runAction("show-trash"); },
         () => { check("listed in the trash", w.trashed.map(t => t.title).join(), "Renamed note"); check("no command on a note out of sight", w.runAction("trash-note").ok, false); w.restore(w.trashed[0].id); },
         () => { check("put back", file("Renamed note.md").indexOf("last") > 0, true); check("gone from the trash", w.trashed.length, 0); w.openNote(root + "/Renamed note.md"); check("a note opened leaves the trash", w.inTrash, false); w.trash(); },
-        () => { w.past = []; w.ahead = []; w.openNote(root + "/a.md"); w.past = []; w.openNote(root + "/Later.md"); w.openNote(root + "/" + copy); },
+        () => { w.pane.past = []; w.pane.ahead = []; w.openNote(root + "/a.md"); w.pane.past = []; w.openNote(root + "/Later.md"); w.openNote(root + "/" + copy); },
         () => { w.runAction("back"); check("back", rel(), "Later.md"); w.runAction("back"); check("back again", rel(), "a.md"); check("nothing further", w.past.length, 0); },
         () => { w.runAction("forward"); check("forward", rel(), "Later.md"); w.rename("Moved"); w.runAction("back"); w.runAction("forward"); check("the history follows a rename", rel(), "Moved.md"); },
         () => { w.openNote(root + "/a.md"); check("a new visit forgets what was ahead", w.ahead.length, 0); },
@@ -530,7 +530,75 @@ Item {
         () => { fresh("Cards.md", "[@Ann](mailto:ann@example.org)\n\n[Quarter review](agenda:" + dayAhead(2) + "#ev1)\n\n[Review team](conversation:7)\n"); },
         () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
         () => { shot("cards"); },
-        () => {}, () => {}
+        () => {}, () => {},
+        // ---- Panes ----------------------------------------------------------------------------------------------
+        () => {
+            fresh("Panes.md", "first\n");
+            check("one pane: no caption, nothing kept", w.severalPanes, false);
+            w.runAction("split-right");
+        },
+        () => {
+            const ps = w.allPanes();
+            check("split right: two panes", ps.length, 2);
+            check("both on the note", ps.map(p => p.note.slice(root.length + 1)).join("|"), "Panes.md|Panes.md");
+            check("the new pane is the active one, at the right", w.pane === ps[1] && ps[1].x > ps[0].x, true);
+            type("\u00a0typed");
+            w.current.saveNow();
+        },
+        () => {}, () => {
+            const ps = w.allPanes();
+            const e = ps[0].editor.view.itemAtIndex(0).editItem;
+            check("written by the active pane", file("Panes.md").trim(), "first typed");
+            check("the other pane on the note shows it", e.getText(0, e.length).replace("\u00a0", " "), "first typed");
+            check("no conflict copy", w.notes.filter(n => n.path.indexOf("Panes") >= 0).length, 1);
+            fresh("Other.md", "other\n");
+        },
+        () => {
+            const ps = w.allPanes();
+            check("a note opened goes to the active pane", ps.map(p => p.note.slice(root.length + 1)).join("|"), "Panes.md|Other.md");
+            check("each pane has its history", ps[1].past.length > 0 && ps[1].past[ps[1].past.length - 1] === root + "/Panes.md", true);
+            w.runAction("pane-left");
+            if (w.pane !== ps[0])
+                ps[0].activate();
+        },
+        () => {
+            const ps = w.allPanes();
+            check("focus the pane on the left", w.pane === ps[0], true);
+            check("the window follows the active pane", rel(), "Panes.md");
+            w.savePanes();
+            const kept = JSON.parse(Fili.uiState("panes"));
+            check("the panes are kept", kept.dir + ":" + kept.a.note.slice(root.length + 1) + ":" + kept.b.note.slice(root.length + 1) + ":" + (kept.a.active === true), "right:Panes.md:Other.md:true");
+            w.runAction("split-down");
+        },
+        () => {
+            const ps = w.allPanes();
+            check("split down: three panes, the new one under the first", ps.length === 3 && ps[1].y > ps[0].y && ps[1].note === ps[0].note, true);
+            w.openNote(root + "/Play.md");
+        },
+        () => {}, () => { const g = named(0, "grip"); hover(g.parent, 20, 20); },
+        () => {
+            const g = named(0, "grip");
+            check("with several panes, the note under the pointer still answers it", g.visible, true);
+            check("the tools show on the pane under the pointer", w.toolsPane === w.pane, true);
+            w.runAction("zoom-pane");
+        },
+        () => {
+            check("zoom the pane", w.pane.width === w.allPanes().reduce((m, p) => Math.max(m, p.width), 0) && w.allPanes().filter(p => p.visible).length, 1);
+            w.runAction("zoom-pane");
+            w.runAction("close-pane");
+        },
+        () => {
+            check("close pane", w.allPanes().length, 2);
+            w.runAction("close");
+        },
+        () => {
+            check("Ctrl+W closes the active pane first", w.allPanes().length, 1);
+            check("the note stays in the last pane", w.pane !== null && w.note !== "", true);
+            w.savePanes();
+            check("one pane: nothing more kept", Fili.uiState("panes"), "");
+            check("close pane is off with one pane", w.actions["close-pane"].on(), false);
+        },
+        () => {}
     ]
     Timer {
         interval: 200

@@ -13,8 +13,9 @@ Item {
     signal saved()
     signal conflicted(string copy)
 
-    // Reads the file; called each time the view is shown
-    function open() {
+    // Reads the file; called each time the view is shown. `quiet`: the keyboard stays where it is (another pane on the
+    // same note wrote it)
+    function open(quiet) {
         saveTimer.stop();
         error = "";
         edit.ready = false;
@@ -22,6 +23,10 @@ Item {
         edit.text = path === "" ? "" : FiliMarkdown.readText(path);
         edit.ready = true;
         pending = false;
+        if (!quiet)
+            edit.forceActiveFocus();
+    }
+    function focusText() {
         edit.forceActiveFocus();
     }
     function saveNow() {
@@ -51,7 +56,7 @@ Item {
     }
     function checkDisk() {
         if (path !== "" && !pending && FiliMarkdown.stamp(path) !== stamp)
-            open();
+            open(true);
     }
     Timer {
         id: saveTimer
