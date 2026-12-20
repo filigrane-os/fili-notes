@@ -189,6 +189,21 @@ Item {
         () => { FiliMarkdown.writeText(root + "/Deep.md", "deep\n"); w.rescan(); w.openNote(root + "/Deep.md"); w.moveNote("Work/Sub"); w.openNote(root + "/a.md"); },
         () => { check("a folder under its parent", w.folders.map(f => f.name).join(), "Work,Work/Sub"); w.foldFolder("Work"); check("folded, its folders are hidden", w.folderHidden("Work/Sub"), true); check("and kept", Fili.uiState("folded_folders"), "[\"Work\"]"); w.foldFolder("Work"); check("unfolded", w.folderHidden("Work/Sub"), false); },
         () => { w.setPin(root + "/Goal.md", true); check("a pinned note is a favorite", w.favorites.map(n => n.title).join(), "Goal"); w.setPin(root + "/Goal.md", false); check("and no more", w.favorites.length, 0); check("its file as it was", file("Goal.md"), "target more again\n"); },
+        () => { const d = { getDataAsString: () => root + "/Goal.md" }; w.dropNote(d, "Work"); check("a note dropped on a folder moves there", exists("Work/Goal.md") && !exists("Goal.md"), true); check("and says how to undo it", w.notice.indexOf("Ctrl+Z") > 0, true); w.undoDrop(); check("undone", exists("Goal.md") && !exists("Work/Goal.md"), true); check("once", w.lastDrop, null); },
+        () => { w.dropNote({ getDataAsString: () => root + "/Goal.md" }, "favorites"); check("dropped on the Favorites: pinned", file("Goal.md").indexOf("pinned: true") > 0, true); check("and listed there", w.favorites.map(n => n.title).join(), "Goal"); w.undoDrop(); check("unpinned by undo", file("Goal.md"), "target more again\n"); check("gone from the Favorites", w.favorites.length, 0); },
+        () => {
+            const item = find(w.contentItem, c => c.chosen !== undefined && c.modelData !== undefined && c.modelData.path === root + "/Work/Sub/Deep.md");
+            const target = find(w.contentItem, c => c.parentFolder !== undefined && c.modelData.name === "Work");
+            const a = item.mapToItem(w.contentItem, 40, 10), b = target.mapToItem(w.contentItem, 30, target.height / 2);
+            ev().mouseMove(w.contentItem, a.x, a.y, 0, 0, 0);
+            ev().mousePress(w.contentItem, a.x, a.y, Qt.LeftButton, 0, 0);
+            for (let k = 1; k <= 10; k++)
+                ev().mouseMove(w.contentItem, a.x + (b.x - a.x) * k / 10, a.y + (b.y - a.y) * k / 10, 0, Qt.LeftButton, 0);
+            check("a note carried from the list", w.draggedNote, root + "/Work/Sub/Deep.md");
+            ev().mouseRelease(w.contentItem, b.x, b.y, Qt.LeftButton, 0, 0);
+        },
+        () => { check("dragged onto a folder of the sidebar, moved", exists("Work/Deep.md") && !exists("Work/Sub/Deep.md"), true); check("not opened", rel(), "a.md"); press(Qt.Key_Z, Qt.ControlModifier); },
+        () => { check("Ctrl+Z in the list puts it back", exists("Work/Sub/Deep.md"), true); },
         () => { FiliMarkdown.writeText(root + "/Tags.md", "---\ntags: [t01, t02, t03, t04, t05, t06, t07, t08, t09, t10, t11]\n---\nx\n"); FiliMarkdown.writeText(root + "/More.md", "---\ntags: [t11]\n---\nx\n"); w.rescan(); w.showAllTags(false); },
         () => { check("only the most used tags", w.topTags.length, w.tagsShown); check("the most used first in", w.topTags.some(t => t.name === "t11"), true); w.setFilter("tag:t10"); check("and the one shown", w.topTags.length, w.tagsShown + 1); w.setFilter(""); w.showAllTags(true); check("then all of them", w.topTags.length, w.tags.length); w.showAllTags(false); },
         () => { w.openNote(root + "/Tags.md"); w.trash(); w.openNote(root + "/More.md"); w.trash(); w.openNote(root + "/a.md"); },

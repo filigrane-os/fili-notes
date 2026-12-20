@@ -82,7 +82,7 @@ Add `#` after the name of a note inside the brackets to link one of its headings
 
 ## Folders, blocks, sharing
 
-- *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note
+- *New Folder* is in the File menu and at the foot of the folders of the sidebar. *Move to Folder* is in the menu of a note, or drag the note from the list onto a folder (onto *All Notes* to take it out of its folder, onto *Favorites* to pin it); Ctrl+Z undoes it
 - Select blocks (drag across them, or Esc then Shift+arrows), then press `/` or right click to turn them, merged into one, into something else
 - Right click the text for copy, formats, links and *Turn Into*; click the type of a property to change it
 - *Views* in the sidebar are tables of notes. *New View* asks for their folders, tags and filters on properties

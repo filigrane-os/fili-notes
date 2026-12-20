@@ -580,22 +580,66 @@ ApplicationWindow {
         const entries = [{ id: "/", label: root }].concat(folders.map(f => ({ id: "/" + f.name, label: f.name })));
         folderMenu.open(Math.round(width / 2 - 110), toolbar.height + 8, entries);
     }
-    function moveNote(folder) {
-        current.saveNow();
-        if (current.pending)
-            return;
-        const r = JSON.parse(vault.moveNote(note, folder));
+    // Moves a note (the one shown by default) into `folder` ("" the root), never over another note: its new path, or ""
+    function moveNote(folder, path) {
+        const from = path === undefined ? note : path, shown = from === note;
+        if (shown) {
+            current.saveNow();
+            if (current.pending)
+                return "";
+        }
+        const r = JSON.parse(vault.moveNote(from, folder));
         if (r.error) {
             problem = r.error;
-            return;
+            return "";
         }
         problem = "";
-        past = past.map(p => p === note ? r.path : p);
-        ahead = ahead.map(p => p === note ? r.path : p);
-        note = "";
+        past = past.map(p => p === from ? r.path : p);
+        ahead = ahead.map(p => p === from ? r.path : p);
+        if (shown)
+            note = "";
         reread();
-        openNote(r.path, true);
+        if (shown)
+            openNote(r.path, true);
         notice = folder === "" ? Fili.tr("Moved out of its folder") : Fili.tr("Moved to %1").replace("%1", folder);
+        return r.path;
+    }
+    // A note dragged from the list: its path while it is carried, what dropping it did, to undo it with Ctrl+Z
+    property string draggedNote: ""
+    property var lastDrop: null
+    function noteFolder(path) {
+        const f = folderOf(path);
+        return f === "" ? "" : f.slice(7);
+    }
+    // `target` is a folder ("" the root) or "favorites"
+    function dropNote(drop, target) {
+        const path = drop.getDataAsString("text/x-carnet-note") || draggedNote;
+        draggedNote = "";
+        if (path === "")
+            return;
+        if (target === "favorites") {
+            if (!allPinned.includes(path) && setPin(path, true)) {
+                lastDrop = { pinned: path };
+                notice = Fili.tr("Added to Favorites (Ctrl+Z to undo)");
+            }
+        } else if (noteFolder(path) !== target) {
+            const was = noteFolder(path), to = moveNote(target, path);
+            if (to !== "") {
+                lastDrop = { path: to, folder: was };
+                notice += " " + Fili.tr("(Ctrl+Z to undo)");
+            }
+        }
+        list.forceActiveFocus();
+    }
+    function undoDrop() {
+        const d = lastDrop;
+        lastDrop = null;
+        if (!d)
+            return;
+        if (d.pinned !== undefined)
+            setPin(d.pinned, false);
+        else
+            moveNote(d.folder, d.path);
     }
 
     // ---- Views -----------------------------------------------------------------------------------------------------
@@ -882,7 +926,7 @@ ApplicationWindow {
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
         "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
-        "undo": { on: () => win.has() && win.view === "blocks", run: () => editor.undo() },
+        "undo": { on: () => win.lastDrop !== null && list.activeFocus || win.has() && win.view === "blocks", run: () => win.lastDrop !== null && list.activeFocus ? win.undoDrop() : editor.undo() },
         "redo": { on: () => win.has() && win.view === "blocks", run: () => editor.redo() },
         "add-link": { on: () => win.writing, run: () => editor.addLink() },
         "bold": { on: () => win.writing, run: () => editor.format("**") },
@@ -956,6 +1000,7 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+P"; onActivated: win.runAction("toggle-pin") }
     Shortcut { sequence: "F2"; onActivated: win.runAction("rename-note") }
     Shortcut { sequence: "Delete"; enabled: list.activeFocus; onActivated: win.runAction("trash-note") }
+    Shortcut { sequence: "Ctrl+Z"; enabled: list.activeFocus && win.lastDrop !== null; onActivated: win.undoDrop() }
     Shortcut { sequence: "Ctrl+F"; onActivated: win.runAction("search") }
     Shortcut { sequence: "Ctrl+Shift+F"; onActivated: win.runAction("filter") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
@@ -1118,6 +1163,9 @@ ApplicationWindow {
                 count: win.total > 0 ? String(win.total) : ""
                 selected: win.filter === ""
                 onClicked: win.setFilter("")
+                // A note dropped here leaves its folder
+                dropEnabled: win.draggedNote !== ""
+                onDropped: drop => win.dropNote(drop, "")
                 MouseArea {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton
@@ -1141,12 +1189,12 @@ ApplicationWindow {
                     onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [{ id: "today", label: Fili.tr("Open Today's Note"), hint: "Ctrl+T" }])
                 }
             }
-            // The pinned notes
+            // The pinned notes; a note dragged from the list onto the section is pinned
             FiliSidebarSection {
                 id: favoriteSection
                 width: parent.width
                 title: Fili.tr("Favorites")
-                visible: !side.folded && win.favorites.length > 0
+                visible: !side.folded && (win.favorites.length > 0 || win.draggedNote !== "")
                 autoFold: false
                 folded: win.foldedSections.indexOf("favorites") >= 0
                 onToggled: win.foldSection("favorites")
@@ -1160,6 +1208,8 @@ ApplicationWindow {
                         iconName: "star"
                         selected: win.note === modelData.path && !win.inView && !win.inTrash
                         onClicked: win.openNote(modelData.path)
+                        dropEnabled: win.draggedNote !== ""
+                        onDropped: drop => win.dropNote(drop, "favorites")
                         MouseArea {
                             anchors.fill: parent
                             acceptedButtons: Qt.RightButton
@@ -1170,6 +1220,16 @@ ApplicationWindow {
                             }
                         }
                     }
+                }
+                // Room to drop a note while there is no favorite yet
+                FiliSidebarRow {
+                    width: parent.width
+                    visible: win.favorites.length === 0
+                    label: Fili.tr("Drop a Note Here")
+                    iconName: "star"
+                    dim: true
+                    dropEnabled: win.draggedNote !== ""
+                    onDropped: drop => win.dropNote(drop, "favorites")
                 }
             }
             FiliSidebarSection {
@@ -1195,6 +1255,8 @@ ApplicationWindow {
                         count: String(modelData.count)
                         selected: win.filter === "folder:" + modelData.name
                         onClicked: win.setFilter("folder:" + modelData.name)
+                        dropEnabled: win.draggedNote !== ""
+                        onDropped: drop => win.dropNote(drop, modelData.name)
                         // A folder with folders inside: ▾ shows them, ▸ hides them (like the fold arrow of a section)
                         trailing: Text {
                             visible: folderRow.parentFolder
@@ -1493,6 +1555,26 @@ ApplicationWindow {
                         anchors.fill: parent
                         hoverEnabled: true
                         acceptedButtons: Qt.LeftButton | Qt.RightButton
+                        // Dragged onto a folder or the Favorites of the sidebar: moved there or pinned
+                        preventStealing: true
+                        drag.target: pressedButtons & Qt.LeftButton ? noteGhost : null
+                        drag.threshold: 6
+                        onPressed: mouse => {
+                            const p = mapToItem(scene, mouse.x, mouse.y);
+                            noteGhost.x = p.x + 8;
+                            noteGhost.y = p.y + 4;
+                            noteGhost.title = row.modelData.title;
+                        }
+                        drag.onActiveChanged: {
+                            if (drag.active) {
+                                win.draggedNote = row.modelData.path;
+                            } else if (win.draggedNote !== "") {
+                                // Dropping can move the note and rebuild the list, this row with it: held before
+                                const w = win, ghost = noteGhost;
+                                ghost.Drag.drop();
+                                w.draggedNote = "";
+                            }
+                        }
                         onClicked: mouse => {
                             const p = mapToItem(scene, mouse.x, mouse.y);
                             list.forceActiveFocus();
@@ -1711,6 +1793,34 @@ ApplicationWindow {
         FiliMenu {
             id: templateMenu
             onActivated: id => win.fromTemplate(id)
+        }
+        // What a note dragged from the list looks like under the pointer
+        Rectangle {
+            id: noteGhost
+            property string title
+            visible: win.draggedNote !== ""
+            z: 100
+            width: Math.min(220, ghostText.implicitWidth + 2 * FiliTheme.space3)
+            height: 24
+            radius: FiliTheme.radiusControl
+            color: FiliTheme.surface
+            border.color: FiliTheme.border
+            border.width: FiliTheme.borderWidth
+            Drag.active: win.draggedNote !== ""
+            Drag.keys: ["text/x-carnet-note"]
+            Drag.mimeData: ({ "text/x-carnet-note": win.draggedNote })
+            Drag.hotSpot.x: -8
+            Drag.hotSpot.y: -4
+            Text {
+                id: ghostText
+                anchors { fill: parent; leftMargin: FiliTheme.space3; rightMargin: FiliTheme.space3 }
+                verticalAlignment: Text.AlignVCenter
+                text: noteGhost.title
+                elide: Text.ElideRight
+                font.family: FiliTheme.font
+                font.pixelSize: FiliTheme.sizeSmall
+                color: FiliTheme.text
+            }
         }
         FiliMenu {
             id: favoriteMenu
