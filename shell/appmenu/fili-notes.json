@@ -39,6 +39,11 @@
      "keys": "Ctrl+N"
     },
     {
+     "label": "New List…",
+     "exec": "fili-notes ctl --pid %pid action new-list",
+     "keys": "Ctrl+Alt+N"
+    },
+    {
      "label": "New from Template…",
      "exec": "fili-notes ctl --pid %pid action new-from-template",
      "keys": "Ctrl+Shift+N"
@@ -178,6 +183,11 @@
      "label": "Add Reminder from Date",
      "exec": "fili-notes ctl --pid %pid action remind",
      "keys": "Ctrl+Shift+R"
+    },
+    {
+     "label": "Due Date…",
+     "exec": "fili-notes ctl --pid %pid action due-date",
+     "keys": "Ctrl+Shift+T"
     }
    ]
   },
@@ -306,6 +316,11 @@
      "keys": "Ctrl+Shift+E"
     },
     {
+     "label": "Show as List / Text",
+     "exec": "fili-notes ctl --pid %pid action toggle-list",
+     "keys": "Ctrl+Shift+K"
+    },
+    {
      "sep": true
     },
     {
@@ -322,6 +337,11 @@
      "label": "All Notes",
      "exec": "fili-notes ctl --pid %pid action show-all",
      "keys": "Ctrl+1"
+    },
+    {
+     "label": "Tasks",
+     "exec": "fili-notes ctl --pid %pid action show-tasks",
+     "keys": "Ctrl+2"
     },
     {
      "label": "Trash",

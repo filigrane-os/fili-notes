@@ -35,6 +35,15 @@ The fields above a note are its properties (the front matter Obsidian reads): ad
 - [ ] Drag this task above the other one
 - [x] Open Carnet
 
+A to-do list is a note with `type: todo` in its properties: *File > New List…* (Ctrl+Alt+N) makes one, such as *Groceries*, in the `Tasks` folder, and *Lists*, in the sidebar, shows them all (that folder is not listed among the folders; a note anywhere with `type: todo` is a list too). Such a note opens as a list, like Reminders: Return adds a task below, Backspace on an empty task removes it, Tab and Shift+Tab make a subtask, Ctrl+Return ticks, and the grip drags a task elsewhere. `##` headings are sections, and the done tasks of a section fold under *N done*. *View > Show as List / Text* (Ctrl+Shift+K) shows the Markdown underneath, which stays plain text that Obsidian reads.
+
+The tasks of the lists are gathered in *Tasks*, in the sidebar (Ctrl+2, or *Tasks* in the launcher): *Overdue*, *Today*, *Upcoming*, *No Date*, then *Done*. Tick one there and its note changes; click it and the note opens on it. The filter button at the top shows one list, or the checkboxes of all notes.
+
+- A task gets a due date with *Due Date…* (Ctrl+Shift+T), or with `/` then *Due Date* on an empty line. It is written `📅 2026-12-24`, as the Tasks plugin of Obsidian does; a click on the date picks another
+- A ticked task gets the day it was done, `✅ 2026-12-20`; unticked, it loses it
+- `⏳` (scheduled), `⏫` `🔼` `🔽` (priority) and `🔁` (recurrence) written after a task are shown in *Tasks* too
+- On a task with a due date, *Add Reminder from Date* (Ctrl+Shift+R) puts a reminder in Agenda that morning; a right click in *Tasks* also shows the day in Agenda
+
 ## Quotes, callouts, code
 
 > A quote.
@@ -133,11 +142,14 @@ Select some text (or files in Casier), then *Add to Note* in the application men
 Notes
 
 - Ctrl+N: new note
+- Ctrl+Alt+N: new to-do list
+- Ctrl+Shift+K: show a to-do list as a list or as text
 - Ctrl+T: today's note
 - Ctrl+Shift+N: new note from a template
 - Ctrl+Shift+P: pin or unpin the note
 - Ctrl+;: add a property
-- Ctrl+Shift+R: add a reminder from the date of the line
+- Ctrl+Shift+R: add a reminder from the date of the line (or the due date of the task)
+- Ctrl+Shift+T: due date of the task
 - F2: rename the note
 - Ctrl+P: print the note
 - Delete: move to the trash, when the list has the focus. *Trash*, in the sidebar, puts a note back
@@ -150,6 +162,7 @@ Moving around
 - Alt+Left and Alt+Right: back and forward
 - Alt+Up and Alt+Down: previous and next note of the list
 - Ctrl+1: all notes
+- Ctrl+2: tasks of the to-do lists
 - F5: read the folder again
 
 Writing

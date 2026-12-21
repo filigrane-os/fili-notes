@@ -39,7 +39,9 @@ install: build install-data
 
 install-data:
 	install -Dm644 data/fili-notes.desktop $(DESTDIR)$(DATADIR)/applications/fili-notes.desktop
+	install -Dm644 data/fili-notes-tasks.desktop $(DESTDIR)$(DATADIR)/applications/fili-notes-tasks.desktop
 	install -Dm644 icons/fili-notes.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes.svg
+	install -Dm644 icons/fili-notes-tasks.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes-tasks.svg
 	install -Dm644 LICENSE $(DESTDIR)$(DATADIR)/licenses/fili-notes/LICENSE
 	for f in licenses/*; do install -Dm644 $$f $(DESTDIR)$(DATADIR)/licenses/fili-notes/$$(basename $$f); done
 	mkdir -p $(DESTDIR)$(DATADIR)/filigrane/shell
@@ -47,8 +49,8 @@ install-data:
 
 uninstall:
 	rm -f $(DESTDIR)$(BINDIR)/fili-notes $(DESTDIR)$(BINDIR)/carnet
-	rm -f $(DESTDIR)$(DATADIR)/applications/fili-notes.desktop
-	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes.svg
+	rm -f $(DESTDIR)$(DATADIR)/applications/fili-notes.desktop $(DESTDIR)$(DATADIR)/applications/fili-notes-tasks.desktop
+	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/fili-notes-tasks.svg
 	rm -rf $(DESTDIR)$(DATADIR)/licenses/fili-notes
 	rm -f $(DESTDIR)$(DATADIR)/filigrane/shell/ctl/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/appmenu/fili-notes.json $(DESTDIR)$(DATADIR)/filigrane/shell/lia/fili-notes.md $(DESTDIR)$(DATADIR)/filigrane/shell/firewall/fili-notes.toml
 

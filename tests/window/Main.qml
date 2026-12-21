@@ -9,6 +9,9 @@ Item {
     id: test
     property var w: null
     property int failures: 0
+    property var tv: null
+    property var dp: null
+    property string closedText: ""
     property int stepNo: 0
     property string root: ""
     property string copy: ""
@@ -386,7 +389,7 @@ Item {
         () => { fresh("Slashes.md", "\n"); },
         () => {}, () => { focusEnd(0); },
         () => { keys("/"); },
-        () => { check("the entries of Carnet", labels(w.current.slashMenu).indexOf("Insert:Web Link|Insert:Image|Insert:Audio|Insert:Video|Insert:File|Insert:PDF|Insert:Event|Insert:Contact|Insert:Conversation") > 0, true); shot("slash"); },
+        () => { check("the entries of Carnet", labels(w.current.slashMenu).indexOf("Insert:Web Link|Insert:Image|Insert:Audio|Insert:Video|Insert:File|Insert:PDF|Insert:Event|Insert:Contact|Insert:Conversation|Insert:Due Date") > 0, true); shot("slash"); },
         () => { for (let i = 0; i < 13; i++) press(Qt.Key_Down); },
         () => { const m = w.current.slashMenu; check("the list scrolls with the keys", m.current === 13 && m.items[13].label, "Web Link"); shot("slash-scrolled"); },
         () => {}, () => { press(Qt.Key_Escape); },
@@ -597,6 +600,234 @@ Item {
             w.savePanes();
             check("one pane: nothing more kept", Fili.uiState("panes"), "");
             check("close pane is off with one pane", w.actions["close-pane"].on(), false);
+        },
+        // ---- Tasks ----
+        () => {
+            test.closedText = "x\n\n* [ ] Closed task 📅 " + dayAhead(3) + "\n\n|a|b|\n|-|-|\n";
+            FiliMarkdown.writeText(root + "/closed.md", test.closedText);
+            fresh("tasks.md", "Intro\n\n- [ ] Buy bread 📅 " + dayAhead(0) + "\n- [ ] Late ⏫ 📅 " + dayAhead(-2) + "\n- [ ] Someday\n\ntail  text\n");
+            test.tv = find(w.contentItem, c => c.toggle !== undefined && c.tasks !== undefined && c.blockIn !== undefined);
+            test.tv.setAll(false);
+            w.runAction("show-tasks");
+        },
+        () => {
+            check("tasks view shown", w.inTasks && test.tv !== null && test.tv.visible, true);
+            check("by default only the tasks of the to-do lists", test.tv.tasks.some(t => t.path.endsWith("/tasks.md")), false);
+            test.tv.setAll(true);
+            check("include all notes: kept", Fili.uiState("tasksAll"), "true");
+            const mine = test.tv.tasks.filter(t => t.path.endsWith("/tasks.md") || t.path.endsWith("/closed.md"));
+            check("tasks grouped", mine.map(t => t.group + ":" + t.title).join(","), "overdue:Late,today:Buy bread,upcoming:Closed task,none:Someday");
+            check("task priority and line", mine[0].priority + " " + mine[0].line, "high 4");
+            w.contentItem.children[0].grabToImage(r => r.saveToFile(root.slice(0, root.lastIndexOf("/")) + "/tasks.png"));
+            check("the list keeps the notes with open tasks", w.notes.every(n => n.title !== "a"), true);
+            const closed = test.tv.tasks.find(t => t.title === "Closed task");
+            check("tick a task of a closed note", test.tv.toggle(closed, true), true);
+        },
+        () => {
+            check("closed note: only its line changes", file("closed.md"), test.closedText.replace("* [ ] Closed task 📅 " + dayAhead(3), "* [x] Closed task 📅 " + dayAhead(3) + " ✅ " + dayAhead(0)));
+            const bread = test.tv.tasks.find(t => t.title === "Buy bread");
+            check("tick a task of an open note", test.tv.toggle(bread, true), true);
+        },
+        () => {
+            check("open note: ticked through the editor", w.editor.model.get(1).checked, true);
+            check("open note: the done date in the file", file("tasks.md").split("\n")[2], "- [x] Buy bread 📅 " + dayAhead(0) + " ✅ " + dayAhead(0));
+            check("the rest of the open note stays", file("tasks.md").split("\n").slice(3).join("\n"), "- [ ] Late ⏫ 📅 " + dayAhead(-2) + "\n- [ ] Someday\n\ntail  text\n");
+            w.editor.setChecked(1, false);
+        },
+        () => {
+            check("unticked in the editor: the done date goes", w.editor.model.get(1).text, "Buy bread 📅 " + dayAhead(0));
+            w.editor.undo();
+        },
+        () => {
+            check("one undo brings back the tick and its date", w.editor.model.get(1).checked + " " + w.editor.model.get(1).text, "true Buy bread 📅 " + dayAhead(0) + " ✅ " + dayAhead(0));
+            const r = w.toggleTaskAt("5 " + root + "/tasks.md");
+            check("ctl toggle-task", r.ok, true);
+        },
+        () => {
+            check("ctl toggle-task ticks that line", w.editor.model.get(3).checked + " " + w.editor.model.get(3).text, "true Someday ✅ " + dayAhead(0));
+            check("ctl toggle-task: wrong line", w.toggleTaskAt("1 " + root + "/tasks.md").ok, false);
+            test.dp = find(w.contentItem, c => c.ask !== undefined && c.clicked !== undefined && c.picked !== undefined);
+            w.editor.focusBlock(2, 0);
+        },
+        () => {
+            w.runAction("due-date");
+            check("due date: the calendar opens on the task's day", test.dp.visible && test.dp.opened === dayAhead(-2), true);
+            test.dp.picked(dayAhead(5));
+            test.dp.close();
+        },
+        () => {
+            check("due date changed in the block", w.editor.model.get(2).text, "Late ⏫ 📅 " + dayAhead(5));
+            test.dp.ask(w.editor, 4, null);
+            test.dp.picked(dayAhead(1));
+            test.dp.close();
+        },
+        () => {
+            const b = w.editor.model.get(4);
+            check("due date on a paragraph makes it a task", b.kind + " " + b.checked + " " + b.text, "todo false tail  text 📅 " + dayAhead(1));
+            check("the date chip of a task opens its calendar", test.dp.clicked(w.editor, dayAhead(9), Qt.point(0, 0)), false);
+            check("the \"/\" menu offers Due Date", JSON.parse(Fili.inserts()).some(x => x.id === "due"), true);
+            w.runAction("show-all");
+        },
+        () => {
+            check("back to all notes", w.inTasks, false);
+        },
+        // ---- To-do lists (TodoList.qml) ----
+        () => {
+            w.startView(["fili-notes", "--tasks"]);
+            check("--tasks: the window starts on the Tasks view", w.inTasks, true);
+            w.runAction("show-all");
+            w.startView(["fili-notes"]);
+            check("without --tasks: not the Tasks view", w.inTasks, false);
+        },
+        () => {
+            // Another folder shown in the sidebar: the list still goes to Tasks/
+            w.runAction("new-folder", "Shop");
+        },
+        () => {
+            check("new list: a folder shown first", w.filter, "folder:Shop");
+            check("new list: made and opened", w.newList("Groceries"), true);
+        },
+        () => {
+            check("new list: in Tasks/ with type: todo", file("Tasks/Groceries.md"), "---\ntype: todo\n---\n\n- [ ] \n");
+            check("new list: not in the folder shown", exists("Shop/Groceries.md"), false);
+            check("new list: the folder shown left for all notes", w.filter, "");
+            check("Tasks/ is a folder of the vault", w.folders.some(f => f.name === "Tasks"), true);
+            check("Tasks/ is not among the folders of the sidebar", w.sideFolders.map(f => f.name).join(), "Shop");
+            check("a note of Tasks/ stays in All Notes", w.notes.some(n => n.path === root + "/Tasks/Groceries.md"), true);
+            w.query = "Groceries";
+            check("and in the search", w.notes.some(n => n.path === root + "/Tasks/Groceries.md"), true);
+            w.query = "";
+            check("new list: shown as a list", w.view + " " + w.pane.todoNote, "list true");
+            check("new list: the keyboard on its task", w.pane.list.currentIndex(), 1);
+            keys("Milk");
+            press(Qt.Key_Return);
+            keys("Eggs");
+        },
+        () => {
+            w.current.saveNow();
+            check("list: Return adds a task below", file("Tasks/Groceries.md"), "---\ntype: todo\n---\n\n- [ ] Milk\n- [ ] Eggs\n");
+            press(Qt.Key_Tab);
+        },
+        () => {
+            w.current.saveNow();
+            check("list: Tab makes a subtask", file("Tasks/Groceries.md").split("\n")[5], "\t- [ ] Eggs");
+            press(Qt.Key_Backtab);
+            press(Qt.Key_Return);
+        },
+        () => {
+            check("list: an empty task under", w.editor.model.count, 4);
+            press(Qt.Key_Backspace);
+        },
+        () => {
+            w.current.saveNow();
+            check("list: Backspace takes the empty task out", file("Tasks/Groceries.md"), "---\ntype: todo\n---\n\n- [ ] Milk\n- [ ] Eggs\n");
+            press(Qt.Key_Z, Qt.ControlModifier);
+        },
+        () => {
+            check("list: Ctrl+Z brings back the task", w.editor.model.count, 4);
+            check("list: the keyboard stays in the list", w.pane.list.currentIndex() >= 0, true);
+            press(Qt.Key_Z, Qt.ControlModifier | Qt.ShiftModifier);
+        },
+        () => {
+            check("list: redo", w.editor.model.count, 3);
+            const r = w.addTaskTo("groceries Bread --due 2026-12-31");
+            check("ctl add-task, list open", r.ok, true);
+        },
+        () => {
+            check("ctl add-task: through the editor", file("Tasks/Groceries.md"), "---\ntype: todo\n---\n\n- [ ] Milk\n- [ ] Eggs\n- [ ] Bread 📅 2026-12-31\n");
+            check("ctl lists", JSON.stringify(w.todoLists.map(l => l.title + ":" + l.open)), JSON.stringify(["Groceries:3"]));
+            check("ctl tasks --list", w.tasksAnswer("--list Groceries").tasks.map(t => t.title).join(","), "Bread,Milk,Eggs");
+            check("ctl tasks: lists only by default", w.tasksAnswer("").tasks.every(t => t.list), true);
+            check("ctl tasks --all", w.tasksAnswer("--all").tasks.some(t => !t.list), true);
+            check("ctl add-task: unknown list", w.addTaskTo("Nope x").ok, false);
+            fresh("Shopping.md", "see [[Groceries]]\n");
+        },
+        () => {
+            w.current.openLink("Groceries");
+        },
+        () => {
+            check("a link to a list of Tasks/ opens it, as a list", w.note + " " + w.view, root + "/Tasks/Groceries.md list");
+            // A list with all kinds of text: what is not touched stays byte for byte
+            test.closedText = "---\ntags: [home]\ntype: todo\n---\nSome  words first.\n\n- [ ] Pay rent #home ⏫ 📅 2026-12-31 ^rent\n* [X] Old done\n- [ ] Call  mum\n\n\n## Garden\n\n- [ ] Water\n\t- [ ] the roses\n\n> quote stays\n";
+            fresh("Perso.md", test.closedText);
+        },
+        () => {
+            const tl = w.pane.list;
+            check("type: todo opens as a list", w.view, "list");
+            check("list rows", JSON.stringify(tl.rowModel.count > 0 ? Array.from({ length: tl.rowModel.count }, (_, i) => tl.rowModel.get(i).type + ":" + tl.rowModel.get(i).text) : []),
+                  JSON.stringify(["note:Some  words first.", "task:Pay rent #home", "task:Call  mum", "add:", "done:", "section:Garden", "task:Water", "task:the roses", "note:quote stays", "add:", "newsection:"]));
+            w.pane.list.grabToImage(r => r.saveToFile(root.slice(0, root.lastIndexOf("/")) + "/todo-list.png"));
+            const uid = w.editor.model.get(2).uid;
+            tl.typed(uid, "Pay the rent #home");
+        },
+        () => {
+            w.current.saveNow();
+            check("list: words edited, fields and every other byte kept", file("Perso.md"), test.closedText.replace("Pay rent #home", "Pay the rent #home"));
+            test.closedText = file("Perso.md");
+            w.pane.list.setChecked(w.editor.model.get(7).uid, true);
+        },
+        () => {
+            w.current.saveNow();
+            check("list: tick, only its line changes", file("Perso.md"), test.closedText.replace("\t- [ ] the roses", "\t- [x] the roses ✅ " + dayAhead(0)));
+            w.pane.list.toggleDone("top");
+        },
+        () => {
+            const tl = w.pane.list;
+            w.pane.list.grabToImage(r => r.saveToFile(root.slice(0, root.lastIndexOf("/")) + "/todo-done.png"));
+            check("done tasks shown when asked", Array.from({ length: tl.rowModel.count }, (_, i) => tl.rowModel.get(i).text).indexOf("Old done") > 0, true);
+            w.editor.undo();
+            w.pane.list.addSection();
+        },
+        () => {
+            w.pane.list.typedHeading(w.editor.model.get(w.editor.model.count - 1).uid, "Later");
+            w.current.saveNow();
+            check("list: a new section at the end", file("Perso.md").endsWith("> quote stays\n\n## Later\n"), true);
+            w.editor.undo();
+            w.editor.undo();
+            w.runAction("toggle-list");
+        },
+        () => {
+            w.current.saveNow();
+            check("undo: the file as it was", file("Perso.md"), test.closedText);
+            check("show as text: the blocks", w.view, "blocks");
+            check("show as text: kept", w.asText.indexOf(w.note) >= 0, true);
+            w.openNote(root + "/tasks.md");
+        },
+        () => {
+            check("a plain note: the blocks", w.view + " " + w.pane.todoNote, "blocks false");
+            check("show as list: off for a plain note", w.actions["toggle-list"].on(), false);
+            w.openNote(root + "/Perso.md");
+        },
+        () => {
+            check("a list shown as text stays text", w.view, "blocks");
+            w.runAction("toggle-list");
+        },
+        () => {
+            check("show as list again", w.view + " " + (w.asText.indexOf(w.note) < 0), "list true");
+            w.runAction("toggle-source");
+        },
+        () => {
+            check("Markdown source of a list", w.view, "source");
+            w.runAction("toggle-source");
+        },
+        () => {
+            check("back from the source: the list", w.view, "list");
+            w.openNote(root + "/a.md");
+        },
+        () => {
+            const r = w.addTaskTo("Perso Plant tulips");
+            check("ctl add-task, list closed", r.ok, true);
+            check("ctl add-task: at the end of the file", file("Perso.md"), test.closedText + "\n- [ ] Plant tulips\n");
+            w.runAction("show-tasks", "Groceries");
+        },
+        () => {
+            check("Tasks of one list", test.tv.listPath.endsWith("/Groceries.md") && test.tv.tasks.every(t => t.path.endsWith("/Groceries.md")), true);
+            w.contentItem.children[0].grabToImage(r => r.saveToFile(root.slice(0, root.lastIndexOf("/")) + "/tasks-list.png"));
+            w.runAction("show-tasks");
+        },
+        () => {
+            check("Tasks of every list", test.tv.listPath, "");
+            w.runAction("show-all");
         },
         () => {}
     ]

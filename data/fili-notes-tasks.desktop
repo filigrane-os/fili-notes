@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Tasks
+Name[fr]=Tâches
+GenericName=To-Do Lists
+GenericName[fr]=Listes de tâches
+Comment=The to-do lists and the tasks of your notes, in Carnet
+Comment[fr]=Les listes de tâches et les tâches de vos notes, dans Carnet
+Exec=fili-notes --tasks
+Icon=fili-notes-tasks
+Keywords=todo;to-do;checklist;reminders;carnet;
+Keywords[fr]=taches;todo;liste;rappels;carnet;
+Categories=Office;ProjectManagement;
+Terminal=false

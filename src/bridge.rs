@@ -56,6 +56,32 @@ pub mod qobject {
         // What the "/" menu offers to insert, JSON [{id, label, pick}]
         #[qinvokable]
         fn inserts(self: &Fili) -> QString;
+        // The text of a task with a date field ("due", "scheduled", "done") set to `day`, or taken out when it is ""
+        #[qinvokable]
+        #[cxx_name = "taskWithDate"]
+        fn task_with_date(self: &Fili, text: &QString, field: &QString, day: &QString) -> QString;
+        // The text of a task with its priority set ("highest" … "lowest"), or taken out when it is ""
+        #[qinvokable]
+        #[cxx_name = "taskWithPriority"]
+        fn task_with_priority(self: &Fili, text: &QString, priority: &QString) -> QString;
+        // What the user wrote of the text of a task, without the fields at its end (tasks.rs head_end)
+        #[qinvokable]
+        #[cxx_name = "taskHead"]
+        fn task_head(self: &Fili, text: &QString) -> QString;
+        // `type: todo` among the lines of a front matter: the note is a to-do list
+        #[qinvokable]
+        #[cxx_name = "isListFront"]
+        fn is_list_front(self: &Fili, front: &QString) -> bool;
+        // The day of today and the day `days` from it, "YYYY-MM-DD"
+        #[qinvokable]
+        fn today(self: &Fili) -> QString;
+        #[qinvokable]
+        #[cxx_name = "dayAfter"]
+        fn day_after(self: &Fili, days: i32) -> QString;
+        // The metadata of the text of a task (tasks.rs Fields), JSON
+        #[qinvokable]
+        #[cxx_name = "taskFields"]
+        fn task_fields(self: &Fili, text: &QString) -> QString;
         // The rows of a source of the editor, found aside: rowsReady(ticket, JSON [{group, label, hint, insert}])
         #[qinvokable]
         #[cxx_name = "requestRows"]
@@ -282,6 +308,37 @@ pub mod qobject {
         // The notes with a link to this one: JSON of Meta
         #[qinvokable]
         fn backlinks(self: &Vault, path: &QString) -> QString;
+        // The tasks that match a search, by group then date: JSON [Task + {path, rel, note, group, list}] (tasks.rs).
+        // Those of the to-do lists (`type: todo`), or of every note when `all`; `list` the path of one list ("" all)
+        #[qinvokable]
+        fn tasks(self: &Vault, query: &QString, list: &QString, all: bool) -> QString;
+        // The to-do lists of the vault, by name: JSON [{path, rel, title, folder, open, done}]
+        #[qinvokable]
+        fn lists(self: &Vault) -> QString;
+        // A new to-do list `name` in `folder` (made when missing): JSON {"path"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "newList"]
+        fn new_list(self: Pin<&mut Vault>, folder: &QString, name: &QString) -> QString;
+        // A task added at the end of a note that no editor has open: the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "appendTask"]
+        fn append_task(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            text: &QString,
+            due: &QString,
+        ) -> QString;
+        // A task of a note that no editor has open, ticked or unticked in its file (its done date with it), if its
+        // block still has this text: the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "toggleTask"]
+        fn toggle_task(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            block: i32,
+            text: &QString,
+            done: bool,
+        ) -> QString;
         // A new note, the note of today, the note a link names (made when missing): JSON {"path"} or {"error"}
         #[qinvokable]
         fn create(self: Pin<&mut Vault>, folder: &QString) -> QString;
@@ -301,6 +358,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "templatesFolder"]
         fn templates_folder(self: &Vault) -> QString;
+        // The folder New List puts the to-do lists in (hidden from the folders of the sidebar)
+        #[qinvokable]
+        #[cxx_name = "tasksFolder"]
+        fn tasks_folder(self: &Vault) -> QString;
         #[qinvokable]
         #[cxx_name = "fromTemplate"]
         fn from_template(self: Pin<&mut Vault>, source: &QString, folder: &QString) -> QString;
@@ -433,7 +494,7 @@ use std::{
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 
-use crate::{attach, i18n, insert, links, logs, schema, state, theme, trash, vault, window};
+use crate::{attach, i18n, insert, links, logs, schema, state, tasks, theme, trash, vault, window};
 
 const ABOUT: &str = "Carnet (fili-notes) keeps the notes of the user as Markdown files in `vault`. `note` is the note shown, `filter` the list of the sidebar, `query` the search";
 
@@ -637,6 +698,48 @@ impl qobject::Fili {
 
     pub fn inserts(&self) -> QString {
         QString::from(&insert::entries().to_string())
+    }
+
+    pub fn task_with_date(&self, text: &QString, field: &QString, day: &QString) -> QString {
+        let marker = match field.to_string().as_str() {
+            "scheduled" => tasks::SCHEDULED,
+            "start" => tasks::START,
+            "done" => tasks::DONE,
+            _ => tasks::DUE,
+        };
+        QString::from(&tasks::with_date(
+            &text.to_string(),
+            marker,
+            &day.to_string(),
+        ))
+    }
+
+    pub fn task_with_priority(&self, text: &QString, priority: &QString) -> QString {
+        QString::from(&tasks::with_priority(
+            &text.to_string(),
+            &priority.to_string(),
+        ))
+    }
+
+    pub fn task_head(&self, text: &QString) -> QString {
+        let text = text.to_string();
+        QString::from(&text[..tasks::head_end(&text)])
+    }
+
+    pub fn is_list_front(&self, front: &QString) -> bool {
+        tasks::is_list_front(&front.to_string())
+    }
+
+    pub fn today(&self) -> QString {
+        QString::from(&vault::today())
+    }
+
+    pub fn day_after(&self, days: i32) -> QString {
+        QString::from(&vault::day_after(days as i64))
+    }
+
+    pub fn task_fields(&self, text: &QString) -> QString {
+        QString::from(&serde_json::to_string(&tasks::fields(&text.to_string())).unwrap_or_default())
     }
 
     pub fn request_card(self: Pin<&mut Self>, target: &QString) {
@@ -1043,6 +1146,10 @@ impl qobject::Fili {
     }
 }
 
+/// Where New List puts the to-do lists, at the root of the vault: an English name like `Templates` and `attachments`,
+/// the same on disk whatever the language. A `type: todo` note anywhere else is a list all the same.
+pub const TASKS_FOLDER: &str = "Tasks";
+
 fn templates_folder() -> String {
     theme::setting("templates_folder").unwrap_or_else(|| "Templates".into())
 }
@@ -1275,6 +1382,67 @@ impl qobject::Vault {
         QString::from(&serde_json::to_string(&list).unwrap_or_default())
     }
 
+    pub fn tasks(&self, query: &QString, list: &QString, all: bool) -> QString {
+        QString::from(
+            &tasks_json(&self.vault, &query.to_string(), &list.to_string(), all).to_string(),
+        )
+    }
+
+    pub fn lists(&self) -> QString {
+        QString::from(&lists_json(&self.vault).to_string())
+    }
+
+    pub fn new_list(self: Pin<&mut Self>, folder: &QString, name: &QString) -> QString {
+        let result = self.vault.new_list(&folder.to_string(), &name.to_string());
+        self.changed(result)
+    }
+
+    pub fn append_task(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        text: &QString,
+        due: &QString,
+    ) -> QString {
+        let path = path.to_string();
+        let result = if self.vault.notes().iter().any(|m| m.path == path) {
+            tasks::append(&PathBuf::from(&path), &text.to_string(), &due.to_string())
+        } else {
+            Err("not a note of the vault".into())
+        };
+        self.as_mut().rust_mut().vault.scan();
+        QString::from(
+            result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default()
+                .as_str(),
+        )
+    }
+
+    pub fn toggle_task(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        block: i32,
+        text: &QString,
+        done: bool,
+    ) -> QString {
+        let result = tasks::toggle(
+            &PathBuf::from(path.to_string()),
+            block.max(0) as usize,
+            &text.to_string(),
+            done,
+            &vault::today(),
+        );
+        self.as_mut().rust_mut().vault.scan();
+        QString::from(
+            result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default()
+                .as_str(),
+        )
+    }
+
     pub fn create(self: Pin<&mut Self>, folder: &QString) -> QString {
         let result = self.vault.create(&folder.to_string(), i18n::tr("Untitled"));
         self.changed(result)
@@ -1300,6 +1468,10 @@ impl qobject::Vault {
 
     pub fn templates_folder(&self) -> QString {
         QString::from(&templates_folder())
+    }
+
+    pub fn tasks_folder(&self) -> QString {
+        QString::from(TASKS_FOLDER)
     }
 
     pub fn from_template(self: Pin<&mut Self>, source: &QString, folder: &QString) -> QString {
@@ -1558,4 +1730,84 @@ impl qobject::Vault {
         };
         QString::from(&error)
     }
+}
+
+/// The to-do lists of the vault (`type: todo`, the templates aside), by name, with their open and done tasks counted
+pub fn lists_json(vault: &vault::Vault) -> serde_json::Value {
+    let templates = templates_folder();
+    let mut lists: Vec<&vault::Meta> = vault
+        .notes()
+        .iter()
+        .filter(|m| m.list && (templates.is_empty() || !m.folder.eq_ignore_ascii_case(&templates)))
+        .collect();
+    lists.sort_by(|a, b| {
+        a.title
+            .to_lowercase()
+            .cmp(&b.title.to_lowercase())
+            .then(a.rel.cmp(&b.rel))
+    });
+    lists
+        .into_iter()
+        .map(|m| {
+            let done = m.tasks.iter().filter(|t| t.done).count();
+            serde_json::json!({ "path": m.path, "rel": m.rel, "title": m.title, "folder": m.folder,
+                                "open": m.tasks.len() - done, "done": done })
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
+/// The tasks of the vault for the Tasks view and `ctl tasks`: the open ones by group (overdue, today, upcoming, no date)
+/// then day, priority and note, the done ones last, the most recently done first. A search keeps the tasks whose
+/// text or note name has all its words. The notes of the templates folder are left out.
+pub fn tasks_json(vault: &vault::Vault, query: &str, list: &str, all: bool) -> serde_json::Value {
+    let today = vault::today();
+    let templates = templates_folder();
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    let order = |g: &str| {
+        ["overdue", "today", "upcoming", "none", "done"]
+            .iter()
+            .position(|x| *x == g)
+            .unwrap_or(5)
+    };
+    let mut rows: Vec<(&vault::Meta, &tasks::Task, &'static str)> = vault
+        .notes()
+        .iter()
+        .filter(|m| templates.is_empty() || !m.folder.eq_ignore_ascii_case(&templates))
+        .filter(|m| (all || m.list) && (list.is_empty() || m.path == list))
+        .flat_map(|m| m.tasks.iter().map(move |t| (m, t)))
+        .filter(|(m, t)| {
+            let text = format!("{} {}", t.text, m.title).to_lowercase();
+            words.iter().all(|w| text.contains(w.as_str()))
+        })
+        .map(|(m, t)| (m, t, tasks::group(t, &today)))
+        .collect();
+    rows.sort_by(|a, b| {
+        let (ga, gb) = (order(a.2), order(b.2));
+        ga.cmp(&gb).then_with(|| {
+            if a.2 == "done" {
+                b.1.fields.done_date.cmp(&a.1.fields.done_date)
+            } else {
+                tasks::when(a.1)
+                    .cmp(tasks::when(b.1))
+                    .then(tasks::rank(&a.1.fields.priority).cmp(&tasks::rank(&b.1.fields.priority)))
+            }
+            .then_with(|| a.0.title.to_lowercase().cmp(&b.0.title.to_lowercase()))
+            .then(a.1.line.cmp(&b.1.line))
+        })
+    });
+    rows.into_iter()
+        .map(|(m, t, g)| {
+            let mut v = serde_json::to_value(t).unwrap_or_default();
+            if let Some(o) = v.as_object_mut() {
+                o.insert("path".into(), m.path.clone().into());
+                o.insert("rel".into(), m.rel.clone().into());
+                o.insert("note".into(), m.title.clone().into());
+                o.insert("group".into(), g.into());
+                o.insert("list".into(), m.list.into());
+            }
+            v
+        })
+        .collect::<Vec<_>>()
+        .into()
 }

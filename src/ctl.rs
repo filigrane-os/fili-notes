@@ -126,7 +126,9 @@ pub fn client(args: &[String]) -> Result<String, String> {
     }
     if args.is_empty() {
         return Err(
-            "usage: fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT"
+            "usage: fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT \
+             | tasks [--all] [--list NAME] [QUERY] | toggle-task LINE FILE | lists | new-list NAME \
+             | add-task LIST TEXT [--due YYYY-MM-DD]"
                 .into(),
         );
     }
