@@ -88,10 +88,12 @@ Plan: `docs/plan-fili-notes.md` of Filigrane. License GPL-3.0-or-later.
 
 ## Weight
 
-Measured on each release (window with one note, resident memory, CPU idle over 20 s).
+Measured on each release: the release build in a real window of the desktop with one note open, CPU idle over 20 s,
+memory from `/proc/PID/smaps_rollup`: RSS counts the shared Qt libraries in full, PSS (from 0.12.0) their share only.
 
-| Version | RAM (RSS) | CPU idle |
-|---|---|---|
-| 0.1.0 | 96 MB | 0.0 % |
-| 0.2.0 | 130 MB | 0.3 % |
-| 0.10.1 | 190 MB | 0.3 % |
+| Version | RAM (RSS) | RAM (PSS) | CPU idle |
+|---|---|---|---|
+| 0.1.0 | 96 MB | | 0.0 % |
+| 0.2.0 | 130 MB | | 0.3 % |
+| 0.10.1 | 190 MB | | 0.3 % |
+| 0.12.0 | 187 MB | 86 MB | 0.0 % |
