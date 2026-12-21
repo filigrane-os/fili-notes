@@ -205,6 +205,133 @@ pub fn fields(text: &str) -> Fields {
     f
 }
 
+/// Where the metadata at the end of the text of a task starts (its byte offset): the text before it is what the user
+/// wrote, the rest (fields, the tags among them, the block link) is kept as it is. The length of the text, its trailing
+/// spaces and block link aside, when it has no field.
+pub fn head_end(text: &str) -> usize {
+    let (body, _) = split_block_link(text);
+    let mut s = body.trim_end();
+    let mut cut = s.len();
+    loop {
+        let mut t = s;
+        while let Some(at) = trailing_tag(t) {
+            t = t[..at].trim_end();
+        }
+        let Some((at, marker)) = markers()
+            .filter_map(|m| t.rfind(m).map(|at| (at, m)))
+            .max_by_key(|(at, _)| *at)
+        else {
+            break;
+        };
+        if !valid(marker, value_after(t, at, marker)) {
+            break;
+        }
+        s = t[..at].trim_end();
+        cut = s.len();
+    }
+    cut
+}
+
+/// The text with its priority set ("highest" … "lowest"), or taken out when `name` is ""
+pub fn with_priority(text: &str, name: &str) -> String {
+    let cut = head_end(text);
+    let (head, tail) = text.split_at(cut);
+    let mut tail = tail.to_string();
+    for (marker, _) in PRIORITIES {
+        while let Some(at) = tail.find(marker) {
+            let mut end = at + marker.len();
+            if tail[end..].starts_with(VS16) {
+                end += VS16.len_utf8();
+            }
+            let start = at - (tail[..at].len() - tail[..at].trim_end_matches(' ').len());
+            tail.replace_range(start..end, "");
+        }
+    }
+    let mut out = format!("{head}{tail}");
+    if let Some((marker, _)) = PRIORITIES.iter().find(|(_, n)| *n == name) {
+        // Before the dates, as the Tasks plugin writes it
+        let at = DATES
+            .iter()
+            .chain([RECURRENCE].iter())
+            .filter_map(|m| field_start(&out, cut, m))
+            .min()
+            .unwrap_or_else(|| insert_point(&out));
+        let field = if at == 0 {
+            marker.to_string()
+        } else {
+            format!(" {marker}")
+        };
+        out.insert_str(at, &field);
+    }
+    out
+}
+
+/// Where the field `marker` starts after byte `from` (the spaces before it included), when there is one
+fn field_start(text: &str, from: usize, marker: &str) -> Option<usize> {
+    let at = from + text.get(from..)?.find(marker)?;
+    Some(at - (text[..at].len() - text[..at].trim_end_matches(' ').len()))
+}
+
+/// The note is a to-do list: `type: todo` in its front matter (the lines between the `---`)
+pub fn is_list_front(front: &str) -> bool {
+    front.lines().any(|l| {
+        let Some((key, value)) = l.split_once(':') else {
+            return false;
+        };
+        key.trim().eq_ignore_ascii_case("type")
+            && value
+                .trim()
+                .trim_matches(|c| c == '"' || c == '\'')
+                .eq_ignore_ascii_case("todo")
+    })
+}
+
+/// A new to-do list: its front matter, and one empty task to write in
+pub const NEW_LIST: &str = "---\ntype: todo\n---\n\n- [ ] \n";
+
+/// A task added at the end of the note at `path` (one that no editor has open): a line `- [ ] text 📅 due`, right
+/// under the last item when the note ends with a list (blank lines after it dropped), else after a blank line. The rest
+/// of the file stays as it was.
+pub fn append(path: &Path, text: &str, due: &str) -> Result<(), String> {
+    let text = text.trim();
+    if text.is_empty() || text.contains('\n') {
+        return Err("A task is one line of text".into());
+    }
+    if !due.is_empty() && !is_day(due) {
+        return Err("A due date is written YYYY-MM-DD".into());
+    }
+    let mut body = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let line = if due.is_empty() {
+        text.to_string()
+    } else {
+        with_date(text, DUE, due)
+    };
+    if !body.is_empty() && !body.ends_with('\n') {
+        body.push('\n');
+    }
+    let last = body.trim_end().lines().last().unwrap_or("");
+    let listy = {
+        let l = last.trim_start();
+        l.starts_with("- ")
+            || l.starts_with("* ")
+            || l.starts_with("+ ")
+            || l == "-"
+            || l.starts_with("- [")
+    };
+    if !body.trim().is_empty() && !listy {
+        if !body.ends_with("\n\n") {
+            body.push('\n');
+        }
+    } else if listy {
+        // Blank lines after the last item go: the new one follows it
+        let keep = body.trim_end().len();
+        body.truncate(keep);
+        body.push('\n');
+    }
+    body.push_str(&format!("- [ ] {line}\n"));
+    write_atomic(path, &body)
+}
+
 /// What a line of Markdown says, as plain words: `[[a|b]]` is b, `[x](y)` is x, the marks of emphasis go
 pub fn plain(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -489,6 +616,82 @@ mod tests {
         let bread = t.iter().find(|t| t.title == "Buy bread").unwrap();
         toggle(&path, bread.block, &bread.text, false, "2026-12-20").unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn splits_what_was_written_from_the_fields() {
+        let t = "Pay the rent #home ⏫ 🔁 every month 📅 2026-12-31 ✅ 2026-12-29 ^rent";
+        assert_eq!(&t[..head_end(t)], "Pay the rent #home");
+        assert_eq!(head_end("Buy bread  "), "Buy bread".len());
+        assert_eq!(
+            head_end("Meeting 📅 2026-12-10 notes"),
+            "Meeting 📅 2026-12-10 notes".len()
+        );
+        assert_eq!(head_end("📅 2026-12-10"), 0);
+        assert_eq!(head_end("Call ^b1"), 4);
+    }
+
+    #[test]
+    fn sets_the_priority() {
+        assert_eq!(with_priority("Buy", "high"), "Buy ⏫");
+        assert_eq!(
+            with_priority("Buy 📅 2026-12-21", "low"),
+            "Buy 🔽 📅 2026-12-21"
+        );
+        assert_eq!(
+            with_priority("Buy ⏫ 📅 2026-12-21", "highest"),
+            "Buy 🔺 📅 2026-12-21"
+        );
+        assert_eq!(
+            with_priority("Buy ⏫ 📅 2026-12-21", ""),
+            "Buy 📅 2026-12-21"
+        );
+        assert_eq!(
+            with_priority("Buy ✅ 2026-12-20 ^b", "medium"),
+            "Buy 🔼 ✅ 2026-12-20 ^b"
+        );
+        // A priority emoji in the words stays
+        assert_eq!(with_priority("Read ⏫ later", "low"), "Read ⏫ later 🔽");
+        assert_eq!(
+            fields(&with_priority("x 📅 2026-12-21", "lowest")).priority,
+            "lowest"
+        );
+    }
+
+    #[test]
+    fn knows_a_list_by_its_front_matter() {
+        assert!(is_list_front("type: todo"));
+        assert!(is_list_front("tags: [a]\nType: \"Todo\""));
+        assert!(!is_list_front("type: note"));
+        assert!(!is_list_front("kind: todo"));
+        let d = doc::parse(NEW_LIST);
+        assert_eq!(
+            d.blocks.iter().map(|b| b.kind.as_str()).collect::<Vec<_>>(),
+            ["front", "todo"]
+        );
+        assert_eq!(doc::write(&d), NEW_LIST);
+    }
+
+    #[test]
+    fn appends_a_task() {
+        let dir = std::env::temp_dir().join(format!("carnet-append-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("l.md");
+        std::fs::write(&path, "---\ntype: todo\n---\n\n- [ ] one\n\n").unwrap();
+        append(&path, "two", "2026-12-24").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "---\ntype: todo\n---\n\n- [ ] one\n- [ ] two 📅 2026-12-24\n"
+        );
+        std::fs::write(&path, "Intro").unwrap();
+        append(&path, "x", "").unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "Intro\n\n- [ ] x\n"
+        );
+        assert!(append(&path, "a\nb", "").is_err());
+        assert!(append(&path, "a", "24/12").is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

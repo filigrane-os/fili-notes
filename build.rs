@@ -29,6 +29,7 @@ fn main() {
                 "qml/FilterBar.qml",
                 "qml/TrashView.qml",
                 "qml/TasksView.qml",
+                "qml/TodoList.qml",
                 "qml/DuePicker.qml",
                 "qml/DoneStamp.qml",
                 "qml/ViewDialog.qml",

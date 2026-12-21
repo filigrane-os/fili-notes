@@ -1,5 +1,5 @@
-// The tasks of every note (`- [ ]` items), in the place of the list of notes: Overdue, Today, Upcoming and No Date, then
-// Done (folded). A task is due on its 📅 date, else on its ⏳ date (the Tasks plugin of Obsidian). A click opens its note
+// The tasks of the to-do lists (notes with `type: todo`; of every note when "Include Checkboxes from All Notes" is on,
+// or of one list), in the place of the list of notes: Overdue, Today, Upcoming and No Date, then Done (folded). A task is due on its 📅 date, else on its ⏳ date (the Tasks plugin of Obsidian). A click opens its note
 // on its block; the box ticks it in its note (through the editor that has the note open, else in the file, only that
 // line changing); a right click offers its due date, Agenda and a reminder.
 pragma ComponentBehavior: Bound
@@ -13,6 +13,20 @@ Item {
     required property var host
     required property var vault
     property string query: ""
+    // One list (its path), "" for all of them; the checkboxes of every note too (kept with the window)
+    property string listPath: ""
+    property string listTitle: ""
+    property bool all: Fili.uiState("tasksAll") === "true"
+    function setAll(on) {
+        all = on;
+        Fili.setUiState("tasksAll", on ? "true" : "false");
+        reload();
+    }
+    function setList(path, title) {
+        listPath = path;
+        listTitle = title;
+        reload();
+    }
     // The tasks of the vault (bridge.rs tasks_json), and the groups folded
     property var tasks: []
     property var folded: ["done"]
@@ -42,10 +56,12 @@ Item {
     // The task chosen with the keyboard or the mouse ("path#block")
     property string picked: ""
     signal menuAsked(var task, point at)
+    // The button of the header: which lists to show
+    signal listMenuAsked(point at)
 
     function key(t) { return t.path + "#" + t.block; }
     function reload() {
-        tasks = JSON.parse(view.vault.tasks(query));
+        tasks = JSON.parse(view.vault.tasks(query, listPath, all));
     }
     onQueryChanged: reload()
     onVisibleChanged: if (visible) reload()
@@ -106,9 +122,15 @@ Item {
         if (!host.listShown)
             host.setFilter("");
         const editor = host.editor;
+        const i = blockIn(editor, t);
+        // A to-do list stays a list: the keyboard on the row of the task
+        if (host.view === "list") {
+            if (i >= 0)
+                Qt.callLater(() => host.pane.list.focusUid(editor.model.get(i).uid, -1));
+            return i >= 0 ? { editor: editor, index: i } : null;
+        }
         if (host.view !== "blocks")
             host.showView("blocks");
-        const i = blockIn(editor, t);
         if (i >= 0) {
             editor.view.positionViewAtIndex(i, ListView.Center);
             editor.focusBlock(i, editor.model.get(i).text.length);
@@ -144,9 +166,39 @@ Item {
     }
     readonly property var priorityLabels: ({ highest: Fili.tr("Highest"), high: Fili.tr("High"), medium: Fili.tr("Medium"), low: Fili.tr("Low"), lowest: Fili.tr("Lowest") })
 
+    Item {
+        id: head
+        anchors { top: parent.top; left: parent.left; right: parent.right }
+        height: 40
+        Text {
+            id: headTitle
+            anchors { left: parent.left; leftMargin: FiliTheme.space3; right: picker.left; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
+            text: view.listPath !== "" ? view.listTitle : view.all ? Fili.tr("All Tasks") : Fili.tr("All Lists")
+            elide: Text.ElideRight
+            textFormat: Text.PlainText
+            font.family: FiliTheme.font
+            font.pixelSize: FiliTheme.size
+            font.weight: FiliTheme.weightAccent
+            color: FiliTheme.text
+        }
+        FiliIconButton {
+            id: picker
+            anchors { right: parent.right; rightMargin: FiliTheme.space2; verticalCenter: parent.verticalCenter }
+            name: "filter"
+            iconSize: 14
+            toggled: view.listPath !== "" || view.all
+            tip: Fili.tr("Show Lists")
+            onClicked: view.listMenuAsked(mapToItem(null, 0, height))
+        }
+        Rectangle {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+            height: 1
+            color: FiliTheme.divider
+        }
+    }
     ListView {
         id: list
-        anchors.fill: parent
+        anchors { top: head.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
         clip: true
         model: view.rows
         boundsBehavior: Flickable.StopAtBounds
@@ -306,6 +358,7 @@ Item {
         anchors.fill: list
         visible: view.tasks.length === 0
         markWidth: 0
-        text: view.query !== "" ? Fili.tr("No task matches this search") : Fili.tr("No task yet: write “- [ ] ” in a note, or type [] at the start of a line")
+        text: view.query !== "" ? Fili.tr("No task matches this search") : view.all ? Fili.tr("No task yet: write “- [ ] ” in a note, or type [] at the start of a line")
+                                                                                    : Fili.tr("No task in the lists: File > New List makes one")
     }
 }

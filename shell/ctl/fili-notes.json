@@ -35,14 +35,31 @@
     },
     {
       "verb": "tasks",
-      "args": "[QUERY]",
-      "summary": "JSON list of the tasks of every note, grouped by due date, with file, line, dates and priority",
+      "args": "[--all] [--list NAME] [QUERY]",
+      "summary": "JSON tasks of the to-do lists (every note with --all, one list with --list), by due date, with file and line",
       "reads": true
     },
     {
       "verb": "toggle-task",
       "args": "LINE FILE",
       "summary": "Tick or untick the task on that line of a note (its done date with it)",
+      "reads": false
+    },
+    {
+      "verb": "lists",
+      "summary": "JSON list of the to-do lists (notes with type: todo), with path and open and done counts",
+      "reads": true
+    },
+    {
+      "verb": "new-list",
+      "args": "NAME",
+      "summary": "Create a to-do list in the folder shown (Tasks/ otherwise) and open it",
+      "reads": false
+    },
+    {
+      "verb": "add-task",
+      "args": "LIST TEXT [--due YYYY-MM-DD]",
+      "summary": "Add a task at the end of a to-do list (named by its title)",
       "reads": false
     }
   ],
@@ -88,6 +105,11 @@
       "name": "toggle-pin",
       "label": "Pin or Unpin Note",
       "keys": "Ctrl+Shift+P"
+    },
+    {
+      "name": "new-list",
+      "label": "New List…",
+      "keys": "Ctrl+Alt+N"
     },
     {
       "name": "new-from-template",
@@ -270,6 +292,11 @@
       "name": "toggle-source",
       "label": "Markdown Source",
       "keys": "Ctrl+Shift+E"
+    },
+    {
+      "name": "toggle-list",
+      "label": "Show as List / Text",
+      "keys": "Ctrl+Shift+K"
     },
     {
       "name": "split-right",

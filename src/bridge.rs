@@ -60,6 +60,18 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "taskWithDate"]
         fn task_with_date(self: &Fili, text: &QString, field: &QString, day: &QString) -> QString;
+        // The text of a task with its priority set ("highest" … "lowest"), or taken out when it is ""
+        #[qinvokable]
+        #[cxx_name = "taskWithPriority"]
+        fn task_with_priority(self: &Fili, text: &QString, priority: &QString) -> QString;
+        // What the user wrote of the text of a task, without the fields at its end (tasks.rs head_end)
+        #[qinvokable]
+        #[cxx_name = "taskHead"]
+        fn task_head(self: &Fili, text: &QString) -> QString;
+        // `type: todo` among the lines of a front matter: the note is a to-do list
+        #[qinvokable]
+        #[cxx_name = "isListFront"]
+        fn is_list_front(self: &Fili, front: &QString) -> bool;
         // The day of today and the day `days` from it, "YYYY-MM-DD"
         #[qinvokable]
         fn today(self: &Fili) -> QString;
@@ -296,10 +308,26 @@ pub mod qobject {
         // The notes with a link to this one: JSON of Meta
         #[qinvokable]
         fn backlinks(self: &Vault, path: &QString) -> QString;
-        // The tasks of every note (the templates aside) that match a search, by group then date:
-        // JSON [Task + {path, rel, note, group}] (tasks.rs)
+        // The tasks that match a search, by group then date: JSON [Task + {path, rel, note, group, list}] (tasks.rs).
+        // Those of the to-do lists (`type: todo`), or of every note when `all`; `list` the path of one list ("" all)
         #[qinvokable]
-        fn tasks(self: &Vault, query: &QString) -> QString;
+        fn tasks(self: &Vault, query: &QString, list: &QString, all: bool) -> QString;
+        // The to-do lists of the vault, by name: JSON [{path, rel, title, folder, open, done}]
+        #[qinvokable]
+        fn lists(self: &Vault) -> QString;
+        // A new to-do list `name` in `folder` (made when missing): JSON {"path"} or {"error"}
+        #[qinvokable]
+        #[cxx_name = "newList"]
+        fn new_list(self: Pin<&mut Vault>, folder: &QString, name: &QString) -> QString;
+        // A task added at the end of a note that no editor has open: the error, empty when done
+        #[qinvokable]
+        #[cxx_name = "appendTask"]
+        fn append_task(
+            self: Pin<&mut Vault>,
+            path: &QString,
+            text: &QString,
+            due: &QString,
+        ) -> QString;
         // A task of a note that no editor has open, ticked or unticked in its file (its done date with it), if its
         // block still has this text: the error, empty when done
         #[qinvokable]
@@ -680,6 +708,22 @@ impl qobject::Fili {
             marker,
             &day.to_string(),
         ))
+    }
+
+    pub fn task_with_priority(&self, text: &QString, priority: &QString) -> QString {
+        QString::from(&tasks::with_priority(
+            &text.to_string(),
+            &priority.to_string(),
+        ))
+    }
+
+    pub fn task_head(&self, text: &QString) -> QString {
+        let text = text.to_string();
+        QString::from(&text[..tasks::head_end(&text)])
+    }
+
+    pub fn is_list_front(&self, front: &QString) -> bool {
+        tasks::is_list_front(&front.to_string())
     }
 
     pub fn today(&self) -> QString {
@@ -1330,8 +1374,41 @@ impl qobject::Vault {
         QString::from(&serde_json::to_string(&list).unwrap_or_default())
     }
 
-    pub fn tasks(&self, query: &QString) -> QString {
-        QString::from(&tasks_json(&self.vault, &query.to_string()).to_string())
+    pub fn tasks(&self, query: &QString, list: &QString, all: bool) -> QString {
+        QString::from(
+            &tasks_json(&self.vault, &query.to_string(), &list.to_string(), all).to_string(),
+        )
+    }
+
+    pub fn lists(&self) -> QString {
+        QString::from(&lists_json(&self.vault).to_string())
+    }
+
+    pub fn new_list(self: Pin<&mut Self>, folder: &QString, name: &QString) -> QString {
+        let result = self.vault.new_list(&folder.to_string(), &name.to_string());
+        self.changed(result)
+    }
+
+    pub fn append_task(
+        mut self: Pin<&mut Self>,
+        path: &QString,
+        text: &QString,
+        due: &QString,
+    ) -> QString {
+        let path = path.to_string();
+        let result = if self.vault.notes().iter().any(|m| m.path == path) {
+            tasks::append(&PathBuf::from(&path), &text.to_string(), &due.to_string())
+        } else {
+            Err("not a note of the vault".into())
+        };
+        self.as_mut().rust_mut().vault.scan();
+        QString::from(
+            result
+                .err()
+                .map(|e| i18n::tr(&e).to_string())
+                .unwrap_or_default()
+                .as_str(),
+        )
     }
 
     pub fn toggle_task(
@@ -1643,10 +1720,35 @@ impl qobject::Vault {
     }
 }
 
+/// The to-do lists of the vault (`type: todo`, the templates aside), by name, with their open and done tasks counted
+pub fn lists_json(vault: &vault::Vault) -> serde_json::Value {
+    let templates = templates_folder();
+    let mut lists: Vec<&vault::Meta> = vault
+        .notes()
+        .iter()
+        .filter(|m| m.list && (templates.is_empty() || !m.folder.eq_ignore_ascii_case(&templates)))
+        .collect();
+    lists.sort_by(|a, b| {
+        a.title
+            .to_lowercase()
+            .cmp(&b.title.to_lowercase())
+            .then(a.rel.cmp(&b.rel))
+    });
+    lists
+        .into_iter()
+        .map(|m| {
+            let done = m.tasks.iter().filter(|t| t.done).count();
+            serde_json::json!({ "path": m.path, "rel": m.rel, "title": m.title, "folder": m.folder,
+                                "open": m.tasks.len() - done, "done": done })
+        })
+        .collect::<Vec<_>>()
+        .into()
+}
+
 /// The tasks of the vault for the Tasks view and `ctl tasks`: the open ones by group (overdue, today, upcoming, no date)
 /// then day, priority and note, the done ones last, the most recently done first. A search keeps the tasks whose
 /// text or note name has all its words. The notes of the templates folder are left out.
-pub fn tasks_json(vault: &vault::Vault, query: &str) -> serde_json::Value {
+pub fn tasks_json(vault: &vault::Vault, query: &str, list: &str, all: bool) -> serde_json::Value {
     let today = vault::today();
     let templates = templates_folder();
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
@@ -1660,6 +1762,7 @@ pub fn tasks_json(vault: &vault::Vault, query: &str) -> serde_json::Value {
         .notes()
         .iter()
         .filter(|m| templates.is_empty() || !m.folder.eq_ignore_ascii_case(&templates))
+        .filter(|m| (all || m.list) && (list.is_empty() || m.path == list))
         .flat_map(|m| m.tasks.iter().map(move |t| (m, t)))
         .filter(|(m, t)| {
             let text = format!("{} {}", t.text, m.title).to_lowercase();
@@ -1689,6 +1792,7 @@ pub fn tasks_json(vault: &vault::Vault, query: &str) -> serde_json::Value {
                 o.insert("rel".into(), m.rel.clone().into());
                 o.insert("note".into(), m.title.clone().into());
                 o.insert("group".into(), g.into());
+                o.insert("list".into(), m.list.into());
             }
             v
         })

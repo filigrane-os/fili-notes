@@ -39,6 +39,11 @@
      "keys": "Ctrl+N"
     },
     {
+     "label": "New List…",
+     "exec": "fili-notes ctl --pid %pid action new-list",
+     "keys": "Ctrl+Alt+N"
+    },
+    {
      "label": "New from Template…",
      "exec": "fili-notes ctl --pid %pid action new-from-template",
      "keys": "Ctrl+Shift+N"
@@ -309,6 +314,11 @@
      "label": "Markdown Source",
      "exec": "fili-notes ctl --pid %pid action toggle-source",
      "keys": "Ctrl+Shift+E"
+    },
+    {
+     "label": "Show as List / Text",
+     "exec": "fili-notes ctl --pid %pid action toggle-list",
+     "keys": "Ctrl+Shift+K"
     },
     {
      "sep": true

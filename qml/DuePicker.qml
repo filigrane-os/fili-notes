@@ -66,6 +66,8 @@ FiliDatePicker {
         }
         editor.setFields(i, fields);
         editor.changed("struct", i);
-        editor.focusBlock(i, fresh ? 0 : fields.text.length);
+        // The list view (TodoList.qml) keeps its editor hidden and its own rows
+        if (editor.visible)
+            editor.focusBlock(i, fresh ? 0 : fields.text.length);
     }
 }
