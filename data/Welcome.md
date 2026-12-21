@@ -35,9 +35,9 @@ The fields above a note are its properties (the front matter Obsidian reads): ad
 - [ ] Drag this task above the other one
 - [x] Open Carnet
 
-A to-do list is a note with `type: todo` in its properties: *File > New List…* (Ctrl+Alt+N) makes one, such as *Groceries*, and *Lists*, in the sidebar, shows them all. Such a note opens as a list, like Reminders: Return adds a task below, Backspace on an empty task removes it, Tab and Shift+Tab make a subtask, Ctrl+Return ticks, and the grip drags a task elsewhere. `##` headings are sections, and the done tasks of a section fold under *N done*. *View > Show as List / Text* (Ctrl+Shift+K) shows the Markdown underneath, which stays plain text that Obsidian reads.
+A to-do list is a note with `type: todo` in its properties: *File > New List…* (Ctrl+Alt+N) makes one, such as *Groceries*, in the `Tasks` folder, and *Lists*, in the sidebar, shows them all (that folder is not listed among the folders; a note anywhere with `type: todo` is a list too). Such a note opens as a list, like Reminders: Return adds a task below, Backspace on an empty task removes it, Tab and Shift+Tab make a subtask, Ctrl+Return ticks, and the grip drags a task elsewhere. `##` headings are sections, and the done tasks of a section fold under *N done*. *View > Show as List / Text* (Ctrl+Shift+K) shows the Markdown underneath, which stays plain text that Obsidian reads.
 
-The tasks of the lists are gathered in *Tasks*, in the sidebar (Ctrl+2): *Overdue*, *Today*, *Upcoming*, *No Date*, then *Done*. Tick one there and its note changes; click it and the note opens on it. The filter button at the top shows one list, or the checkboxes of all notes.
+The tasks of the lists are gathered in *Tasks*, in the sidebar (Ctrl+2, or *Tasks* in the launcher): *Overdue*, *Today*, *Upcoming*, *No Date*, then *Done*. Tick one there and its note changes; click it and the note opens on it. The filter button at the top shows one list, or the checkboxes of all notes.
 
 - A task gets a due date with *Due Date…* (Ctrl+Shift+T), or with `/` then *Due Date* on an empty line. It is written `📅 2026-12-24`, as the Tasks plugin of Obsidian does; a click on the date picks another
 - A ticked task gets the day it was done, `✅ 2026-12-20`; unticked, it loses it

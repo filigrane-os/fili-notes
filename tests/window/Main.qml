@@ -673,10 +673,30 @@ Item {
         },
         // ---- To-do lists (TodoList.qml) ----
         () => {
+            w.startView(["fili-notes", "--tasks"]);
+            check("--tasks: the window starts on the Tasks view", w.inTasks, true);
+            w.runAction("show-all");
+            w.startView(["fili-notes"]);
+            check("without --tasks: not the Tasks view", w.inTasks, false);
+        },
+        () => {
+            // Another folder shown in the sidebar: the list still goes to Tasks/
+            w.runAction("new-folder", "Shop");
+        },
+        () => {
+            check("new list: a folder shown first", w.filter, "folder:Shop");
             check("new list: made and opened", w.newList("Groceries"), true);
         },
         () => {
             check("new list: in Tasks/ with type: todo", file("Tasks/Groceries.md"), "---\ntype: todo\n---\n\n- [ ] \n");
+            check("new list: not in the folder shown", exists("Shop/Groceries.md"), false);
+            check("new list: the folder shown left for all notes", w.filter, "");
+            check("Tasks/ is a folder of the vault", w.folders.some(f => f.name === "Tasks"), true);
+            check("Tasks/ is not among the folders of the sidebar", w.sideFolders.map(f => f.name).join(), "Shop");
+            check("a note of Tasks/ stays in All Notes", w.notes.some(n => n.path === root + "/Tasks/Groceries.md"), true);
+            w.query = "Groceries";
+            check("and in the search", w.notes.some(n => n.path === root + "/Tasks/Groceries.md"), true);
+            w.query = "";
             check("new list: shown as a list", w.view + " " + w.pane.todoNote, "list true");
             check("new list: the keyboard on its task", w.pane.list.currentIndex(), 1);
             keys("Milk");
@@ -720,6 +740,13 @@ Item {
             check("ctl tasks: lists only by default", w.tasksAnswer("").tasks.every(t => t.list), true);
             check("ctl tasks --all", w.tasksAnswer("--all").tasks.some(t => !t.list), true);
             check("ctl add-task: unknown list", w.addTaskTo("Nope x").ok, false);
+            fresh("Shopping.md", "see [[Groceries]]\n");
+        },
+        () => {
+            w.current.openLink("Groceries");
+        },
+        () => {
+            check("a link to a list of Tasks/ opens it, as a list", w.note + " " + w.view, root + "/Tasks/Groceries.md list");
             // A list with all kinds of text: what is not touched stays byte for byte
             test.closedText = "---\ntags: [home]\ntype: todo\n---\nSome  words first.\n\n- [ ] Pay rent #home ⏫ 📅 2026-12-31 ^rent\n* [X] Old done\n- [ ] Call  mum\n\n\n## Garden\n\n- [ ] Water\n\t- [ ] the roses\n\n> quote stays\n";
             fresh("Perso.md", test.closedText);

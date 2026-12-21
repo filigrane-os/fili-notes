@@ -110,6 +110,14 @@ ApplicationWindow {
         return tags.filter(t => top.indexOf(t.name) >= 0 || filter === "tag:" + t.name);
     }
     function hasSubfolders(name) { return folders.some(f => f.name.startsWith(name + "/")); }
+    // The folder of the to-do lists (New List) is left out of the folders of the sidebar: the Lists section shows them.
+    // Still on disk, in the search, in All Notes and behind a link
+    readonly property string tasksFolder: vault.tasksFolder()
+    function inTasksFolder(name) {
+        const t = tasksFolder.toLowerCase(), n = name.toLowerCase();
+        return n === t || n.startsWith(t + "/");
+    }
+    readonly property var sideFolders: folders.filter(f => !inTasksFolder(f.name))
     // Folders as a tree: each one right under the folder around it ("A", "A/B", then "A B")
     function treeOrder(list) {
         const key = n => n.split("/").map(p => p.toLowerCase());
@@ -614,13 +622,13 @@ ApplicationWindow {
             Qt.callLater(editor.focusTitle);
         }
     }
-    // A new to-do list: in the folder shown in the sidebar, else in Tasks/; opened as a list, the keyboard on its task
+    // A new to-do list: always in the folder of the lists (Tasks/ at the root of the vault, whatever folder is shown);
+    // opened as a list, the keyboard on its task
     function newList(name) {
         current.saveNow();
-        if (inView || inTrash || filter.startsWith("tag:"))
+        if (inView || inTrash || filter.startsWith("tag:") || (shownFolder !== "" && shownFolder !== tasksFolder))
             setFilter("");
-        const folder = shownFolder !== "" ? shownFolder : "Tasks";
-        if (openAnswer(vault.newList(folder, name))) {
+        if (openAnswer(vault.newList(tasksFolder, name))) {
             if (view !== "list")
                 showView("list");
             Qt.callLater(() => pane.list.focusFirst());
@@ -1218,7 +1226,15 @@ ApplicationWindow {
             refuse(asked);
         if (asked !== "" && Fili.startAtEnd())
             Qt.callLater(() => editor.focusBlock(editor.model.count - 1, -1));
+        startView(Qt.application.arguments);
         publishContext();
+    }
+
+    // `fili-notes --tasks` (the Tasks entry of the launcher): straight to the Tasks view. A window already open gets
+    // the action show-tasks through ctl instead (main.rs)
+    function startView(args) {
+        if (args.indexOf("--tasks") >= 0)
+            runAction("show-tasks");
     }
 
     // `fili-notes --shot FILE`: draws the window into a PNG and quits (documentation, tests without a screen)
@@ -1827,7 +1843,7 @@ ApplicationWindow {
                 folded: win.foldedSections.indexOf("folders") >= 0
                 onToggled: win.foldSection("folders")
                 Repeater {
-                    model: win.folders
+                    model: win.sideFolders
                     FiliSidebarRow {
                         id: folderRow
                         required property var modelData

@@ -358,6 +358,10 @@ pub mod qobject {
         #[qinvokable]
         #[cxx_name = "templatesFolder"]
         fn templates_folder(self: &Vault) -> QString;
+        // The folder New List puts the to-do lists in (hidden from the folders of the sidebar)
+        #[qinvokable]
+        #[cxx_name = "tasksFolder"]
+        fn tasks_folder(self: &Vault) -> QString;
         #[qinvokable]
         #[cxx_name = "fromTemplate"]
         fn from_template(self: Pin<&mut Vault>, source: &QString, folder: &QString) -> QString;
@@ -1142,6 +1146,10 @@ impl qobject::Fili {
     }
 }
 
+/// Where New List puts the to-do lists, at the root of the vault: an English name like `Templates` and `attachments`,
+/// the same on disk whatever the language. A `type: todo` note anywhere else is a list all the same.
+pub const TASKS_FOLDER: &str = "Tasks";
+
 fn templates_folder() -> String {
     theme::setting("templates_folder").unwrap_or_else(|| "Templates".into())
 }
@@ -1460,6 +1468,10 @@ impl qobject::Vault {
 
     pub fn templates_folder(&self) -> QString {
         QString::from(&templates_folder())
+    }
+
+    pub fn tasks_folder(&self) -> QString {
+        QString::from(TASKS_FOLDER)
     }
 
     pub fn from_template(self: Pin<&mut Self>, source: &QString, folder: &QString) -> QString {

@@ -29,10 +29,12 @@ of every Filigrane window. No database, no daemon, no web engine.
 - `@` mentions people and dates; events, contacts and conversations of Agenda, Rolodex and Conversations, shown as cards.
 - A reminder from a dated line (Ctrl+Shift+R); links to mails of Facteur open them.
 - To-do lists: a note with `type: todo` opens as a list, like Reminders (Return, Tab, drag, sections, done tasks folded);
-  File > New List… (Ctrl+Alt+N), Show as List / Text (Ctrl+Shift+K). The file stays plain Markdown.
+  File > New List… (Ctrl+Alt+N) in `Tasks/` (hidden from the folders of the sidebar), Show as List / Text
+  (Ctrl+Shift+K). The file stays plain Markdown.
 - Tasks of the lists in one view (Overdue, Today, Upcoming, No Date, Done), filtered by list or widened to every note,
   ticked in place; due dates on a calendar, done dates, priorities and recurrences written as the Tasks plugin of Obsidian
   does.
+- A Tasks entry in the launcher (`fili-notes --tasks`) opens Carnet, or the window already open, on that view.
 
 **Properties and views**
 - Typed properties (text, number, select, multi-select, status, date, checkbox, URL, e-mail, phone, person, files) with
