@@ -430,5 +430,14 @@
       "label": "Close",
       "keys": "Ctrl+W"
     }
+  ],
+  "views": [
+    {
+      "name": "today",
+      "label": "Today's Note",
+      "ctl": [
+        "action today"
+      ]
+    }
   ]
 }
