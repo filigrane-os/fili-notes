@@ -19,6 +19,7 @@
 // (`foreign`): nothing of it would survive.
 use fili_ui::markdown::props::Prop;
 use serde::{Deserialize, Serialize};
+use std::fmt::Write as _;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Cond {
@@ -200,6 +201,8 @@ fn bare(s: &str) -> String {
     }
 }
 
+// one linear parser of the .base format; splitting it would scatter the flow
+#[allow(clippy::too_many_lines)]
 pub fn parse(text: &str) -> View {
     #[derive(PartialEq)]
     enum List {
@@ -284,7 +287,7 @@ pub fn parse(text: &str) -> View {
                     v.partial |= views == 1;
                 }
             } else if views > 1 {
-                continue;
+                // Past the first view: nothing more is read
             } else if let Some(name) = t.strip_prefix("name:") {
                 v.table = bare(name);
                 list = List::None;
@@ -440,7 +443,7 @@ impl View {
             // Several tags in one call mean any of them
             if !tags.is_empty() && tags.len() == group.len() {
                 let x = format!("file.hasTag({})", tags.join(", "));
-                out.push_str(&format!("    - {}\n", single(&x)));
+                let _ = writeln!(out, "    - {}", single(&x));
                 continue;
             }
             let lines: Vec<String> = group
@@ -452,11 +455,13 @@ impl View {
                 })
                 .collect();
             match lines.as_slice() {
-                [one] => out.push_str(&format!("    - {one}\n")),
+                [one] => {
+                    let _ = writeln!(out, "    - {one}");
+                }
                 many => {
                     out.push_str("    - or:\n");
                     for l in many {
-                        out.push_str(&format!("        - {l}\n"));
+                        let _ = writeln!(out, "        - {l}");
                     }
                 }
             }
@@ -466,18 +471,19 @@ impl View {
         } else {
             &self.table
         };
-        out.push_str(&format!("views:\n  - type: table\n    name: {name}\n"));
+        let _ = write!(out, "views:\n  - type: table\n    name: {name}\n");
         if !self.order.is_empty() {
             out.push_str("    order:\n");
             for c in &self.order {
-                out.push_str(&format!("      - {c}\n"));
+                let _ = writeln!(out, "      - {c}");
             }
         }
         if let Some((column, down)) = &self.sort {
             let way = if *down { "DESC" } else { "ASC" };
-            out.push_str(&format!(
+            let _ = write!(
+                out,
                 "    sort:\n      - property: {column}\n        direction: {way}\n"
-            ));
+            );
         }
         out
     }
@@ -495,6 +501,8 @@ impl View {
     }
 }
 
+// a filter compares the numbers as written: exact equality is the rule
+#[allow(clippy::float_cmp)]
 pub fn matches(c: &Cond, name: &str, props: &[Prop]) -> bool {
     let named = c.prop == "file.name";
     let prop = props

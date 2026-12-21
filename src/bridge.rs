@@ -517,35 +517,21 @@ fn read_light() -> bool {
 
 fn read_accent() -> String {
     std::fs::read_to_string(state::filigrane_dir().join("accent"))
-        .map(|t| t.trim().to_string())
-        .unwrap_or_else(|_| "default".into())
+        .map_or_else(|_| "default".into(), |t| t.trim().to_string())
 }
 
 /// Waits for changes in a directory (inotify, blocked on read) and calls `then` until it returns false
 fn watch_dir(dir: PathBuf, then: impl Fn() -> bool + Send + 'static) {
     std::thread::spawn(move || {
-        let Ok(c) = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes()) else {
+        // The descriptor is owned by the returned file: closed when the thread ends, also when add_watch failed
+        let Some(mut events) = crate::sys::inotify(
+            &dir,
+            libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE,
+        ) else {
             return;
         };
-        // SAFETY: plain inotify calls on a descriptor owned by this thread
-        let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC) };
-        if fd < 0
-            || unsafe {
-                libc::inotify_add_watch(
-                    fd,
-                    c.as_ptr(),
-                    libc::IN_CLOSE_WRITE | libc::IN_MOVED_TO | libc::IN_CREATE,
-                )
-            } < 0
-        {
-            return;
-        }
         let mut buf = [0u8; 4096];
-        loop {
-            if unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) } <= 0 || !then() {
-                return;
-            }
-        }
+        while matches!(std::io::Read::read(&mut events, &mut buf), Ok(n) if n > 0) && then() {}
     });
 }
 
@@ -568,7 +554,7 @@ pub fn start_file_of(args: &[String]) -> String {
         .unwrap_or_default()
 }
 
-/// The folder of the notes: `vault` of fili-notes.toml, else ~/Notes (FILI_NOTES_VAULT for the tests)
+/// The folder of the notes: `vault` of fili-notes.toml, else ~/Notes (`FILI_NOTES_VAULT` for the tests)
 pub fn vault_root() -> PathBuf {
     std::env::var("FILI_NOTES_VAULT")
         .ok()
@@ -632,7 +618,7 @@ impl cxx_qt::Initialize for qobject::Fili {
         crate::ctl::serve(move |id, verb, arg| {
             let _ = qt.queue(move |mut f| {
                 f.as_mut()
-                    .command(id, &QString::from(&verb), &QString::from(&arg))
+                    .command(id, &QString::from(&verb), &QString::from(&arg));
             });
         });
     }
@@ -659,6 +645,8 @@ fn write_tour(root: &std::path::Path) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+// Invokables called from QML: some only read global state, but cxx-qt needs the receiver
+#[expect(clippy::unused_self)]
 impl qobject::Fili {
     pub fn theme_json(&self) -> QString {
         QString::from(&theme::theme_json())
@@ -735,7 +723,7 @@ impl qobject::Fili {
     }
 
     pub fn day_after(&self, days: i32) -> QString {
-        QString::from(&vault::day_after(days as i64))
+        QString::from(&vault::day_after(i64::from(days)))
     }
 
     pub fn task_fields(&self, text: &QString) -> QString {
@@ -755,7 +743,7 @@ impl qobject::Fili {
         let (key, path) = (key.to_string(), PathBuf::from(path.to_string()));
         let qt = self.qt_thread();
         std::thread::spawn(move || {
-            let file = crate::cards::preview(&path, page.max(0) as u32)
+            let file = crate::cards::preview(&path, page.max(0).cast_unsigned())
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
             let _ = qt.queue(move |f| f.preview_ready(&QString::from(&key), &QString::from(&file)));
@@ -831,7 +819,7 @@ impl qobject::Fili {
     }
 
     pub fn open_file(&self, path: &QString, page: i32) {
-        insert::open_file(&path.to_string(), page.max(0) as u32);
+        insert::open_file(&path.to_string(), page.max(0).cast_unsigned());
     }
 
     pub fn open_app_link(&self, target: &QString) -> bool {
@@ -936,7 +924,7 @@ impl qobject::Fili {
                     &QString::from(&proto),
                     &QString::from(&tag),
                     &QString::from(&json),
-                )
+                );
             });
         });
     }
@@ -1023,7 +1011,7 @@ impl qobject::Fili {
     }
 
     pub fn logs(&self, since: i32) -> QString {
-        let (seq, entries) = logs::since(since.max(0) as u64);
+        let (seq, entries) = logs::since(u64::from(since.max(0).cast_unsigned()));
         QString::from(&serde_json::json!({ "seq": seq, "entries": entries }).to_string())
     }
 
@@ -1154,7 +1142,7 @@ fn templates_folder() -> String {
     theme::setting("templates_folder").unwrap_or_else(|| "Templates".into())
 }
 
-/// (daily_folder, the template of a new daily note)
+/// (`daily_folder`, the template of a new daily note)
 fn daily_settings() -> (String, String) {
     (
         theme::setting("daily_folder").unwrap_or_default(),
@@ -1294,6 +1282,8 @@ fn counts(map: std::collections::BTreeMap<String, usize>) -> QString {
     QString::from(&serde_json::Value::from(list).to_string())
 }
 
+// Invokables called from QML: some only read global state, but cxx-qt needs the receiver
+#[expect(clippy::unused_self)]
 impl qobject::Vault {
     /// After a change made here: the folder is read again
     fn changed(mut self: Pin<&mut Self>, result: Result<PathBuf, String>) -> QString {
@@ -1315,7 +1305,7 @@ impl qobject::Vault {
     }
 
     pub fn total(&self) -> i32 {
-        self.vault.notes().len() as i32
+        i32::try_from(self.vault.notes().len()).unwrap_or(i32::MAX)
     }
 
     pub fn folders(&self) -> QString {
@@ -1428,7 +1418,7 @@ impl qobject::Vault {
     ) -> QString {
         let result = tasks::toggle(
             &PathBuf::from(path.to_string()),
-            block.max(0) as usize,
+            usize::try_from(block).unwrap_or(0),
             &text.to_string(),
             done,
             &vault::today(),
@@ -1575,7 +1565,7 @@ impl qobject::Vault {
 
     pub fn count(&self, def: &QString) -> i32 {
         let def = serde_json::from_str(&def.to_string()).unwrap_or_default();
-        self.vault.count(&def) as i32
+        i32::try_from(self.vault.count(&def)).unwrap_or(i32::MAX)
     }
 
     pub fn properties(&self) -> QString {

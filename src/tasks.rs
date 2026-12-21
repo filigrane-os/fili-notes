@@ -3,6 +3,7 @@
 // 🆔, ⛔ and 🏁, read and left alone). The note is read as the editor reads it (the blocks of the kit, fili_ui::markdown::doc),
 // so that a task is known by the index of its block, and a task ticked here is written back by the same model: only its
 // block is rendered again, every other byte of the file stays as it was.
+use std::fmt::Write as _;
 use std::path::Path;
 
 use fili_ui::markdown::{doc, write_atomic};
@@ -328,7 +329,7 @@ pub fn append(path: &Path, text: &str, due: &str) -> Result<(), String> {
         body.truncate(keep);
         body.push('\n');
     }
-    body.push_str(&format!("- [ ] {line}\n"));
+    let _ = writeln!(body, "- [ ] {line}");
     write_atomic(path, &body)
 }
 
@@ -395,7 +396,7 @@ pub fn of_text(text: &str) -> Vec<Task> {
         } else {
             b.raw.clone()
         };
-        line += source.split('\n').count() + b.blanks.max(0) as usize;
+        line += source.split('\n').count() + usize::try_from(b.blanks).unwrap_or(0);
     }
     out
 }

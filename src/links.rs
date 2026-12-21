@@ -1,6 +1,7 @@
 // What Carnet shares with the rest of Filigrane, through the commands of the other applications (docs/api.md): the people
 // of Rolodex, the days and reminders of Agenda. Each is optional: without the command, the feature offers nothing.
 // FILI_NOTES_CONTACT and FILI_NOTES_CAL replace the commands (tests).
+use std::fmt::Write as _;
 use std::process::{Command, Stdio};
 
 pub fn program(var: &str, name: &str) -> String {
@@ -130,7 +131,7 @@ pub fn contacts(kind: &str, query: &str) -> String {
             c["photo"] = photo.into();
         }
     }
-    for c in list.iter_mut() {
+    for c in &mut list {
         c.as_object_mut().map(|o| o.remove("uid"));
     }
     serde_json::Value::from(list).to_string()
@@ -437,7 +438,7 @@ pub fn file_link(path: &str) -> String {
         if b.is_ascii_alphanumeric() || b"/-._~".contains(&b) {
             address.push(b as char);
         } else {
-            address.push_str(&format!("%{b:02X}"));
+            let _ = write!(address, "%{b:02X}");
         }
     }
     format!("[{name}]({address})")
@@ -517,15 +518,17 @@ mod tests {
     #[test]
     fn events_made_from_a_note_say_which_note_for_agenda() {
         static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let _g = LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         for old in [false, true] {
             let dir = std::env::temp_dir()
                 .join(format!("fili-notes-source-{}-{old}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             let cal = fake_cal(&dir, old);
-            // SAFETY: the only test that sets FILI_NOTES_CAL, under its lock
-            unsafe { std::env::set_var("FILI_NOTES_CAL", &cal) };
+            // The only test that sets FILI_NOTES_CAL, under its lock
+            crate::sys::set_env("FILI_NOTES_CAL", Some(cal.as_ref()));
             super::sync_date("/v/Projects/Plan.md", "/v", "due", "2026-12-24").unwrap();
             super::remind(
                 "2026-12-24 10:00",
@@ -546,7 +549,7 @@ mod tests {
                 );
             }
             assert!(args.contains("carnet:Projects/Plan.md#due"));
-            unsafe { std::env::remove_var("FILI_NOTES_CAL") };
+            crate::sys::set_env("FILI_NOTES_CAL", None);
             let _ = std::fs::remove_dir_all(&dir);
         }
         assert_eq!(super::source_of("relative.md"), None);

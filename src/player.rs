@@ -1,5 +1,5 @@
 //! Audio and video played inside a note: libmpv renders in software into pictures that a QML Image shows (the
-//! session renders Qt Quick in software, where Qt's own VideoOutput shows nothing). libmpv is loaded on the first play:
+//! session renders Qt Quick in software, where Qt's own `VideoOutput` shows nothing). libmpv is loaded on the first play:
 //! Carnet neither links it nor holds it in memory before that.
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::sync::OnceLock;
@@ -32,6 +32,8 @@ struct Api {
     render_free: unsafe extern "C" fn(*mut c_void),
 }
 
+// each symbol takes the type of the Api field it fills
+#[allow(clippy::missing_transmute_annotations)]
 fn api() -> Option<&'static Api> {
     static API: OnceLock<Option<Api>> = OnceLock::new();
     API.get_or_init(|| {
@@ -130,7 +132,7 @@ impl Mpv {
                         data: std::ptr::null_mut(),
                     },
                 ];
-                if (api.render_create)(&mut mpv.video, handle, params.as_mut_ptr()) < 0 {
+                if (api.render_create)(&raw mut mpv.video, handle, params.as_mut_ptr()) < 0 {
                     return None;
                 }
             }
@@ -179,8 +181,8 @@ impl Mpv {
                 return None;
             }
             let mut size = [width as c_int, height as c_int];
-            let mut stride = width as usize * 4;
-            let mut pixels = vec![0u8; stride * height as usize];
+            let mut stride = usize::try_from(width).unwrap_or(0) * 4;
+            let mut pixels = vec![0u8; stride * usize::try_from(height).unwrap_or(0)];
             let param = |kind, data| Param { kind, data };
             let mut params = [
                 param(SW_SIZE, size.as_mut_ptr().cast()),
@@ -213,7 +215,11 @@ impl Drop for Mpv {
 pub fn bmp(width: i32, height: i32, pixels: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(54 + pixels.len());
     out.extend(b"BM");
-    out.extend((54 + pixels.len() as u32).to_le_bytes());
+    out.extend(
+        u32::try_from(54 + pixels.len())
+            .unwrap_or(u32::MAX)
+            .to_le_bytes(),
+    );
     out.extend([0; 4]);
     out.extend(54u32.to_le_bytes());
     out.extend(40u32.to_le_bytes());
