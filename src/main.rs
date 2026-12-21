@@ -26,6 +26,7 @@ mod state;
 // The FFI calls without a safe wrapper (libc, a Qt symbol): see the file
 #[allow(unsafe_code)]
 mod sys;
+mod tasks;
 mod theme;
 mod trash;
 mod vault;
@@ -34,6 +35,8 @@ mod window;
 
 use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QString, QUrl};
 
+// the command-line dispatch, one arm per command
+#[allow(clippy::too_many_lines)]
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
@@ -43,7 +46,7 @@ fn main() {
         }
         Some("-h" | "--help") => {
             println!(
-                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes capture --open TEXT                     add it, and show it in Carnet\n       fili-notes capture --selection                     propose what is selected in the focused application\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
+                "fili-notes {}: Carnet, notes as Markdown files\n\nUsage: fili-notes [--no-header] [--no-footer] [FILE.md]   open the window\n       fili-notes --tasks                                 open it on the Tasks view\n       fili-notes capture [TEXT]                          add a thought to the note of the day\n       fili-notes capture --open TEXT                     add it, and show it in Carnet\n       fili-notes capture --selection                     propose what is selected in the focused application\n       fili-notes vault                                   the folder of the notes\n       fili-notes ctl [--pid PID] action NAME [ARG] | state | actions | open FILE | capture TEXT",
                 env!("CARGO_PKG_VERSION")
             );
             return;
@@ -91,6 +94,15 @@ fn main() {
         let file = bridge::start_file_of(&args[1..]);
         if !file.is_empty() {
             let _ = ctl::client(&["--pid".into(), pid.to_string(), "open".into(), file]);
+        }
+        // `--tasks` (the Tasks entry of the launcher): the open window turns to the Tasks view
+        if args.iter().any(|a| a == "--tasks") {
+            let _ = ctl::client(&[
+                "--pid".into(),
+                pid.to_string(),
+                "action".into(),
+                "show-tasks".into(),
+            ]);
         }
         if window::focus_pid(*pid) {
             return;

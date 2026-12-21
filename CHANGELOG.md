@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0 - 2026-12-21
+
+- Tasks: the `- [ ]` items of every note in one view of the sidebar (Ctrl+2), by Overdue, Today, Upcoming, No Date and Done; ticking one there changes only its line in the note, a click opens the note on it, a right click sets its due date, shows the day in Agenda or adds a reminder.
+- The metadata of the Tasks plugin of Obsidian: due `📅`, scheduled `⏳`, priority `⏫🔼🔽`, recurrence `🔁` (shown); a ticked task gets its done date `✅`, unticked it loses it.
+- Due Date… (Ctrl+Shift+T, or `/` then Due Date) picks the day on a calendar; a click on the due date of a task picks another. Add Reminder from Date uses the due date of a task.
+- To-do lists: a note with `type: todo` in its front matter opens in a list view instead of the block editor. Return adds a task below, Backspace on an empty task removes it, Tab / Shift+Tab indent, Ctrl+Return ticks, a grip drags a task (with its subtasks); `##` headings are sections that fold; the done tasks of each section fold under "N done"; due date and priority chips, a task menu (Due Date…, Priority, Add Reminder, Delete Task). Everything else in the file is kept byte for byte; undo works; the same list in two panes stays in sync.
+- File > New List… (Ctrl+Alt+N, or the + of Lists in the sidebar) creates `<Name>.md` with `type: todo` in `Tasks/`, at the root of the vault, whatever folder is shown (a `type: todo` note anywhere else is a list all the same). View > Show as List / Text (Ctrl+Shift+K) switches to the editor and back; the choice is kept per note.
+- Sidebar: a Lists section with the open count of each list; a right click shows a list in Tasks.
+- The `Tasks/` folder is left out of the folders of the sidebar (the Lists section shows its lists); its notes stay in All Notes, the search and behind links.
+- A Tasks entry in the launcher (Tâches in French): `fili-notes --tasks` opens Carnet, or turns the open window, on the Tasks view.
+- Tasks shows the tasks of the lists by default; its filter menu picks one list or includes the checkboxes of all notes (kept).
+- `fili-notes ctl tasks [--all] [--list NAME] [QUERY]` lists the tasks as JSON; `ctl toggle-task LINE FILE` ticks one; `ctl lists`, `ctl new-list NAME` and `ctl add-task LIST TEXT [--due YYYY-MM-DD]`.
+
 ## 0.11.0
 
 - Split panes: View > Split Right (Ctrl+Shift+D) and Split Down show a note in several panes, each with its own note, history and scroll; Ctrl+click opens a note of the list in a new pane; Ctrl+Alt+arrows move between panes; Ctrl+Shift+Return zooms one.

@@ -11,7 +11,7 @@ use std::time::UNIX_EPOCH;
 use fili_ui::markdown::props;
 use serde::Serialize;
 
-use crate::{schema, views};
+use crate::{schema, tasks, views};
 
 #[derive(Clone, Debug, Default, Serialize, PartialEq)]
 pub struct Meta {
@@ -31,9 +31,14 @@ pub struct Meta {
     pub excerpt: String,
     /// `pinned: true` in the front matter: at the top of every list
     pub pinned: bool,
+    /// `type: todo` in the front matter: a to-do list, opened in the list view (TodoList.qml)
+    pub list: bool,
     /// The properties of the front matter, for the views
     #[serde(skip)]
     props: Vec<props::Prop>,
+    /// Its to-do items (tasks.rs)
+    #[serde(skip)]
+    pub tasks: Vec<tasks::Task>,
     #[serde(skip)]
     size: u64,
     #[serde(skip)]
@@ -659,7 +664,9 @@ impl Vault {
                 let (tags, links, excerpt) = scan_text(title, &text);
                 let front = split_front(&text).0;
                 let pinned = front_pinned(&front);
+                let list = tasks::is_list_front(&front.join("\n"));
                 let props = props::read(&front.join("\n"));
+                let tasks = tasks::of_text(&text);
                 self.notes.push(Meta {
                     path: path.to_string_lossy().into_owned(),
                     folder: rel
@@ -673,7 +680,9 @@ impl Vault {
                     links,
                     excerpt,
                     pinned,
+                    list,
                     props,
+                    tasks,
                     size: info.len(),
                     nanos: since.as_nanos(),
                 });
@@ -697,6 +706,8 @@ impl Vault {
             .filter(|m| match filter.split_once(':') {
                 Some(("folder", f)) => under(&m.folder, f),
                 Some(("tag", t)) => m.tags.iter().any(|x| under(x, t)),
+                // The Tasks view: the notes with a task still open
+                _ if filter == "tasks" => m.tasks.iter().any(|t| !t.done),
                 _ => true,
             })
             .filter(|m| {
@@ -1414,6 +1425,16 @@ impl Vault {
         let name = clean_name(name).ok_or("not a name for a note")?;
         let path = free_path(&dir, &name);
         create_new(&path, "")?;
+        Ok(path)
+    }
+
+    /// A new to-do list `name` in `folder` (made when missing): `type: todo` and an empty task; a free name when it is
+    /// taken ("Groceries 1")
+    pub fn new_list(&self, folder: &str, name: &str) -> Result<PathBuf, String> {
+        let folder = safe_rel(folder).ok_or("not a folder of the vault")?;
+        let name = clean_name(name).ok_or("not a name for a note")?;
+        let path = free_path(&self.root.join(folder), &name);
+        create_new(&path, tasks::NEW_LIST)?;
         Ok(path)
     }
 

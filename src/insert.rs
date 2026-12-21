@@ -49,6 +49,10 @@ pub fn entries() -> Value {
             out.push(json!({ "id": id, "label": label, "pick": true }));
         }
     }
+    // A task with a due date, chosen on a calendar (the window does it)
+    out.push(
+        json!({ "id": "due", "label": tr("Due Date"), "hint": "Ctrl+Shift+T", "pick": false }),
+    );
     out.into()
 }
 

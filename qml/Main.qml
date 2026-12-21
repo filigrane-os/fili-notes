@@ -110,6 +110,14 @@ ApplicationWindow {
         return tags.filter(t => top.indexOf(t.name) >= 0 || filter === "tag:" + t.name);
     }
     function hasSubfolders(name) { return folders.some(f => f.name.startsWith(name + "/")); }
+    // The folder of the to-do lists (New List) is left out of the folders of the sidebar: the Lists section shows them.
+    // Still on disk, in the search, in All Notes and behind a link
+    readonly property string tasksFolder: vault.tasksFolder()
+    function inTasksFolder(name) {
+        const t = tasksFolder.toLowerCase(), n = name.toLowerCase();
+        return n === t || n.startsWith(t + "/");
+    }
+    readonly property var sideFolders: folders.filter(f => !inTasksFolder(f.name))
     // Folders as a tree: each one right under the folder around it ("A", "A/B", then "A B")
     function treeOrder(list) {
         const key = n => n.split("/").map(p => p.toLowerCase());
@@ -185,6 +193,8 @@ ApplicationWindow {
     property var views: []
     // The notes of the vault in the trash, which takes the place of the list and of the note as a view does
     readonly property bool inTrash: filter === "trash"
+    // The tasks of every note (TasksView), in the place of the list
+    readonly property bool inTasks: filter === "tasks"
     property var trashed: []
     readonly property var noTable: ({ columns: [], kinds: {}, rows: [], sort: "", descending: false, partial: false, editable: false, ordered: false, conditions: [] })
     property var tableData: noTable
@@ -213,7 +223,7 @@ ApplicationWindow {
     }
     // A note is on screen: what its commands act on
     function has() { return note !== "" && !inView && !inTrash; }
-    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inTrash ? Fili.tr("Trash") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
+    readonly property string filterLabel: filter === "" ? Fili.tr("All Notes") : inTrash ? Fili.tr("Trash") : inTasks ? Fili.tr("Tasks") : inView ? filter.slice(5).split("/").pop().replace(/\.base$/, "") : filter.startsWith("tag:") ? "#" + filter.slice(4) : filter.slice(7)
     function countText(n) { return n === 1 ? Fili.tr("1 note") : Fili.tr("%1 notes").replace("%1", n); }
 
     // The folder again, then everything shown from it
@@ -230,7 +240,7 @@ ApplicationWindow {
         trashed = JSON.parse(vault.trashed());
         readSchema();
         // A folder, a tag or a view that is gone
-        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !inTrash && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
+        if (inView ? !views.some(v => v.rel === filter.slice(5)) : filter !== "" && !inTrash && !inTasks && !(filter.startsWith("tag:") ? tags : folders).some(x => x.name === filter.slice(filter.indexOf(":") + 1)))
             filter = "";
         if (inView)
             readTable();
@@ -238,12 +248,17 @@ ApplicationWindow {
             notes = JSON.parse(vault.view(query, filter));
         favorites = JSON.parse(vault.view("", "")).filter(n => n.pinned).sort((a, b) => a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1);
         allPinned = favorites.map(n => n.path);
+        todoLists = JSON.parse(vault.lists());
+        if (tasksView_.listPath !== "" && !todoLists.some(l => l.path === tasksView_.listPath))
+            tasksView_.setList("", "");
         const titles = JSON.parse(vault.titles());
         for (const p of allPanes()) {
             p.editor.titles = titles;
             p.editor.backlinks = p.note !== "" ? JSON.parse(vault.backlinks(p.note)) : [];
         }
         list.contentY = list.originY + Math.max(0, Math.min(y, list.contentHeight - list.height));
+        if (inTasks)
+            tasksView_.reload();
     }
     onQueryChanged: {
         if (inView)
@@ -270,6 +285,8 @@ ApplicationWindow {
                 trashView_.reset();
         } else {
             notes = JSON.parse(vault.view(query, filter));
+            if (inTasks)
+                tasksView_.reload();
         }
         list.positionViewAtBeginning();
     }
@@ -445,6 +462,7 @@ ApplicationWindow {
     // The pane whose tools show (the one under the pointer); kept while its pane is being moved
     property var toolsPane: null
     function hoverAt(x, y) {
+        pointer = Qt.point(x, y);
         if (paneDrag !== null || paneTools.dragging)
             return;
         const at = x < 0 ? null : split.paneAt(x, y, false);
@@ -453,6 +471,8 @@ ApplicationWindow {
     // Panes moved with the mouse, by the grip of their tools: let go on a side of another pane, the two share its place;
     // in its middle, they exchange places. `paneDrag` is the pane carried (null: none), `dropAt` the target meanwhile
     property var paneDrag: null
+    // Where the pointer was last seen over the panes (page coordinates)
+    property point pointer: Qt.point(-1, -1)
     property var dropAt: null
     property point dragPoint: Qt.point(0, 0)
     function paneDropAt(v, x, y) {
@@ -554,6 +574,8 @@ ApplicationWindow {
             pane.ahead = [];
         }
         pane.note = path;
+        pane.view = viewFor(editor, path, pane.view);
+        pane.checkTodo();
         Fili.setUiState("note", path);
         panesTimer.restart();
         if (view === "source")
@@ -599,6 +621,25 @@ ApplicationWindow {
             showView("blocks");
             Qt.callLater(editor.focusTitle);
         }
+    }
+    // A new to-do list: always in the folder of the lists (Tasks/ at the root of the vault, whatever folder is shown);
+    // opened as a list, the keyboard on its task
+    function newList(name) {
+        current.saveNow();
+        if (inView || inTrash || filter.startsWith("tag:") || (shownFolder !== "" && shownFolder !== tasksFolder))
+            setFilter("");
+        if (openAnswer(vault.newList(tasksFolder, name))) {
+            if (view !== "list")
+                showView("list");
+            Qt.callLater(() => pane.list.focusFirst());
+            return true;
+        }
+        return false;
+    }
+    function askNewList() {
+        newListName.text = "";
+        newListDialog.open();
+        newListName.forceActiveFocus();
     }
     function openToday() {
         if (openAnswer(vault.daily()))
@@ -660,6 +701,8 @@ ApplicationWindow {
     property var allPinned: []
     // The pinned notes, by title: the Favorites of the sidebar
     property var favorites: []
+    // The to-do lists (bridge.rs lists_json), in the sidebar under Tasks
+    property var todoLists: []
     function togglePin() {
         setPin(note, !pinned);
     }
@@ -1041,6 +1084,8 @@ ApplicationWindow {
 
     // A reminder in Agenda from the dated line the cursor is in
     function remind() {
+        if (remindTask(editor, editor.current))
+            return;
         const line = editor.datedLine();
         if (!line) {
             notice = Fili.tr("Put the cursor in a line with a date, such as 2026-12-10 14:00");
@@ -1053,11 +1098,86 @@ ApplicationWindow {
             notice = Fili.tr("Reminder added in Agenda: %1").replace("%1", line.day + " " + line.time);
     }
 
+    // A reminder for a task with a due date (block `i` of `ed`), at 09:00 that day; false when it is not one
+    function remindTask(ed, i) {
+        const b = i >= 0 && i < ed.model.count ? ed.model.get(i) : null;
+        const f = b && b.kind === "todo" ? JSON.parse(Fili.taskFields(b.text)) : null;
+        if (!f || f.due === "")
+            return false;
+        const name = ed.path.split("/").pop().replace(/\.md$/, "");
+        const error = Fili.addReminder(f.due + " 09:00", f.description || name, "Carnet: [[" + name + "]]", ed.path);
+        if (error !== "")
+            problem = error;
+        else
+            notice = Fili.tr("Reminder added in Agenda: %1").replace("%1", f.due + " 09:00");
+        return true;
+    }
+    // The due date of the block the cursor is in, chosen on a calendar
+    function askDue() {
+        if (view === "list") {
+            const i = pane.list.currentIndex();
+            if (i >= 0)
+                duePicker.ask(editor, i, pane.list.pointOf(i));
+            return;
+        }
+        showView("blocks");
+        duePicker.ask(editor, Math.max(0, editor.current), null);
+    }
+    // The menu of a task of a list view: due date, priority, reminder, delete
+    function todoMenu(ed, i, at) {
+        if (i < 0)
+            return;
+        const p = scene.mapFromItem(null, at.x, at.y);
+        const f = JSON.parse(Fili.taskFields(ed.model.get(i).text));
+        todoMenu_.target = ed;
+        todoMenu_.uid = ed.model.get(i).uid;
+        todoMenu_.at = at;
+        const pr = (id, label) => ({ id: "priority:" + id, label: label, checked: f.priority === id });
+        todoMenu_.open(p.x, p.y, [
+            { id: "due", label: Fili.tr("Due Date…"), hint: "Ctrl+Shift+T" },
+            { id: "priority", label: Fili.tr("Priority"), children: [
+                pr("highest", Fili.tr("Highest")), pr("high", Fili.tr("High")), pr("medium", Fili.tr("Medium")),
+                pr("low", Fili.tr("Low")), pr("lowest", Fili.tr("Lowest")), pr("", Fili.tr("None"))] },
+            { id: "remind", label: Fili.tr("Add Reminder"), enabled: f.due !== "" && !ed.model.get(i).checked },
+            { separator: true },
+            { id: "delete", label: Fili.tr("Delete Task"), danger: true }
+        ]);
+    }
+
     function step(n) {
         if (listed.length === 0)
             return;
         const at = listed.findIndex(x => x.path === note);
         openNote(listed[Math.max(0, Math.min(listed.length - 1, at < 0 ? 0 : at + n))].path);
+    }
+    // A to-do list: a note with `type: todo` in its front matter (the first block of its editor)
+    function isTodo(ed) {
+        return ed.model.count > 0 && ed.model.get(0).kind === "front" && Fili.isListFront(ed.model.get(0).text);
+    }
+    // The to-do lists the user chose to see as text (View > Show as Text), kept with the window
+    property var asText: { try { return JSON.parse(Fili.uiState("asText") || "[]"); } catch (e) { return []; } }
+    function setAsText(path, on) {
+        const l = asText.filter(p => p !== path);
+        if (on)
+            l.push(path);
+        asText = l.slice(-200);
+        Fili.setUiState("asText", JSON.stringify(asText));
+    }
+    // The view a note opens in: its Markdown source stays the source, a to-do list is a list unless shown as text
+    function viewFor(ed, path, v) {
+        if (v === "source")
+            return "source";
+        return isTodo(ed) && asText.indexOf(path) < 0 ? "list" : "blocks";
+    }
+    function toggleList() {
+        if (view === "list") {
+            setAsText(note, true);
+            showView("blocks");
+        } else {
+            setAsText(note, false);
+            showView("list");
+        }
+        pane.focusNote();
     }
     function showView(v) {
         if (v === view)
@@ -1106,7 +1226,15 @@ ApplicationWindow {
             refuse(asked);
         if (asked !== "" && Fili.startAtEnd())
             Qt.callLater(() => editor.focusBlock(editor.model.count - 1, -1));
+        startView(Qt.application.arguments);
         publishContext();
+    }
+
+    // `fili-notes --tasks` (the Tasks entry of the launcher): straight to the Tasks view. A window already open gets
+    // the action show-tasks through ctl instead (main.rs)
+    function startView(args) {
+        if (args.indexOf("--tasks") >= 0)
+            runAction("show-tasks");
     }
 
     // `fili-notes --shot FILE`: draws the window into a PNG and quits (documentation, tests without a screen)
@@ -1127,6 +1255,20 @@ ApplicationWindow {
         }
     }
 
+    function taskMenu(task, at) {
+        const p = scene.mapFromItem(null, at.x, at.y);
+        taskMenu_.task = task;
+        taskMenu_.open(p.x, p.y, [
+            { id: "open", label: Fili.tr("Open Note") },
+            { id: "due", label: Fili.tr("Due Date…"), hint: "Ctrl+Shift+T" },
+            { separator: true },
+            { id: "agenda", label: Fili.tr("Show in Agenda"), enabled: task.due !== "" },
+            { id: "remind", label: Fili.tr("Add Reminder"), enabled: task.due !== "" && !task.done }
+        ]);
+    }
+    // The pointer over the panes, in window coordinates
+    function pointerInWindow() { return page.mapToItem(null, pointer.x, pointer.y); }
+
     // ---- Commands: the menu of the fili-bar and the assistant (fili-notes ctl) ------------------------------------
     readonly property var actions: ({
         "about": { on: () => true, run: () => aboutCard.show() },
@@ -1134,7 +1276,7 @@ ApplicationWindow {
         "new-note": { on: () => true, run: () => win.newNote() },
         "today": { on: () => true, run: () => win.openToday() },
         "rename-note": { on: () => win.has(), run: rest => { if (rest !== "") { win.rename(rest); return; } win.showView("blocks"); editor.focusTitle(); } },
-        "remind": { on: () => win.has() && win.view === "blocks", run: () => win.remind() },
+        "remind": { on: () => win.has() && win.view !== "source", run: () => win.view === "list" ? win.remindTask(editor, win.pane.list.currentIndex()) : win.remind() },
         "insert-table": { on: () => win.has(), run: () => { win.showView("blocks"); editor.insertTable(Math.max(0, editor.current)); } },
         "add-property": { on: () => win.has(), run: () => { win.showView("blocks"); editor.addProperty(); } },
         "toggle-pin": { on: () => win.has(), run: () => win.togglePin() },
@@ -1167,9 +1309,17 @@ ApplicationWindow {
         "turn-code": { on: () => win.has() && win.view === "blocks", run: () => editor.turnInto("code") },
         "trash-note": { on: () => win.has(), run: () => win.trash() },
         "show-trash": { on: () => true, run: () => win.setFilter("trash") },
+        "show-tasks": { on: () => true, run: rest => {
+            const l = win.todoLists.find(l => l.path === rest || l.title.toLowerCase() === rest.toLowerCase());
+            tasksView_.setList(l ? l.path : "", l ? l.title : "");
+            win.setFilter("tasks");
+        } },
+        "due-date": { on: () => win.has() && win.view !== "source", run: () => win.askDue() },
+        "toggle-list": { on: () => win.has() && win.view !== "source" && win.pane.todoNote, run: () => win.toggleList() },
+        "new-list": { on: () => true, run: rest => rest !== "" ? win.newList(rest) : win.askNewList() },
         "restore-note": { on: () => win.inTrash && trashView_.chosen !== "", run: () => win.restore(trashView_.chosen) },
         "search": { on: () => true, run: rest => { win.searching = true; search.text = rest || search.text; search.focusField(); } },
-        "filter": { on: () => win.listShown && !win.inView && !win.inTrash, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
+        "filter": { on: () => win.listShown && !win.inView && !win.inTrash && !win.inTasks, run: rest => { if (rest !== "") win.listFilter = rest; listFilterField.focusField(); } },
         "tour": { on: () => true, run: () => { search.text = ""; win.setFilter(""); win.openAnswer(vault.tour()); } },
         "refresh": { on: () => true, run: () => { win.refreshWhere(p => true); win.rescan(); } },
         "show-all": { on: () => true, run: () => win.setFilter("") },
@@ -1177,7 +1327,7 @@ ApplicationWindow {
         "previous-note": { on: () => !win.inTrash && win.listed.length > 0, run: () => win.step(-1) },
         "back": { on: () => win.past.length > 0, run: () => win.travel(-1) },
         "forward": { on: () => win.ahead.length > 0, run: () => win.travel(1) },
-        "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "blocks" ? "source" : "blocks") },
+        "toggle-source": { on: () => win.has(), run: () => win.showView(win.view === "source" ? win.viewFor(win.editor, win.note, "blocks") : "source") },
         "split-right": { on: () => !win.inView && !win.inTrash, run: () => win.splitPane(win.pane, "right") },
         "split-down": { on: () => !win.inView && !win.inTrash, run: () => win.splitPane(win.pane, "down") },
         "close-pane": { on: () => win.severalPanes, run: () => win.closePane(win.pane) },
@@ -1186,8 +1336,8 @@ ApplicationWindow {
         "pane-right": { on: () => win.severalPanes, run: () => split.focusTowards("right") },
         "pane-up": { on: () => win.severalPanes, run: () => split.focusTowards("up") },
         "pane-down": { on: () => win.severalPanes, run: () => split.focusTowards("down") },
-        "undo": { on: () => win.lastDrop !== null && list.activeFocus || win.has() && win.view === "blocks", run: () => win.lastDrop !== null && list.activeFocus ? win.undoDrop() : editor.undo() },
-        "redo": { on: () => win.has() && win.view === "blocks", run: () => editor.redo() },
+        "undo": { on: () => win.lastDrop !== null && list.activeFocus || win.has() && win.view !== "source", run: () => win.lastDrop !== null && list.activeFocus ? win.undoDrop() : win.view === "list" ? win.pane.list.undo(false) : editor.undo() },
+        "redo": { on: () => win.has() && win.view !== "source", run: () => win.view === "list" ? win.pane.list.undo(true) : editor.redo() },
         "add-link": { on: () => win.writing, run: () => editor.addLink() },
         "bold": { on: () => win.writing, run: () => editor.format("**") },
         "italic": { on: () => win.writing, run: () => editor.format("_") },
@@ -1208,6 +1358,89 @@ ApplicationWindow {
         "window-actions": { on: () => win.windowButtons, run: () => windowPanel.visible ? windowPanel.close() : windowPanel.open() },
         "close": { on: () => true, run: () => win.closeCurrent() }
     })
+    // `ctl toggle-task LINE FILE`: the task on that line of the note (as `ctl tasks` lists it) ticked or unticked
+    function toggleTaskAt(arg) {
+        const m = arg.match(/^(\d+) (.+)$/);
+        if (!m)
+            return { ok: false, error: "usage: toggle-task LINE FILE" };
+        saveWhere(p => p === m[2]);
+        rescan();
+        const t = JSON.parse(vault.tasks("", "", true)).find(t => t.path === m[2] && t.line === +m[1]);
+        if (!t)
+            return { ok: false, error: "no task on line " + m[1] + " of " + m[2] };
+        return tasksView_.toggle(t, !t.done) ? { ok: true, done: !t.done } : { ok: false, error: problem };
+    }
+    // The list named at the start of `words` (its title, the longest that fits, any case): {list, rest}, null when none
+    function listNamed(words) {
+        const w = words.trim(), lower = w.toLowerCase();
+        let best = null;
+        for (const l of todoLists) {
+            const t = l.title.toLowerCase();
+            if ((lower === t || lower.startsWith(t + " ")) && (!best || t.length > best.list.title.length))
+                best = { list: l, rest: w.slice(t.length).trim() };
+        }
+        return best;
+    }
+    // `ctl tasks [--all] [--list NAME] [QUERY]`
+    function tasksAnswer(arg) {
+        let rest = arg.trim(), all = false, list = "";
+        saveWhere(() => true);
+        rescan();
+        for (;;) {
+            if (rest === "--all" || rest.startsWith("--all ")) {
+                all = true;
+                rest = rest.slice(5).trim();
+            } else if (rest.startsWith("--list ")) {
+                const found = listNamed(rest.slice(7));
+                if (!found)
+                    return { ok: false, error: "no list named so (fili-notes ctl lists lists them)" };
+                list = found.list.path;
+                rest = found.rest;
+            } else {
+                break;
+            }
+        }
+        return { ok: true, tasks: JSON.parse(vault.tasks(rest, list, all)) };
+    }
+    // `ctl add-task LIST TEXT [--due YYYY-MM-DD]`: through the editor that has the list open, else in its file
+    function addTaskTo(arg) {
+        let words = arg, due = "";
+        const m = words.match(/\s--due\s+(\S+)\s*$/);
+        if (m) {
+            due = m[1];
+            words = words.slice(0, m.index);
+        }
+        if (due !== "" && !/^\d{4}-\d{2}-\d{2}$/.test(due))
+            return { ok: false, error: "a due date is written YYYY-MM-DD" };
+        rescan();
+        const found = listNamed(words);
+        if (!found || found.rest === "")
+            return { ok: false, error: "usage: add-task LIST TEXT [--due YYYY-MM-DD] (fili-notes ctl lists names the lists)" };
+        const text = due !== "" ? Fili.taskWithDate(found.rest, "due", due) : found.rest;
+        const p = allPanes().find(p => p.note === found.list.path);
+        if (p) {
+            const ed = p.editor;
+            let end = ed.model.count;
+            // At the end of the tasks before the first heading, like `tasks.rs append` does at the end of the file
+            const nb = ed.blank("todo");
+            nb.text = text;
+            if (end > 0 && ed.model.get(end - 1).blanks > 0 && ed.isList(end - 1)) {
+                nb.blanks = ed.model.get(end - 1).blanks;
+                ed.model.setProperty(end - 1, "blanks", 0);
+            } else if (end > 0 && !ed.isList(end - 1) && ed.model.get(end - 1).kind !== "front") {
+                nb.blanks = Math.max(0, ed.model.get(end - 1).blanks);
+                ed.model.setProperty(end - 1, "blanks", Math.max(1, ed.model.get(end - 1).blanks));
+            }
+            ed.model.insert(end, nb);
+            ed.changed("struct", end);
+            ed.saveNow();
+            rescan();
+            return { ok: true, path: found.list.path };
+        }
+        const error = vault.appendTask(found.list.path, found.rest, due);
+        reread();
+        return error === "" ? { ok: true, path: found.list.path } : { ok: false, error: error };
+    }
     function runAction(name, rest) {
         const a = actions[name];
         if (!a)
@@ -1241,6 +1474,19 @@ ApplicationWindow {
                 if (!arg.endsWith(".md"))
                     win.refuse(arg);
                 answer = arg.endsWith(".md") && FiliMarkdown.stamp(arg) !== "" && win.openNote(arg) ? { ok: true } : { ok: false, error: "not a note that can be opened: " + arg };
+            } else if (verb === "tasks") {
+                answer = win.tasksAnswer(arg);
+            } else if (verb === "lists") {
+                win.saveWhere(() => true);
+                win.rescan();
+                answer = { ok: true, lists: win.todoLists };
+            } else if (verb === "new-list") {
+                answer = arg.trim() === "" ? { ok: false, error: "usage: new-list NAME" }
+                       : win.newList(arg.trim()) ? { ok: true, path: win.note } : { ok: false, error: win.problem };
+            } else if (verb === "add-task") {
+                answer = win.addTaskTo(arg);
+            } else if (verb === "toggle-task") {
+                answer = win.toggleTaskAt(arg);
             } else
                 answer = { ok: false, error: "unknown command: " + verb };
             Fili.reply(id, JSON.stringify(answer));
@@ -1253,6 +1499,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+W"; onActivated: win.runAction("close") }
     Shortcut { sequence: "Ctrl+Q"; onActivated: win.close() }
     Shortcut { sequence: "Ctrl+N"; onActivated: win.runAction("new-note") }
+    Shortcut { sequence: "Ctrl+Alt+N"; onActivated: win.runAction("new-list") }
+    Shortcut { sequence: "Ctrl+Shift+K"; onActivated: win.runAction("toggle-list") }
     Shortcut { sequence: "Ctrl+P"; onActivated: win.runAction("print") }
     Shortcut { sequence: "Ctrl+T"; onActivated: win.runAction("today") }
     Shortcut { sequence: "Ctrl+Shift+N"; onActivated: win.runAction("new-from-template") }
@@ -1266,6 +1514,8 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+Shift+F"; onActivated: win.runAction("filter") }
     Shortcut { sequence: "F5"; onActivated: win.runAction("refresh") }
     Shortcut { sequence: "Ctrl+1"; onActivated: win.runAction("show-all") }
+    Shortcut { sequence: "Ctrl+2"; onActivated: win.runAction("show-tasks") }
+    Shortcut { sequence: "Ctrl+Shift+T"; onActivated: win.runAction("due-date") }
     Shortcut { sequence: "Alt+Left"; onActivated: win.runAction("back") }
     Shortcut { sequence: "Alt+Right"; onActivated: win.runAction("forward") }
     Shortcut { sequence: "Alt+Down"; onActivated: win.runAction("next-note") }
@@ -1404,7 +1654,7 @@ ApplicationWindow {
                 ] : [
                     { key: "blocks", icon: "layers", tip: Fili.tr("Blocks") + "  (Ctrl+Shift+E)" },
                     { key: "source", icon: "type", tip: Fili.tr("Markdown source") + "  (Ctrl+Shift+E)" }
-                ]
+                ].concat(win.pane && win.pane.todoNote ? [{ key: "list", icon: "square-check", tip: Fili.tr("List") + "  (Ctrl+Shift+K)" }] : [])
                 onChose: m => win.inView ? win.present(m) : win.showView(m)
             }
             FiliButton {
@@ -1454,6 +1704,66 @@ ApplicationWindow {
                     anchors.fill: parent
                     acceptedButtons: Qt.RightButton
                     onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [{ id: "today", label: Fili.tr("Open Today's Note"), hint: "Ctrl+T" }])
+                }
+            }
+            FiliSidebarRow {
+                width: parent.width
+                label: Fili.tr("Tasks")
+                iconName: "square-check"
+                count: tasksView_.open > 0 ? String(tasksView_.open) : ""
+                selected: win.inTasks && tasksView_.listPath === ""
+                onClicked: { tasksView_.setList("", ""); win.setFilter("tasks"); }
+                MouseArea {
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    onClicked: mouse => win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [
+                        { id: "new-list", label: Fili.tr("New List…"), hint: "Ctrl+Alt+N" }
+                    ])
+                }
+            }
+            // The to-do lists: a click opens the list, its open tasks counted
+            FiliSidebarSection {
+                width: parent.width
+                title: Fili.tr("Lists")
+                visible: !side.folded
+                autoFold: false
+                folded: win.foldedSections.indexOf("lists") >= 0
+                onToggled: win.foldSection("lists")
+                Repeater {
+                    model: win.todoLists
+                    FiliSidebarRow {
+                        id: listRow
+                        required property var modelData
+                        width: parent.width
+                        label: modelData.title
+                        iconName: "list"
+                        count: modelData.open > 0 ? String(modelData.open) : ""
+                        selected: win.note === modelData.path && !win.inView && !win.inTrash && !win.inTasks
+                        onClicked: win.openNote(listRow.modelData.path)
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.RightButton | Qt.MiddleButton
+                            onClicked: mouse => {
+                                if (mouse.button === Qt.MiddleButton) {
+                                    win.openInPane(listRow.modelData.path);
+                                    return;
+                                }
+                                win.openNote(listRow.modelData.path);
+                                win.sideMenu(mapToItem(scene, mouse.x, mouse.y), null, [
+                                    { id: "show-tasks " + listRow.modelData.path, label: Fili.tr("Show in Tasks") },
+                                    { id: "rename-note", label: Fili.tr("Rename…"), hint: "F2" },
+                                    { separator: true },
+                                    { id: "trash-note", label: Fili.tr("Move to Trash"), danger: true }
+                                ]);
+                            }
+                        }
+                    }
+                }
+                FiliSidebarRow {
+                    width: parent.width
+                    label: Fili.tr("New List…")
+                    iconName: "plus"
+                    onClicked: win.runAction("new-list")
                 }
             }
             // The pinned notes; a note dragged from the list onto the section is pinned
@@ -1533,7 +1843,7 @@ ApplicationWindow {
                 folded: win.foldedSections.indexOf("folders") >= 0
                 onToggled: win.foldSection("folders")
                 Repeater {
-                    model: win.folders
+                    model: win.sideFolders
                     FiliSidebarRow {
                         id: folderRow
                         required property var modelData
@@ -1767,12 +2077,46 @@ ApplicationWindow {
             }
         }
 
+        // In the place of the list (over the note in a narrow window)
+        TasksView {
+            id: tasksView_
+            anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
+            width: win.listShown ? listPane.width - FiliTheme.borderWidth : win.width - side.width
+            z: win.listShown ? 0 : 5
+            visible: win.inTasks
+            host: win
+            vault: vault
+            query: win.query
+            onMenuAsked: (task, at) => win.taskMenu(task, at)
+            onListMenuAsked: at => {
+                const p = scene.mapFromItem(null, at.x, at.y);
+                tasksListMenu_.open(p.x, p.y, [{ id: "", label: Fili.tr("All Lists"), checked: tasksView_.listPath === "" }]
+                    .concat(win.todoLists.map(l => ({ id: l.path, label: l.title, checked: tasksView_.listPath === l.path })))
+                    .concat([{ separator: true }, { id: "all", label: Fili.tr("Include Checkboxes from All Notes"), checked: tasksView_.all }]));
+            }
+        }
+        FiliMenu {
+            id: tasksListMenu_
+            onActivated: id => {
+                if (id === "all")
+                    tasksView_.setAll(!tasksView_.all);
+                else
+                    tasksView_.setList(id, (win.todoLists.find(l => l.path === id) || { title: "" }).title);
+            }
+        }
+        Rectangle {
+            visible: win.inTasks && win.listShown
+            anchors { top: tasksView_.top; bottom: tasksView_.bottom; left: tasksView_.right }
+            width: FiliTheme.borderWidth
+            color: FiliTheme.divider
+        }
+
         // ---- The list of notes ----------------------------------------------------------------------------------------
         Item {
             id: listPane
             anchors { top: toolbar.bottom; bottom: debug.top; left: side.right }
-            visible: win.listShown && !win.inView && !win.inTrash
-            width: win.listShown ? Math.max(200, Math.min(300, (win.width - side.width) * 0.3)) : 0
+            visible: win.listShown && !win.inView && !win.inTrash && !win.inTasks
+            width: win.listShown ? Math.max(200, Math.min(win.inTasks ? 380 : 300, (win.width - side.width) * (win.inTasks ? 0.36 : 0.3))) : 0
             Rectangle { anchors { right: parent.right; top: parent.top; bottom: parent.bottom } width: FiliTheme.borderWidth; color: FiliTheme.divider }
             ListFilter {
                 id: listFilterField
@@ -1995,7 +2339,22 @@ ApplicationWindow {
                 property var ahead: []
                 readonly property alias editor: ed
                 readonly property alias source: sv
+                readonly property alias list: tl
                 readonly property var current: view === "source" ? sv : ed
+                // Its note is a to-do list (`type: todo`): the list view is offered
+                property bool todoNote: false
+                function checkTodo() {
+                    todoNote = note !== "" && win.isTodo(ed);
+                    // `type: todo` taken out while the list is shown: the blocks
+                    if (!todoNote && view === "list")
+                        view = "blocks";
+                }
+                Connections {
+                    target: ed.model
+                    function onDataChanged(from) { if (from.row === 0) Qt.callLater(np.checkTodo); }
+                    function onRowsInserted() { Qt.callLater(np.checkTodo); }
+                    function onRowsRemoved() { Qt.callLater(np.checkTodo); }
+                }
                 readonly property bool active: split.active === np
                 readonly property bool several: split.leaves.length > 1
                 readonly property string name: note === "" ? "" : note.split("/").pop().replace(/\.md$/i, "")
@@ -2011,6 +2370,10 @@ ApplicationWindow {
                         sv.focusText();
                         return;
                     }
+                    if (view === "list") {
+                        tl.focusFirst();
+                        return;
+                    }
                     if (ed.model.count > 0)
                         ed.focusBlock(Math.max(0, ed.view.indexAt(FiliTheme.space3, ed.view.contentY + FiliTheme.space3)), 0);
                     else
@@ -2018,10 +2381,12 @@ ApplicationWindow {
                 }
                 // Shows a note here (a new pane, a kept layout); the history is the caller's
                 function show(path, v) {
-                    view = v;
+                    view = v === "source" ? "source" : "blocks";
                     if (!ed.open(path))
                         return false;
                     note = path;
+                    view = win.viewFor(ed, path, v);
+                    checkTodo();
                     if (v === "source")
                         sv.open(true);
                     ed.titles = JSON.parse(vault.titles());
@@ -2100,6 +2465,7 @@ ApplicationWindow {
                         color: FiliTheme.divider
                     }
                 }
+                    DoneStamp { editor: ed }
                     FiliBlockEditor {
                         id: ed
                         anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
@@ -2144,6 +2510,11 @@ ApplicationWindow {
                                 Fili.requestRows(vault.root(), trigger, query, ticket);
                         }
                         onInsertRequested: (what, urls, ticket) => {
+                            // "/" then Due Date: the empty block becomes a task with the day chosen
+                            if (what === "due") {
+                                duePicker.ask(ed, ed.indexOfUid(ed.places[ticket].uid), null);
+                                return;
+                            }
                             if (what === "files" || what === "clipboard-image") {
                                 Fili.attach(vault.root(), ed.path, JSON.stringify(urls), false, ticket);
                                 return;
@@ -2155,7 +2526,8 @@ ApplicationWindow {
                         }
                         contacts: (type, text) => JSON.parse(Fili.contacts(type, text))
                         linkDays: true
-                        onDayClicked: day => Fili.openDay(day)
+                        // The due date of a task opens its calendar; another day opens Agenda
+                        onDayClicked: day => { if (!duePicker.clicked(ed, day, win.pointerInWindow())) Fili.openDay(day); }
                         onPersonClicked: link => Fili.openPerson(link)
                         propertySchema: win.schema
                         onPropertyTypeChosen: (key, type) => win.kept(vault.setType(key, type))
@@ -2210,6 +2582,15 @@ ApplicationWindow {
                         onSaved: { reload_.restart(); win.paneSaved(np); }
                         onConflicted: copy => { win.notice = Fili.tr("Changed by another program: your edits are in %1").replace("%1", copy.split("/").pop()); reload_.restart(); win.paneSaved(np); }
                     }
+                TodoList {
+                    id: tl
+                    anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
+                    editor: ed
+                    title: np.name
+                    visible: np.note !== "" && np.view === "list"
+                    onMenuAsked: (i, at) => { np.activate(); win.todoMenu(ed, i, at); }
+                    onDueAsked: (i, at) => { np.activate(); duePicker.ask(ed, i, at); }
+                }
                 SourceView {
                     id: sv
                     anchors { top: caption.bottom; bottom: parent.bottom; left: parent.left; right: parent.right }
@@ -2331,11 +2712,68 @@ ApplicationWindow {
         }
         FiliMenu {
             id: sidebarMenu
-            onActivated: id => win.runAction(id)
+            // "action ARG": an action with its argument (a list to show in Tasks)
+            onActivated: id => { const k = id.indexOf(" "); if (k < 0) win.runAction(id); else win.runAction(id.slice(0, k), id.slice(k + 1)); }
         }
         FiliMenu {
             id: trashMenu
             onActivated: id => win.runAction(id)
+        }
+        // A task of the Tasks view: open, its due date, Agenda, a reminder
+        FiliMenu {
+            id: taskMenu_
+            property var task: null
+            onActivated: id => {
+                const t = task;
+                if (id === "agenda") {
+                    Fili.openDay(t.due);
+                    return;
+                }
+                const at = tasksView_.show(t);
+                if (!at)
+                    return;
+                if (id === "due")
+                    duePicker.ask(at.editor, at.index, null);
+                else if (id === "remind")
+                    win.remindTask(at.editor, at.index);
+            }
+        }
+        DuePicker { id: duePicker }
+        FiliMenu {
+            id: todoMenu_
+            property var target: null
+            property var uid: null
+            property point at
+            onActivated: id => {
+                const ed = target, i = ed ? ed.indexOfUid(uid) : -1;
+                if (i < 0)
+                    return;
+                if (id === "due")
+                    duePicker.ask(ed, i, at);
+                else if (id === "remind")
+                    win.remindTask(ed, i);
+                else if (id === "delete")
+                    win.pane.list.deleteTask(uid);
+                else if (id.startsWith("priority:")) {
+                    ed.setFields(i, { text: Fili.taskWithPriority(ed.model.get(i).text, id.slice(9)) });
+                    ed.changed("struct", i);
+                }
+            }
+        }
+        FiliDialog {
+            id: newListDialog
+            title: Fili.tr("New List")
+            confirmLabel: Fili.tr("Create")
+            confirmEnabled: newListName.text.trim() !== ""
+            onAccepted: {
+                close();
+                win.newList(newListName.text.trim());
+            }
+            FiliTextField {
+                id: newListName
+                width: parent.width
+                placeholder: Fili.tr("Name of the list, such as Groceries")
+            }
         }
         FiliDialog {
             id: renameFolderDialog
