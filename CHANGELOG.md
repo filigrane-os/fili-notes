@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.0 - 2026-12-21
 
 - Tasks: the `- [ ]` items of every note in one view of the sidebar (Ctrl+2), by Overdue, Today, Upcoming, No Date and Done; ticking one there changes only its line in the note, a click opens the note on it, a right click sets its due date, shows the day in Agenda or adds a reminder.
 - The metadata of the Tasks plugin of Obsidian: due `📅`, scheduled `⏳`, priority `⏫🔼🔽`, recurrence `🔁` (shown); a ticked task gets its done date `✅`, unticked it loses it.
