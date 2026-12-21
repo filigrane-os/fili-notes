@@ -3,6 +3,7 @@
 // without its command it gives nothing. These run commands: never on the thread of the interface.
 // FILI_NOTES_CONTACT, _CAL, _IM, _PREVIEW and _OPEN replace the commands (tests).
 use serde_json::{Value, json};
+use std::fmt::Write as _;
 use std::path::Path;
 
 use crate::{
@@ -52,7 +53,10 @@ pub fn entries() -> Value {
 }
 
 fn row(group: &str, label: &str, hint: &str, insert: String) -> Value {
-    json!({ "group": group, "label": label, "hint": hint, "insert": insert })
+    let mut row = json!({ "group": group, "label": label, "hint": hint });
+    // Moved in: json! would copy the text
+    row["insert"] = Value::String(insert);
+    row
 }
 
 fn title_of(s: &str) -> String {
@@ -74,7 +78,7 @@ fn escaped(s: &str) -> String {
         if b.is_ascii_alphanumeric() || b"-._~@".contains(&b) {
             out.push(b as char);
         } else {
-            out.push_str(&format!("%{b:02X}"));
+            let _ = write!(out, "%{b:02X}");
         }
     }
     out
@@ -131,7 +135,7 @@ fn events_of(json: &[u8], query: &str, today: &str, limit: usize) -> Vec<Value> 
             };
             let id = escaped(e["id"].as_str().unwrap_or(""));
             row(
-                &group,
+                group,
                 &title,
                 &hint,
                 format!("[{title}, {day}](agenda:{day}#{id})"),
@@ -158,7 +162,7 @@ fn conversations_of(json: &[u8], limit: usize) -> Vec<Value> {
             let id = c["id"].as_i64()?;
             let title = title_of(c["title"].as_str()?);
             (!title.is_empty())
-                .then(|| row(&group, &title, "", format!("[{title}](conversation:{id})")))
+                .then(|| row(group, &title, "", format!("[{title}](conversation:{id})")))
         })
         .take(limit)
         .collect()
@@ -198,16 +202,16 @@ fn person_rows(p: &Value) -> Vec<Value> {
     let mut out = vec![row(
         &name,
         &name,
-        &tr("Mention"),
+        tr("Mention"),
         mention(&name, &first(&emails), &first(&phones)),
     )];
     for e in &emails {
         let link = fili_ui::markdown::insert::link(e, &format!("mailto:{e}"));
-        out.push(row(&name, e, &tr("E-mail"), link));
+        out.push(row(&name, e, tr("E-mail"), link));
     }
     for n in &phones {
         let link = format!("[{n}](tel:{})", n.replace([' ', '(', ')'], ""));
-        out.push(row(&name, n, &tr("Phone"), link));
+        out.push(row(&name, n, tr("Phone"), link));
     }
     let address = p["address"]
         .as_str()
@@ -221,7 +225,7 @@ fn person_rows(p: &Value) -> Vec<Value> {
         .collect::<Vec<_>>()
         .join(", ");
     if !address.is_empty() {
-        out.push(row(&name, &address, &tr("Address"), address.clone()));
+        out.push(row(&name, &address, tr("Address"), address.clone()));
     }
     out
 }
@@ -277,7 +281,7 @@ fn vault_files(root: &Path, query: &str, limit: usize) -> Vec<Value> {
                 .and_then(|d| d.strip_prefix(root).ok())
                 .map(|d| d.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            row(&group, &name(p), &folder, attach::link_of(root, p))
+            row(group, &name(p), &folder, attach::link_of(root, p))
         })
         .collect()
 }

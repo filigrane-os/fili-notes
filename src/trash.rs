@@ -38,8 +38,7 @@ fn bins(root: &Path) -> Vec<(PathBuf, PathBuf)> {
             .take_while(|p| std::fs::metadata(p).is_ok_and(|m| m.dev() == device))
             .last();
         if let Some(top) = top {
-            // SAFETY: getuid cannot fail
-            let uid = unsafe { libc::getuid() };
+            let uid = crate::sys::uid();
             bins.push((top.join(format!(".Trash-{uid}")), top.into()));
             bins.push((top.join(".Trash").join(uid.to_string()), top.into()));
         }
@@ -58,15 +57,12 @@ fn decode(text: &str) -> PathBuf {
             .flatten()
             .and_then(|h| std::str::from_utf8(h).ok())
             .and_then(|h| u8::from_str_radix(h, 16).ok());
-        match hex {
-            Some(byte) => {
-                out.push(byte);
-                i += 3;
-            }
-            None => {
-                out.push(bytes[i]);
-                i += 1;
-            }
+        if let Some(byte) = hex {
+            out.push(byte);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
         }
     }
     std::ffi::OsString::from_vec(out).into()

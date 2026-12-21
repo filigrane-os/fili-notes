@@ -3,6 +3,9 @@
 use fili_ui as _;
 
 mod attach;
+// The cxx-qt bridge: its generated glue is unsafe by nature (cxx-qt-build accepts no attribute on the bridge itself, hence
+// on the module); the hand-written code of the file has no unsafe block. The generated constructor returns a Box.
+#[allow(unsafe_code, clippy::unnecessary_box_returns)]
 mod bridge;
 mod cards;
 mod ctl;
@@ -11,10 +14,18 @@ mod i18n;
 mod insert;
 mod links;
 mod logs;
+// libmpv, loaded on the first play: calls through its C function table, each with a SAFETY comment
+#[allow(unsafe_code)]
 mod player;
+// The cxx-qt bridge of the video item (generated glue, as for `bridge`)
+// cxx-qt's generated property setters compare the old float with the new one
+#[allow(unsafe_code, clippy::unnecessary_box_returns, clippy::float_cmp)]
 mod player_item;
 mod schema;
 mod state;
+// The FFI calls without a safe wrapper (libc, a Qt symbol): see the file
+#[allow(unsafe_code)]
+mod sys;
 mod theme;
 mod trash;
 mod vault;
@@ -91,11 +102,9 @@ fn main() {
         std::env::var("FILI_QML_DIR").ok(),
         std::env::var("FILI_UI_QML").ok(),
     );
-    // SAFETY: nothing else runs yet (single thread, before the log and Qt start)
-    unsafe {
-        std::env::remove_var("FILI_QML_DIR");
-        std::env::remove_var("FILI_UI_QML");
-    }
+    // Nothing else runs yet (single thread, before the log and Qt start)
+    crate::sys::set_env("FILI_QML_DIR", None);
+    crate::sys::set_env("FILI_UI_QML", None);
     logs::init(
         "fili-notes",
         "filigrane-os/fili-notes",
@@ -106,8 +115,8 @@ fn main() {
     fili_ui::init_editor();
     // Through the portal, a file dialog is the one of the desktop (Casier). Set before the application object exists
     if std::env::var_os("QT_QPA_PLATFORMTHEME").is_none() {
-        // SAFETY: nothing else runs yet (single thread, before Qt starts)
-        unsafe { std::env::set_var("QT_QPA_PLATFORMTHEME", "xdgdesktopportal") };
+        // Nothing else runs yet (single thread, before Qt starts)
+        crate::sys::set_env("QT_QPA_PLATFORMTHEME", Some("xdgdesktopportal".as_ref()));
     }
     let mut app = QGuiApplication::new();
     // Wayland app-id (niri rules, fili-notes.desktop)
@@ -178,6 +187,8 @@ mod tests {
     }
 
     // Name used from QML -> exposed or not, for every `fn` declared in the extern blocks of the bridge
+    // rust and rest are the parsed line and its remainder
+    #[allow(clippy::similar_names)]
     fn exposed_in(source: &str) -> HashMap<String, bool> {
         let lines: Vec<&str> = source.lines().map(str::trim).collect();
         let mut exposed = HashMap::new();
@@ -205,12 +216,12 @@ mod tests {
             let mut up = false;
             for c in rust.chars() {
                 if c == '_' {
-                    up = true
+                    up = true;
                 } else if up {
                     camel.extend(c.to_uppercase());
-                    up = false
+                    up = false;
                 } else {
-                    camel.push(c)
+                    camel.push(c);
                 }
             }
             let ok = attrs

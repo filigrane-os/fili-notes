@@ -4,6 +4,7 @@
 // the files on demand: no index, no database.
 pub use fili_ui::markdown::write_atomic;
 use std::collections::{BTreeMap, HashMap};
+use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -55,6 +56,8 @@ pub struct Row {
     pub values: BTreeMap<String, Value>,
 }
 
+// Independent switches of a table view, not a state machine
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Serialize)]
 pub struct Table {
     pub columns: Vec<String>,
@@ -136,7 +139,7 @@ fn split_front(text: &str) -> (Vec<&str>, Vec<&str>) {
             .skip(1)
             .position(|l| *l == "---" || *l == "...")
     {
-        return (lines[1..end + 1].to_vec(), lines[end + 2..].to_vec());
+        return (lines[1..=end].to_vec(), lines[end + 2..].to_vec());
     }
     (Vec::new(), lines)
 }
@@ -167,15 +170,14 @@ fn with_property(text: &str, key: &str, kind: &str, value: &str) -> Result<Strin
     };
     let mut front = front.to_string();
     let find = |front: &str| props::read(front).iter().position(|p| p.key == key);
-    let at = match find(&front) {
-        Some(at) => at,
-        None => {
-            if !front.is_empty() {
-                front.push('\n');
-            }
-            front.push_str(&format!("{key}:"));
-            find(&front).ok_or("not a name for a property")?
+    let at = if let Some(at) = find(&front) {
+        at
+    } else {
+        if !front.is_empty() {
+            front.push('\n');
         }
+        let _ = write!(front, "{key}:");
+        find(&front).ok_or("not a name for a property")?
     };
     let change = match kind {
         "list" => props::Edit::Items(
@@ -223,12 +225,9 @@ fn with_items(text: &str, key: &str, items: &[String]) -> Result<String, String>
 
 /// Seconds since 1970 as "YYYY-MM-DD HH:MM", local
 fn stamp(seconds: i64) -> String {
-    let time = seconds as libc::time_t;
-    // SAFETY: localtime_r only writes the struct given to it
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    if unsafe { libc::localtime_r(&time, &mut tm) }.is_null() {
+    let Some(tm) = crate::sys::local_tm(seconds) else {
         return String::new();
-    }
+    };
     format!(
         "{:04}-{:02}-{:02} {:02}:{:02}",
         tm.tm_year + 1900,
@@ -298,7 +297,7 @@ pub fn with_pin(text: &str, pinned: bool) -> String {
     let mut front: Vec<String> = lines[1..end]
         .iter()
         .filter(|l| !l.starts_with("pinned:"))
-        .map(|l| l.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     if pinned {
         front.push(format!("pinned: true{nl}"));
@@ -377,7 +376,7 @@ pub fn with_capture(text: &str, time: &str, thought: &str) -> String {
     let mut item = format!("- {time} {}\n", lines.next().unwrap_or("").trim_end());
     for l in lines {
         if !l.trim().is_empty() {
-            item.push_str(&format!("  {}\n", l.trim_end()));
+            let _ = writeln!(item, "  {}", l.trim_end());
         }
     }
     let body = text.trim_end();
@@ -587,6 +586,8 @@ impl Vault {
     }
 
     /// Reads the folder again; the notes that did not change are not read
+    // Obsidian names its base files in lowercase .base
+    #[allow(clippy::case_sensitive_file_extension_comparisons)]
     pub fn scan(&mut self) {
         let old: HashMap<String, Meta> = std::mem::take(&mut self.notes)
             .into_iter()
@@ -644,7 +645,7 @@ impl Vault {
                     .created()
                     .ok()
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                    .map_or(since.as_secs() as i64, |d| d.as_secs() as i64);
+                    .map_or(since.as_secs().cast_signed(), |d| d.as_secs().cast_signed());
                 if let Some(m) = old.get(&rel)
                     && m.size == info.len()
                     && m.nanos == since.as_nanos()
@@ -666,7 +667,7 @@ impl Vault {
                         .map_or(String::new(), |(f, _)| f.to_string()),
                     rel,
                     title: title.to_string(),
-                    modified: since.as_secs() as i64,
+                    modified: since.as_secs().cast_signed(),
                     created,
                     tags,
                     links,
@@ -908,6 +909,8 @@ impl Vault {
     }
 
     /// A new note "<template> <day>" in `folder` with the text of the template filled in
+    // creates a note from a template of this vault, not a constructor
+    #[allow(clippy::wrong_self_convention)]
     pub fn from_template(
         &self,
         template: &str,
@@ -1364,7 +1367,7 @@ impl Vault {
         let mut set: Vec<(String, String, String)> = Vec::new();
         for group in &view.groups {
             match group.first() {
-                Some(views::Atom::Folder(f)) if folder.is_empty() => folder = f.clone(),
+                Some(views::Atom::Folder(f)) if folder.is_empty() => folder.clone_from(f),
                 Some(views::Atom::Tag(t)) => tags.push(t.clone()),
                 Some(views::Atom::Cond(c))
                     if (c.op == "is" || c.op == "contains") && c.prop != "file.name" =>
@@ -1517,20 +1520,20 @@ pub fn clock() -> String {
 }
 
 fn local() -> libc::tm {
-    // SAFETY: time and localtime_r only write the values given to them
-    unsafe {
-        let now = libc::time(std::ptr::null_mut());
-        let mut tm: libc::tm = std::mem::zeroed();
-        libc::localtime_r(&now, &mut tm);
-        tm
-    }
+    crate::sys::local_tm(now()).unwrap_or_else(crate::sys::zeroed_tm)
+}
+
+/// Seconds since 1970
+fn now() -> i64 {
+    let since = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default();
+    i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
 }
 
 /// The day `days` from today, local time, as "YYYY-MM-DD"
 pub fn day_after(days: i64) -> String {
-    // SAFETY: time only reads the clock
-    let now = unsafe { libc::time(std::ptr::null_mut()) };
-    stamp(now + days * 86_400)[..10].to_string()
+    stamp(now() + days * 86_400)[..10].to_string()
 }
 
 /// Now, local time, as "YYYYMMDDHHMMSS"
@@ -1853,6 +1856,8 @@ mod tests {
     }
 
     #[test]
+    // one test scenario that reads top to bottom
+    #[allow(clippy::too_many_lines)]
     fn a_view_is_a_table_of_the_notes_and_their_properties() {
         let root = std::env::temp_dir().join(format!("fili-notes-views-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
