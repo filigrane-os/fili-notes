@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 - 2026-12-27
+
+- Themes may bring ornaments ([decor] of the theme file, see the noel theme): snow, a frame and figures around the window, in the sidebar, on dialogs and buttons. A window that is already open takes them, and gives them back, when the theme changes. Nothing changes under a theme without them (fili-ui kit v0.43.1).
+- Its views can be opened by Disposition (`views` in the ctl catalog).
+
 ## 0.12.0 - 2026-12-21
 
 - Tasks: the `- [ ]` items of every note in one view of the sidebar (Ctrl+2), by Overdue, Today, Upcoming, No Date and Done; ticking one there changes only its line in the note, a click opens the note on it, a right click sets its due date, shows the day in Agenda or adds a reminder.
