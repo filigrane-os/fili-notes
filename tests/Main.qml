@@ -38,6 +38,25 @@ Window {
             out.push(ed.model.get(i).kind + ":" + ed.model.get(i).text);
         return out.join("|");
     }
+    // The column of each block, "- c0 c1 -"
+    function cols() {
+        const out = [];
+        for (let i = 0; i < ed.model.count; i++) {
+            const b = ed.model.get(i);
+            out.push(b.region > 0 ? "c" + b.col : "-");
+        }
+        return out.join(" ");
+    }
+    function at(i) {
+        const it = ed.view.itemAtIndex(i), p = it.drawing.mapToItem(ed, it.colX, it.clearance);
+        return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.colW), h: it.natural };
+    }
+    // Drags the blocks from..to and lets them go at a point of the editor
+    function drag(from, to, x, y) {
+        ed.selectBlocks(from, to);
+        ed.dragMove(ed.mapToItem(null, x, y));
+        ed.dragEnd();
+    }
     function edit(i) {
         return ed.view.itemAtIndex(i).editItem;
     }
@@ -46,6 +65,7 @@ Window {
     }
 
     property string original: ""
+    property string two: ""
     // Real mouse events, and the drawings of the block being edited
     TestEvent { id: mouse }
     property int drawn: 0
@@ -180,7 +200,68 @@ Window {
         () => { check("text opened without a file", ed.model.get(1).text, "Hello **you** [[Page|there]]"); edit(1).insert(edit(1).length, "!"); },
         () => { check("given back as Markdown", ed.text(), "---\na: secret\n---\n\nHello **you** [[Page|there]]!\n"); check("nothing waits to be written", ed.pending, false); ed.saveNow(); check("the file is not touched", read(), original); },
         () => { const out = JSON.parse(FiliMarkdown.convert(ed.text(), "")); check("converted to HTML", out.html.indexOf("<strong>you</strong> there!") > 0, true); check("without the properties", out.html.indexOf("secret") + out.text.indexOf("secret"), -2); ed.undo(); },
-        () => { check("undo works in memory", ed.model.get(1).text, "Hello **you** [[Page|there]]"); }
+        () => { check("undo works in memory", ed.model.get(1).text, "Hello **you** [[Page|there]]"); },
+        // Coloured text and styles (Fili Layout)
+        () => { ed.openText("One two three\n\nend\n"); },
+        () => { edit(0).forceActiveFocus(); edit(0).select(4, 7); },
+        () => { ed.runBar("colour", ed.selectionBar.button("colour")); check("the colours open under the bar", ed.menu.visible, true); ed.menu.close(); ed.runContext("color:red"); },
+        () => { check("coloured", ed.model.get(0).text, "One <!--fili: color=red-->two<!--/fili--> three"); check("the words stay selected", edit(0).selectedText, "two"); check("the bar says so", ed.selectionBar.active.join(), "colour"); },
+        () => { check("the row keeps its source", ed.view.itemAtIndex(0).plain(), ed.model.get(0).text); check("drawn in the red of the theme", edit(0).text.toLowerCase().indexOf(FiliTheme.red.toString()) > 0, true); },
+        () => { ed.runBar("colour", ed.selectionBar.button("colour")); ed.menu.close(); ed.runContext("fill:yellow"); },
+        () => { check("with a background, one comment", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->two<!--/fili--> three"); ed.runBar("style", ed.selectionBar.button("style")); ed.menu.close(); ed.runContext("style-new"); },
+        () => { check("the name is asked for", ed.valueCard.visible, true); ed.valueCard.field.text = "1"; check("a name starts with a letter", ed.valueCard.problem !== "", true); ed.valueCard.field.text = "To Check"; ed.valueCard.apply(); },
+        () => { check("the look is a style of the note", ed.model.get(1).text, "One <!--fili: .to-check-->two<!--/fili--> three"); check("in its front matter", ed.model.get(0).kind + (ed.model.get(0).text.indexOf("to-check") > 0), "fronttrue"); check("still selected", edit(1).selectedText, "two"); check("the bar shows the style", ed.selectionBar.active.join(), "colour,style"); },
+        () => { check("offered in the menu", ed.styleEntries(ed.lookAt(1, edit(1).selectionStart, edit(1).selectionEnd)).filter(e => e.checked).map(e => e.label).join(), "To check"); ed.undo(); },
+        () => { check("one undo step", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->two<!--/fili--> three"); check("the style is gone", ed.styles.some(s => s.name === "to-check"), false); edit(0).forceActiveFocus(); edit(0).cursorPosition = ed.model.get(0).text.indexOf("wo"); key(0, Qt.Key_Return); },
+        () => { check("Enter colours both halves", texts(), "para:One <!--fili: fill=yellow color=red-->t<!--/fili-->|para:<!--fili: fill=yellow color=red-->wo<!--/fili--> three|para:end"); edit(1).cursorPosition = 0; key(1, Qt.Key_Backspace); },
+        () => { check("Backspace makes them one again", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->two<!--/fili--> three"); const t = ed.model.get(0).text; edit(0).remove(t.indexOf("two") + 2, t.length - 6); },
+        () => { check("half a comment deleted is put back", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->tw<!--/fili--> three"); check("the row follows", ed.view.itemAtIndex(0).plain(), ed.model.get(0).text); },
+        () => { const t = ed.model.get(0).text, a = t.indexOf("tw"); edit(0).select(a, a + 2); ed.runBar("colour", ed.selectionBar.button("colour")); ed.menu.close(); ed.runContext("color-other"); },
+        () => { check("an exact colour is asked for", ed.valueCard.visible, true); ed.valueCard.field.text = "zz"; check("checked while typed", ed.valueCard.problem !== "", true); ed.valueCard.field.text = "F80"; ed.valueCard.apply(); },
+        () => { check("an exact colour", ed.model.get(0).text, "One <!--fili: fill=yellow color=#ff8800-->tw<!--/fili--> three"); ed.runBar("clear", ed.selectionBar.button("clear")); },
+        () => { check("Clear Formatting takes the colours away", ed.model.get(0).text, "One tw three"); ed.openText("ab <!--fili: color=red-->cd<!--/fili--> ef\n\n<!--fili: color=red-->gh<!--/fili-->\n\nend\n"); },
+        // "ab " 0-3, comment 3-25, "cd" 25-27, comment 27-39, " ef" 39-42
+        () => { edit(0).forceActiveFocus(); const e = edit(0); check("the comments take no room", [e.positionToRectangle(25).x - e.positionToRectangle(3).x, e.positionToRectangle(39).x - e.positionToRectangle(27).x].join(), "0,0"); check("the word does", e.positionToRectangle(27).x > e.positionToRectangle(25).x + 5, true); },
+        () => { const e = edit(0); e.cursorPosition = 12; check("no stop inside a comment", e.cursorPosition, 3); check("the arrow goes on", key(0, Qt.Key_Right), false); check("from the text after it", e.cursorPosition, 25); e.cursorPosition = 39; key(0, Qt.Key_Left); check("and back", e.cursorPosition, 27); },
+        () => { const e = edit(0); e.select(1, 3); key(0, Qt.Key_Right, Qt.ShiftModifier); check("Shift extends past it", e.selectionStart + "-" + e.selectionEnd, "1-25"); e.select(1, 30); check("nor a selection ending in one", e.selectionStart + "-" + e.selectionEnd, "1-27"); },
+        () => { const e = edit(0); e.cursorPosition = 39; check("Backspace goes on", key(0, Qt.Key_Backspace), false); e.remove(e.cursorPosition - 1, e.cursorPosition); check("to the letter that is seen", ed.model.get(0).text, "ab <!--fili: color=red-->c<!--/fili--> ef"); },
+        () => { edit(1).forceActiveFocus(); const e = edit(1); e.cursorPosition = 24; check("Right at the end goes out of the colour", key(1, Qt.Key_Right) + "," + (e.cursorPosition === e.length), "true,true"); check("then to the next block", key(1, Qt.Key_Right), true); },
+        () => { check("which has the cursor", ed.current, 2); },
+        () => { edit(1).forceActiveFocus(); edit(1).cursorPosition = 22; key(1, Qt.Key_Backspace); check("Backspace at the start joins the blocks", texts(), "para:ab <!--fili: color=red-->c<!--/fili--> ef<!--fili: color=red-->gh<!--/fili-->|para:end"); },
+        // Columns
+        () => { win.two = "top\n\n<!-- fili: begin columns=2 gap=l -->\na\n\nbb\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nunder\n"; ed.openText(win.two); },
+        () => { check("a region is read", texts() + " " + cols(), "para:top|para:a|para:bb|para:c|para:under - c0 c0 c1 -"); check("and written back", ed.text(), win.two); },
+        () => { const a = at(1), b = at(2), c = at(3), u = at(4); check("beside each other", [a.y === c.y, c.x > a.x + a.w, b.y > a.y, b.x === a.x].join(), "true,true,true,true"); check("the page goes on under the longest", u.y >= b.y + b.h - 1 && u.y <= b.y + b.h + 2, true); },
+        () => { edit(0).forceActiveFocus(); key(0, Qt.Key_Down); },
+        () => { check("Down goes into the columns", ed.current, 1); },
+        () => { edit(2).forceActiveFocus(); edit(2).cursorPosition = 2; key(2, Qt.Key_Down); },
+        () => { check("Down out of them", ed.current, 4); },
+        () => { edit(3).forceActiveFocus(); key(3, Qt.Key_Up); },
+        () => { check("Up out of them", ed.current, 0); },
+        () => { edit(3).forceActiveFocus(); edit(3).cursorPosition = 0; key(3, Qt.Key_Backspace); },
+        () => { check("Backspace at the top of a column joins nothing", texts() + " " + ed.current, "para:top|para:a|para:bb|para:c|para:under 2"); },
+        () => { edit(3).forceActiveFocus(); edit(3).cursorPosition = 1; key(3, Qt.Key_Return); },
+        () => { check("Enter stays in the column", cols(), "- c0 c0 c1 c1 -"); ed.undo(); },
+        () => { check("undone", ed.text(), win.two); key(1, Qt.Key_Up, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("moved up out of the region", texts() + " " + cols(), "para:top|para:a|para:bb|para:c|para:under - - c0 c1 -"); key(1, Qt.Key_Down, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("and back", cols(), "- c0 c0 c1 -"); key(3, Qt.Key_Up, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("one column left is no column", texts() + " " + cols(), "para:top|para:a|para:bb|para:c|para:under - - - - -"); check("nor a comment", ed.text(), "top\n\na\n\nbb\n\nc\n\nunder\n"); },
+        () => { const t = at(1); drag(3, 3, t.x + t.w - 10, t.y + 12); },
+        () => { check("a block dropped at the right of another", texts() + " " + cols(), "para:top|para:a|para:c|para:bb|para:under - c0 c1 - -"); check("is written", ed.text(), "top\n\n<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nbb\n\nunder\n"); },
+        () => { const t = at(2); drag(3, 3, t.x + 20, t.y + t.h - 3); },
+        () => { check("dropped in a column", texts() + " " + cols(), "para:top|para:a|para:c|para:bb|para:under - c0 c1 c1 -"); const t = at(1); drag(4, 4, t.x + t.w - 10, t.y + 12); },
+        () => { check("a column between", texts() + " " + cols(), "para:top|para:a|para:under|para:c|para:bb - c0 c1 c2 c2"); check("counted", ed.text().indexOf("columns=3") > 0, true); check("no paragraph lost under the last", at(4).y > at(3).y, true); edit(4).forceActiveFocus(); edit(4).cursorPosition = 2; key(4, Qt.Key_Down); },
+        () => { check("Down under columns that end the note", texts() + " " + cols(), "para:top|para:a|para:under|para:c|para:bb|para: - c0 c1 c2 c2 -"); ed.selectBlocks(1, 1); ed.menuTarget = { i: -1 }; ed.runContext("columns:none"); },
+        () => { check("Remove Columns", cols(), "- - - - - -"); ed.openText("x\n"); },
+        () => { edit(0).forceActiveFocus(); edit(0).cursorPosition = 1; key(0, Qt.Key_Return); },
+        () => { edit(1).insert(0, "/2"); },
+        () => { check("columns in the slash menu", ed.slashMenu.visible, true); key(1, Qt.Key_Return); },
+        () => { check("made", texts() + " " + cols() + " " + ed.current, "para:x|para:|para:|para: - c0 c1 - 1"); edit(1).insert(0, "l"); check("the empty one is kept", ed.text(), "x\n\n<!-- fili: begin columns=2 -->\nl\n<!-- fili: end -->\n\n\n"); ed.selectBlocks(1, 1); ed.menuTarget = { i: -1 }; ed.runContext("columns:add"); },
+        () => { check("Add Column", cols(), "- c0 c1 c2 -"); ed.openText(ed.text()); },
+        () => { check("read again with its empty columns", cols(), "- c0 c1 c2"); edit(3).forceActiveFocus(); key(3, Qt.Key_Backspace); },
+        () => { check("Backspace takes an empty column away", cols(), "- c0 c1"); ed.selectBlocks(1, 2); ed.duplicateSelection(); },
+        () => { check("a region is copied whole", cols(), "- c0 c1 c0 c1"); check("apart from the first", ed.model.get(1).region !== ed.model.get(3).region, true); ed.anchors.rightMargin = win.width - 380; },
+        () => { check("one under the other on a narrow page", at(2).y > at(1).y && at(2).x === at(1).x, true); ed.anchors.rightMargin = 0; }
     ]
     Timer {
         interval: 120

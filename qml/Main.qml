@@ -1365,6 +1365,8 @@ ApplicationWindow {
         "bold": { on: () => win.writing, run: () => editor.format("**") },
         "italic": { on: () => win.writing, run: () => editor.format("_") },
         "code": { on: () => win.writing, run: () => editor.format("`") },
+        "text-colour": { on: () => win.writing, run: () => editor.openLookMenu("colour") },
+        "text-style": { on: () => win.writing, run: () => editor.openLookMenu("style") },
         "move-up": { on: () => win.has() && win.view === "blocks", run: () => editor.moveCurrent(-1) },
         "move-down": { on: () => win.has() && win.view === "blocks", run: () => editor.moveCurrent(1) },
         "float-left": { on: () => win.has() && win.view === "blocks", run: () => editor.floatCurrent("left") },

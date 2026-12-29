@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use fili_ui::markdown::props;
+use fili_ui::markdown::{props, spans};
 use serde::Serialize;
 
 use crate::{schema, tasks, views};
@@ -447,6 +447,7 @@ fn wikilinks(line: &str, links: &mut Vec<String>) {
 
 /// A line of Markdown as plain words, for the excerpt of the list
 fn plain(line: &str) -> String {
+    let line = spans::stripped(line);
     let mut t = line.trim_start();
     loop {
         let before = t;
@@ -514,7 +515,12 @@ fn scan_text(title: &str, text: &str) -> (Vec<String>, Vec<String>, String) {
             fence = Some(&t[..3]);
             continue;
         }
-        let bare = without_code(line);
+        // A line of Fili Layout (columns)
+        if t.starts_with("<!-- fili:") && t.trim_end().ends_with("-->") {
+            continue;
+        }
+        // The colour of a text (`#ff8800`) is no tag
+        let bare = without_code(&spans::stripped(line));
         inline_tags(&bare, &mut tags);
         wikilinks(&bare, &mut links);
         if excerpt.chars().count() < EXCERPT {
@@ -722,9 +728,8 @@ impl Vault {
                 if missing.is_empty() {
                     return true;
                 }
-                let text = std::fs::read_to_string(&m.path)
-                    .unwrap_or_default()
-                    .to_lowercase();
+                let text = std::fs::read_to_string(&m.path).unwrap_or_default();
+                let text = spans::stripped(&text).to_lowercase();
                 missing.iter().all(|w| text.contains(w.as_str()))
             })
             .collect();
@@ -1584,7 +1589,7 @@ pub fn headings(text: &str) -> Vec<String> {
             continue;
         }
         if let Some(title) = line[marks..].strip_prefix(' ') {
-            let title: String = title
+            let title: String = spans::stripped(title)
                 .chars()
                 .filter(|c| !matches!(c, '[' | ']' | '|' | '#' | '^'))
                 .collect();
@@ -1610,6 +1615,18 @@ pub fn today() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colours_are_no_words() {
+        let text = "One <!--fili: color=#ff8800-->two<!--/fili--> #tag\n";
+        let (tags, _, excerpt) = scan_text("t", text);
+        assert_eq!(tags, ["tag"]);
+        assert_eq!(excerpt, "One two #tag");
+        assert_eq!(headings("# A <!--fili: .late-->b<!--/fili-->"), ["A b"]);
+        assert_eq!(tasks::plain("a <!--fili: .late-->b<!--/fili-->"), "a b");
+        let text = "<!-- fili: begin columns=2 -->\none\n\n<!-- fili: break=column -->\ntwo\n<!-- fili: end -->\n";
+        assert_eq!(scan_text("t", text).2, "one two");
+    }
 
     #[test]
     fn headings_outside_code() {

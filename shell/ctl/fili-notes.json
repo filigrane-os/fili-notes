@@ -367,6 +367,14 @@
       "keys": "Ctrl+E"
     },
     {
+      "name": "text-colour",
+      "label": "Text Colour"
+    },
+    {
+      "name": "text-style",
+      "label": "Text Style"
+    },
+    {
       "name": "move-up",
       "label": "Move Block Up",
       "keys": "Ctrl+Shift+Up"
