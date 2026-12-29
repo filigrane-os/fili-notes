@@ -366,7 +366,7 @@ dependencies = [
 [[package]]
 name = "fili-ui"
 version = "0.45.0"
-source = "git+https://github.com/filigrane-os/fili-ui?rev=dacf186c6ab70032e174b3645116bdba321052ae#dacf186c6ab70032e174b3645116bdba321052ae"
+source = "git+https://github.com/filigrane-os/fili-ui?tag=v0.45.0#c676482557dd420c0b02a45968d764dfbfeb55ba"
 dependencies = [
  "comrak",
  "cxx",
