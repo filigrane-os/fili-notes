@@ -482,5 +482,9 @@
  "Show": "Afficher",
  "Show Lists": "Afficher les listes",
  "Show in Tasks": "Afficher dans Tâches",
- "Task Options": "Options de la tâche"
+ "Task Options": "Options de la tâche",
+ "%1 Columns": "%1 colonnes",
+ "Empty column": "Colonne vide",
+ "Add Column": "Ajouter une colonne",
+ "Remove Columns": "Retirer les colonnes"
 }

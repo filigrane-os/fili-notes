@@ -24,7 +24,7 @@ FiliDatePicker {
         let p = point;
         if (!p) {
             const it = editor_.view.itemAtIndex(i);
-            p = it ? it.mapToItem(null, editor_.columnX || 0, it.height) : Qt.point(width / 2 - cardWidth / 2, 80);
+            p = it ? it.foot ? it.foot(null) : it.mapToItem(null, editor_.columnX || 0, it.height) : Qt.point(width / 2 - cardWidth / 2, 80);
         }
         const at = mapFromItem(null, p.x, p.y);
         open(at.x, at.y, b.kind === "todo" ? JSON.parse(Fili.taskFields(b.text)).due : "");
@@ -35,7 +35,7 @@ FiliDatePicker {
     function clicked(editor_, day, point) {
         const v = editor_.view;
         const p = v.mapFromItem(null, point.x, point.y);
-        const i = v.indexAt(p.x + v.contentX, p.y + v.contentY);
+        const i = (editor_.columns || v).indexAt(p.x + v.contentX, p.y + v.contentY);
         if (i < 0)
             return false;
         const b = editor_.model.get(i);

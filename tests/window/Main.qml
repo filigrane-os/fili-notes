@@ -75,6 +75,14 @@ Item {
         ev().mousePress(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
         ev().mouseRelease(w.contentItem, p.x, p.y, Qt.LeftButton, 0, 0);
     }
+    // Stays on the step that calls it until `done()`, 5 s at most: the check after it says what is wrong
+    property int waited: 0
+    function until(done) {
+        if (!done() && ++waited < 25)
+            stepNo--;
+        else
+            waited = 0;
+    }
     function row(i) {
         return w.current.view.itemAtIndex(i);
     }
@@ -390,8 +398,8 @@ Item {
         () => {}, () => { focusEnd(0); },
         () => { keys("/"); },
         () => { check("the entries of Carnet", labels(w.current.slashMenu).indexOf("Insert:Web Link|Insert:Image|Insert:Audio|Insert:Video|Insert:File|Insert:PDF|Insert:Event|Insert:Contact|Insert:Conversation|Insert:Due Date") > 0, true); shot("slash"); },
-        () => { for (let i = 0; i < 13; i++) press(Qt.Key_Down); },
-        () => { const m = w.current.slashMenu; check("the list scrolls with the keys", m.current === 13 && m.items[13].label, "Web Link"); shot("slash-scrolled"); },
+        () => { for (let i = 0; i < 16; i++) press(Qt.Key_Down); },
+        () => { const m = w.current.slashMenu; check("the list scrolls with the keys", m.current === 16 && m.items[16].label, "Web Link"); shot("slash-scrolled"); },
         () => {}, () => { press(Qt.Key_Escape); },
         () => { const e = focusEnd(0); e.remove(0, e.length); keys("/event"); },
         () => { press(Qt.Key_Return); },
@@ -478,7 +486,8 @@ Item {
         () => {}, () => { check("edited, it shows its source at full width", row(0).insetLeft === 0 && row(1).insetLeft === 0 && row(0).editItem.activeFocus, true); focusEnd(1); },
         () => {}, () => { check("floating again once left", row(1).insetLeft > 0, true); },
         () => { fresh("float-end.md", "text\n\n<!-- fili: float=right width=30% -->\n![[green.svg]]\n"); },
-        () => {}, () => {}, () => { check("a float at the end keeps its height", row(1).height > 50, true); shot("float-end"); },
+        // The picture is decoded in the background: as long as that takes, within 5 s
+        () => {}, () => { until(() => row(1) && row(1).height > 50); }, () => { check("a float at the end keeps its height", row(1).height > 50, true); shot("float-end"); },
         () => { focusEnd(1); w.current.floatCurrent("none"); },
         () => {}, () => { check("not floating, the annotation goes", saved(), "text\n\n![[green.svg]]\n"); },
         // A long paragraph wraps beside a float, which is resized by its corner and stays drawn once scrolled past its block

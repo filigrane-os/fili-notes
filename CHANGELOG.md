@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0 - 2026-12-29
+
+- Columns: `/2`, `/3` or `/4` in an empty block, or a block dragged to the right edge of another. Add Column and Remove Columns in the menu of the blocks; Ctrl+Shift+Up and Down take a block from a column to the next, and out. A narrow window shows them one under the other.
+- They are written as comments in the Markdown (Fili Layout), other editors show the blocks one after another; the excerpts leave the comments out. The HTML and PDF exports keep the columns (fili-ui kit v0.45.0).
+
 ## 0.14.0 - 2026-12-29
 
 - Coloured text and backgrounds: select words, then Text Colour in the bar over them, in the context menu or in the Format menu. Eight colours of the theme, or an exact one.

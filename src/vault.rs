@@ -515,6 +515,10 @@ fn scan_text(title: &str, text: &str) -> (Vec<String>, Vec<String>, String) {
             fence = Some(&t[..3]);
             continue;
         }
+        // A line of Fili Layout (columns)
+        if t.starts_with("<!-- fili:") && t.trim_end().ends_with("-->") {
+            continue;
+        }
         // The colour of a text (`#ff8800`) is no tag
         let bare = without_code(&spans::stripped(line));
         inline_tags(&bare, &mut tags);
@@ -1620,6 +1624,8 @@ mod tests {
         assert_eq!(excerpt, "One two #tag");
         assert_eq!(headings("# A <!--fili: .late-->b<!--/fili-->"), ["A b"]);
         assert_eq!(tasks::plain("a <!--fili: .late-->b<!--/fili-->"), "a b");
+        let text = "<!-- fili: begin columns=2 -->\none\n\n<!-- fili: break=column -->\ntwo\n<!-- fili: end -->\n";
+        assert_eq!(scan_text("t", text).2, "one two");
     }
 
     #[test]

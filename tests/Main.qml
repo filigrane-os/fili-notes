@@ -38,6 +38,25 @@ Window {
             out.push(ed.model.get(i).kind + ":" + ed.model.get(i).text);
         return out.join("|");
     }
+    // The column of each block, "- c0 c1 -"
+    function cols() {
+        const out = [];
+        for (let i = 0; i < ed.model.count; i++) {
+            const b = ed.model.get(i);
+            out.push(b.region > 0 ? "c" + b.col : "-");
+        }
+        return out.join(" ");
+    }
+    function at(i) {
+        const it = ed.view.itemAtIndex(i), p = it.drawing.mapToItem(ed, it.colX, it.clearance);
+        return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.colW), h: it.natural };
+    }
+    // Drags the blocks from..to and lets them go at a point of the editor
+    function drag(from, to, x, y) {
+        ed.selectBlocks(from, to);
+        ed.dragMove(ed.mapToItem(null, x, y));
+        ed.dragEnd();
+    }
     function edit(i) {
         return ed.view.itemAtIndex(i).editItem;
     }
@@ -46,6 +65,7 @@ Window {
     }
 
     property string original: ""
+    property string two: ""
     // Real mouse events, and the drawings of the block being edited
     TestEvent { id: mouse }
     property int drawn: 0
@@ -207,7 +227,41 @@ Window {
         () => { const e = edit(0); e.cursorPosition = 39; check("Backspace goes on", key(0, Qt.Key_Backspace), false); e.remove(e.cursorPosition - 1, e.cursorPosition); check("to the letter that is seen", ed.model.get(0).text, "ab <!--fili: color=red-->c<!--/fili--> ef"); },
         () => { edit(1).forceActiveFocus(); const e = edit(1); e.cursorPosition = 24; check("Right at the end goes out of the colour", key(1, Qt.Key_Right) + "," + (e.cursorPosition === e.length), "true,true"); check("then to the next block", key(1, Qt.Key_Right), true); },
         () => { check("which has the cursor", ed.current, 2); },
-        () => { edit(1).forceActiveFocus(); edit(1).cursorPosition = 22; key(1, Qt.Key_Backspace); check("Backspace at the start joins the blocks", texts(), "para:ab <!--fili: color=red-->c<!--/fili--> ef<!--fili: color=red-->gh<!--/fili-->|para:end"); }
+        () => { edit(1).forceActiveFocus(); edit(1).cursorPosition = 22; key(1, Qt.Key_Backspace); check("Backspace at the start joins the blocks", texts(), "para:ab <!--fili: color=red-->c<!--/fili--> ef<!--fili: color=red-->gh<!--/fili-->|para:end"); },
+        // Columns
+        () => { win.two = "top\n\n<!-- fili: begin columns=2 gap=l -->\na\n\nbb\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nunder\n"; ed.openText(win.two); },
+        () => { check("a region is read", texts() + " " + cols(), "para:top|para:a|para:bb|para:c|para:under - c0 c0 c1 -"); check("and written back", ed.text(), win.two); },
+        () => { const a = at(1), b = at(2), c = at(3), u = at(4); check("beside each other", [a.y === c.y, c.x > a.x + a.w, b.y > a.y, b.x === a.x].join(), "true,true,true,true"); check("the page goes on under the longest", u.y >= b.y + b.h - 1 && u.y <= b.y + b.h + 2, true); },
+        () => { edit(0).forceActiveFocus(); key(0, Qt.Key_Down); },
+        () => { check("Down goes into the columns", ed.current, 1); },
+        () => { edit(2).forceActiveFocus(); edit(2).cursorPosition = 2; key(2, Qt.Key_Down); },
+        () => { check("Down out of them", ed.current, 4); },
+        () => { edit(3).forceActiveFocus(); key(3, Qt.Key_Up); },
+        () => { check("Up out of them", ed.current, 0); },
+        () => { edit(3).forceActiveFocus(); edit(3).cursorPosition = 0; key(3, Qt.Key_Backspace); },
+        () => { check("Backspace at the top of a column joins nothing", texts() + " " + ed.current, "para:top|para:a|para:bb|para:c|para:under 2"); },
+        () => { edit(3).forceActiveFocus(); edit(3).cursorPosition = 1; key(3, Qt.Key_Return); },
+        () => { check("Enter stays in the column", cols(), "- c0 c0 c1 c1 -"); ed.undo(); },
+        () => { check("undone", ed.text(), win.two); key(1, Qt.Key_Up, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("moved up out of the region", texts() + " " + cols(), "para:top|para:a|para:bb|para:c|para:under - - c0 c1 -"); key(1, Qt.Key_Down, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("and back", cols(), "- c0 c0 c1 -"); key(3, Qt.Key_Up, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("one column left is no column", texts() + " " + cols(), "para:top|para:a|para:bb|para:c|para:under - - - - -"); check("nor a comment", ed.text(), "top\n\na\n\nbb\n\nc\n\nunder\n"); },
+        () => { const t = at(1); drag(3, 3, t.x + t.w - 10, t.y + 12); },
+        () => { check("a block dropped at the right of another", texts() + " " + cols(), "para:top|para:a|para:c|para:bb|para:under - c0 c1 - -"); check("is written", ed.text(), "top\n\n<!-- fili: begin columns=2 -->\na\n\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nbb\n\nunder\n"); },
+        () => { const t = at(2); drag(3, 3, t.x + 20, t.y + t.h - 3); },
+        () => { check("dropped in a column", texts() + " " + cols(), "para:top|para:a|para:c|para:bb|para:under - c0 c1 c1 -"); const t = at(1); drag(4, 4, t.x + t.w - 10, t.y + 12); },
+        () => { check("a column between", texts() + " " + cols(), "para:top|para:a|para:under|para:c|para:bb - c0 c1 c2 c2"); check("counted", ed.text().indexOf("columns=3") > 0, true); check("no paragraph lost under the last", at(4).y > at(3).y, true); edit(4).forceActiveFocus(); edit(4).cursorPosition = 2; key(4, Qt.Key_Down); },
+        () => { check("Down under columns that end the note", texts() + " " + cols(), "para:top|para:a|para:under|para:c|para:bb|para: - c0 c1 c2 c2 -"); ed.selectBlocks(1, 1); ed.menuTarget = { i: -1 }; ed.runContext("columns:none"); },
+        () => { check("Remove Columns", cols(), "- - - - - -"); ed.openText("x\n"); },
+        () => { edit(0).forceActiveFocus(); edit(0).cursorPosition = 1; key(0, Qt.Key_Return); },
+        () => { edit(1).insert(0, "/2"); },
+        () => { check("columns in the slash menu", ed.slashMenu.visible, true); key(1, Qt.Key_Return); },
+        () => { check("made", texts() + " " + cols() + " " + ed.current, "para:x|para:|para:|para: - c0 c1 - 1"); edit(1).insert(0, "l"); check("the empty one is kept", ed.text(), "x\n\n<!-- fili: begin columns=2 -->\nl\n<!-- fili: end -->\n\n\n"); ed.selectBlocks(1, 1); ed.menuTarget = { i: -1 }; ed.runContext("columns:add"); },
+        () => { check("Add Column", cols(), "- c0 c1 c2 -"); ed.openText(ed.text()); },
+        () => { check("read again with its empty columns", cols(), "- c0 c1 c2"); edit(3).forceActiveFocus(); key(3, Qt.Key_Backspace); },
+        () => { check("Backspace takes an empty column away", cols(), "- c0 c1"); ed.selectBlocks(1, 2); ed.duplicateSelection(); },
+        () => { check("a region is copied whole", cols(), "- c0 c1 c0 c1"); check("apart from the first", ed.model.get(1).region !== ed.model.get(3).region, true); ed.anchors.rightMargin = win.width - 380; },
+        () => { check("one under the other on a narrow page", at(2).y > at(1).y && at(2).x === at(1).x, true); ed.anchors.rightMargin = 0; }
     ]
     Timer {
         interval: 120
