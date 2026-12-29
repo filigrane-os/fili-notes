@@ -25,6 +25,7 @@ of every Filigrane window. No database, no daemon, no web engine.
 - Tables typed in place: select cells, insert, move, sort, align, delete, merge, background; the file stays Markdown.
 - Pictures, audio, video, PDF and files chosen, dropped or pasted into the attachments folder; resized, previewed, played in
   the note; videos open in Cinema. Pictures, videos, PDF pages and cards can float left or right with the text beside them.
+  Any block can have a style, a background, a width, a border and an alignment (Block Layout).
 
 **Links between things**
 - `[[links]]` with completion, `[[Note#` suggests headings, `#` suggests tags, "Mentioned in"; renaming a note updates the

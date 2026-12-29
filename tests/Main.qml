@@ -261,7 +261,48 @@ Window {
         () => { check("read again with its empty columns", cols(), "- c0 c1 c2"); edit(3).forceActiveFocus(); key(3, Qt.Key_Backspace); },
         () => { check("Backspace takes an empty column away", cols(), "- c0 c1"); ed.selectBlocks(1, 2); ed.duplicateSelection(); },
         () => { check("a region is copied whole", cols(), "- c0 c1 c0 c1"); check("apart from the first", ed.model.get(1).region !== ed.model.get(3).region, true); ed.anchors.rightMargin = win.width - 380; },
-        () => { check("one under the other on a narrow page", at(2).y > at(1).y && at(2).x === at(1).x, true); ed.anchors.rightMargin = 0; }
+        () => { check("one under the other on a narrow page", at(2).y > at(1).y && at(2).x === at(1).x, true); ed.anchors.rightMargin = 0; },
+        // ---- The look of a block (Fili Layout)
+        () => { win.two = "<!-- fili: .boxed -->\n# Head\n\n<!-- fili: fill=yellow width=wide -->\n- a\n  - b\n- c\n\n<!-- fili: border=thin -->\n| x | y |\n| - | - |\n| 1 | 2 |\n\nend\n"; ed.openText(win.two); },
+        () => {
+            check("annotations are not in the text", texts().startsWith("heading:Head|bullet:a|bullet:b|bullet:c|table:"), true);
+            check("written back as they were", ed.text(), win.two);
+            const g = uid => (ed.groups[uid] || []).map(x => x.first + "" + x.last).join(";"), u = i => ed.model.get(i).uid;
+            check("the frame of a list goes around its items", [g(u(1)), g(u(2)), g(u(3))].join(" "), "truefalse falsefalse falsetrue");
+            const a = ed.view.itemAtIndex(1), h = ed.view.itemAtIndex(0);
+            check("a wide list is wider than the column", a.wide.w > ed.columnWidth, true);
+            check("a boxed heading is drawn in its box", h.wide.boxes.length, 1);
+        },
+        // Enter at the start of the first item, then the first item removed: the frame stays that of the list
+        () => { edit(1).cursorPosition = 0; ed.split(1, 0, 0); },
+        () => { check("an item before the first takes the frame", ed.text().indexOf("<!-- fili: fill=yellow width=wide -->\n-\n- a\n") > 0, true); ed.selectBlocks(1, 2); ed.deleteSelection(); },
+        () => { check("the first item gone, the frame stays", ed.text().indexOf("<!-- fili: fill=yellow width=wide -->\n") > 0, true); ed.undo(); },
+        () => { check("undone", ed.text().indexOf("width=wide -->\n-\n- a\n") > 0, true); },
+        // The menu
+        () => { ed.openText("one\n\n- a\n- b\n\n| x | y |\n| - | - |\n| 1 | 2 |\n"); },
+        () => {
+            const flat = l => l.reduce((o, e) => o.concat(e.children ? flat(e.children) : e.id ? [e] : []), []);
+            const ids = flat(ed.layoutEntries(0, 0)).map(e => e.id);
+            check("every entry has its own id", new Set(ids).size, ids.length);
+            check("nothing on, the defaults are checked", flat(ed.layoutEntries(0, 0)).filter(e => e.checked).map(e => e.id).join(" "), "frame:style= frame:fill= frame:width= frame:align= frame:text= frame:padding= frame:margin= frame:border= frame:radius=");
+            ed.selectBlocks(0, 3); ed.runLayout("frame:fill=blue", 0, 3);
+        },
+        () => { check("a background for several blocks, once for a list", ed.text(), "<!-- fili: fill=blue -->\none\n\n<!-- fili: fill=blue -->\n- a\n- b\n\n<!-- fili: fill=blue -->\n| x | y |\n| - | - |\n| 1 | 2 |\n"); ed.undo(); },
+        () => { check("in one undo step", ed.text(), "one\n\n- a\n- b\n\n| x | y |\n| - | - |\n| 1 | 2 |\n"); ed.runLayout("frame:border=thick,red", 0, 0); },
+        () => { ed.runLayout("frame:style=boxed", 0, 0); },
+        () => { check("a style and a key", ed.text().split("\n")[0], "<!-- fili: .boxed border=thick,red -->"); ed.runLayout("frame-style", 0, 0); },
+        () => { check("a name is asked for", ed.valueFor.what, "style"); ed.defineFrameStyle(ed.valueFor.uids, "Alarm", ed.valueFor.base, ed.valueFor.keys); },
+        () => { check("a style made from the block", ed.text().startsWith("---\n") && ed.text().indexOf("\n<!-- fili: .alarm -->\none\n") > 0, true); ed.runLayout("frame:clear-look=", 1, 1); },
+        () => { check("cleared", ed.text().indexOf("<!-- fili") < 0, true); },
+        () => { ed.selectBlocks(1, 1); check("the menu opens on a block", ed.openLookMenu("layout"), true); },
+        () => { ed.openText("<!-- fili: width=50% align=right -->\nshort\n\n<!-- fili: text=center padding=l -->\nmiddle\n\nplain\n"); },
+        () => {
+            const a = ed.view.itemAtIndex(0), b = ed.view.itemAtIndex(1), c = ed.view.itemAtIndex(2);
+            check("half the column", Math.abs(a.wide.w - ed.columnWidth / 2) <= 1, true);
+            check("against the right", Math.abs(a.wide.x + a.wide.w - a.colX - ed.columnWidth) <= 1, true);
+            check("the text is centred", b.editItem.horizontalAlignment, Text.AlignHCenter);
+            check("padding makes it taller", b.height > c.height + 20, true);
+        }
     ]
     Timer {
         interval: 120
