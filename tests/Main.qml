@@ -199,7 +199,15 @@ Window {
         () => { const t = ed.model.get(0).text, a = t.indexOf("tw"); edit(0).select(a, a + 2); ed.runBar("colour", ed.selectionBar.button("colour")); ed.menu.close(); ed.runContext("color-other"); },
         () => { check("an exact colour is asked for", ed.valueCard.visible, true); ed.valueCard.field.text = "zz"; check("checked while typed", ed.valueCard.problem !== "", true); ed.valueCard.field.text = "F80"; ed.valueCard.apply(); },
         () => { check("an exact colour", ed.model.get(0).text, "One <!--fili: fill=yellow color=#ff8800-->tw<!--/fili--> three"); ed.runBar("clear", ed.selectionBar.button("clear")); },
-        () => { check("Clear Formatting takes the colours away", ed.model.get(0).text, "One tw three"); }
+        () => { check("Clear Formatting takes the colours away", ed.model.get(0).text, "One tw three"); ed.openText("ab <!--fili: color=red-->cd<!--/fili--> ef\n\n<!--fili: color=red-->gh<!--/fili-->\n\nend\n"); },
+        // "ab " 0-3, comment 3-25, "cd" 25-27, comment 27-39, " ef" 39-42
+        () => { edit(0).forceActiveFocus(); const e = edit(0); check("the comments take no room", [e.positionToRectangle(25).x - e.positionToRectangle(3).x, e.positionToRectangle(39).x - e.positionToRectangle(27).x].join(), "0,0"); check("the word does", e.positionToRectangle(27).x > e.positionToRectangle(25).x + 5, true); },
+        () => { const e = edit(0); e.cursorPosition = 12; check("no stop inside a comment", e.cursorPosition, 3); check("the arrow goes on", key(0, Qt.Key_Right), false); check("from the text after it", e.cursorPosition, 25); e.cursorPosition = 39; key(0, Qt.Key_Left); check("and back", e.cursorPosition, 27); },
+        () => { const e = edit(0); e.select(1, 3); key(0, Qt.Key_Right, Qt.ShiftModifier); check("Shift extends past it", e.selectionStart + "-" + e.selectionEnd, "1-25"); e.select(1, 30); check("nor a selection ending in one", e.selectionStart + "-" + e.selectionEnd, "1-27"); },
+        () => { const e = edit(0); e.cursorPosition = 39; check("Backspace goes on", key(0, Qt.Key_Backspace), false); e.remove(e.cursorPosition - 1, e.cursorPosition); check("to the letter that is seen", ed.model.get(0).text, "ab <!--fili: color=red-->c<!--/fili--> ef"); },
+        () => { edit(1).forceActiveFocus(); const e = edit(1); e.cursorPosition = 24; check("Right at the end goes out of the colour", key(1, Qt.Key_Right) + "," + (e.cursorPosition === e.length), "true,true"); check("then to the next block", key(1, Qt.Key_Right), true); },
+        () => { check("which has the cursor", ed.current, 2); },
+        () => { edit(1).forceActiveFocus(); edit(1).cursorPosition = 22; key(1, Qt.Key_Backspace); check("Backspace at the start joins the blocks", texts(), "para:ab <!--fili: color=red-->c<!--/fili--> ef<!--fili: color=red-->gh<!--/fili-->|para:end"); }
     ]
     Timer {
         interval: 120
