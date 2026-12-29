@@ -11,6 +11,10 @@
 - Named styles: Important, Muted, Boxed, Caption, those of the note and those of a note of styles (`fili.styles`). New Style from Selection keeps a look in the properties of the note.
 - They are written as comments in the Markdown (Fili Layout), which other editors do not show; the excerpts, the search, the tasks and the headings suggested leave them out. The HTML and PDF exports show them (fili-ui kit v0.44.0).
 
+## 0.13.1 - 2026-12-29
+
+- Clicking another note in the list while a title is being edited opens that note, and a right click its menu: the title was saved but the note clicked did not open (#31).
+
 ## 0.13.0 - 2026-12-27
 
 - Themes may bring ornaments ([decor] of the theme file, see the noel theme): snow, a frame and figures around the window, in the sidebar, on dialogs and buttons. A window that is already open takes them, and gives them back, when the theme changes. Nothing changes under a theme without them (fili-ui kit v0.43.1).

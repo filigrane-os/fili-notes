@@ -86,6 +86,10 @@ Item {
     function row(i) {
         return w.current.view.itemAtIndex(i);
     }
+    // The row of a note in the list
+    function listRow(name) {
+        return find(w.contentItem, c => c.chosen !== undefined && c.modelData !== undefined && c.modelData.path === root + "/" + name && c.height === 62);
+    }
     function rightAt(x, y) {
         ev().mouseMove(w.contentItem, x, y, 0, 0, 0);
         ev().mousePress(w.contentItem, x, y, Qt.RightButton, 0, 0);
@@ -837,6 +841,31 @@ Item {
         () => {
             check("Tasks of every list", test.tv.listPath, "");
             w.runAction("show-all");
+        },
+        // A title being edited, then a click in the list: the title is written first, and the list rebuilt under the click
+        () => { fresh("Clicked.md", "clicked\n"); fresh("Draft.md", "draft\n"); },
+        () => { w.editor.focusTitle(); },
+        () => { keys("Kept title"); click(listRow("Clicked.md")); },
+        () => {
+            check("a click in the list writes the title being edited", exists("Kept title.md") && !exists("Draft.md"), true);
+            check("and opens the note clicked", rel(), "Clicked.md");
+            w.openNote(root + "/Kept title.md");
+        },
+        () => { w.editor.focusTitle(); },
+        () => { keys("Same note"); click(listRow("Kept title.md")); },
+        () => {
+            check("its own row clicked: renamed", exists("Same note.md") && !exists("Kept title.md"), true);
+            check("its own row clicked: still open, no error", rel() + w.problem, "Same note.md");
+        },
+        () => { w.editor.focusTitle(); },
+        () => {
+            keys("Menu note");
+            const r = listRow("Same note.md"), p = r.mapToItem(w.contentItem, r.width / 2, r.height / 2);
+            rightAt(p.x, p.y);
+        },
+        () => {
+            check("a right click on it: renamed, still open", rel() + w.problem, "Menu note.md");
+            check("and its menu shows", find(w.contentItem, c => c.visible && c.text === Fili.tr("Move to Trash")) !== null, true);
         },
         () => {}
     ]

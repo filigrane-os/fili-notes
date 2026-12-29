@@ -907,6 +907,29 @@ ApplicationWindow {
         }
         list.forceActiveFocus();
     }
+    // A row of the list clicked, at `x`, `y` of the window. Not in the row's own handler: taking the focus writes the title
+    // being edited, which renames that note and rebuilds the list; the row is destroyed and its handler can't go on.
+    function noteClicked(entry, button, modifiers, x, y) {
+        // Ctrl+click or middle click: in a new pane at the right of the active one
+        if (button === Qt.MiddleButton || button === Qt.LeftButton && (modifiers & Qt.ControlModifier)) {
+            openInPane(entry.path);
+            return;
+        }
+        const shown = entry.path === note;
+        list.forceActiveFocus();
+        // The note shown may just have been renamed: its row held the old path
+        if (openNote(shown ? note : entry.path) && button === Qt.RightButton)
+            noteMenu.open(x, y, [
+                { id: "toggle-pin", label: entry.pinned ? Fili.tr("Unpin") : Fili.tr("Pin"), hint: "Ctrl+Shift+P" },
+                { id: "rename-note", label: Fili.tr("Rename"), hint: "F2" },
+                { id: "move-note", label: Fili.tr("Move to Folder…") },
+                { id: "export", label: Fili.tr("Export…") },
+                { id: "print", label: Fili.tr("Print…"), hint: "Ctrl+P" },
+                { id: "share", label: Fili.tr("Share…") },
+                { separator: true },
+                { id: "trash-note", label: Fili.tr("Move to Trash"), hint: Fili.tr("Del"), danger: true }
+            ]);
+    }
     // The image of a note being dragged, under the pointer (the drag of a MouseArea moves it late by its threshold,
     // which would drop it a word too early)
     function carryNote(area, mouse, title) {
@@ -2211,23 +2234,7 @@ ApplicationWindow {
                         }
                         onClicked: mouse => {
                             const p = mapToItem(scene, mouse.x, mouse.y);
-                            // Ctrl+click or middle click: in a new pane at the right of the active one
-                            if (mouse.button === Qt.MiddleButton || mouse.button === Qt.LeftButton && (mouse.modifiers & Qt.ControlModifier)) {
-                                win.openInPane(row.modelData.path);
-                                return;
-                            }
-                            list.forceActiveFocus();
-                            if (win.openNote(row.modelData.path) && mouse.button === Qt.RightButton)
-                                noteMenu.open(p.x, p.y, [
-                                    { id: "toggle-pin", label: row.modelData.pinned ? Fili.tr("Unpin") : Fili.tr("Pin"), hint: "Ctrl+Shift+P" },
-                                    { id: "rename-note", label: Fili.tr("Rename"), hint: "F2" },
-                                    { id: "move-note", label: Fili.tr("Move to Folder…") },
-                                    { id: "export", label: Fili.tr("Export…") },
-                                    { id: "print", label: Fili.tr("Print…"), hint: "Ctrl+P" },
-                                    { id: "share", label: Fili.tr("Share…") },
-                                    { separator: true },
-                                    { id: "trash-note", label: Fili.tr("Move to Trash"), hint: Fili.tr("Del"), danger: true }
-                                ]);
+                            win.noteClicked(row.modelData, mouse.button, mouse.modifiers, p.x, p.y);
                         }
                     }
                     Accessible.role: Accessible.ListItem
