@@ -180,7 +180,26 @@ Window {
         () => { check("text opened without a file", ed.model.get(1).text, "Hello **you** [[Page|there]]"); edit(1).insert(edit(1).length, "!"); },
         () => { check("given back as Markdown", ed.text(), "---\na: secret\n---\n\nHello **you** [[Page|there]]!\n"); check("nothing waits to be written", ed.pending, false); ed.saveNow(); check("the file is not touched", read(), original); },
         () => { const out = JSON.parse(FiliMarkdown.convert(ed.text(), "")); check("converted to HTML", out.html.indexOf("<strong>you</strong> there!") > 0, true); check("without the properties", out.html.indexOf("secret") + out.text.indexOf("secret"), -2); ed.undo(); },
-        () => { check("undo works in memory", ed.model.get(1).text, "Hello **you** [[Page|there]]"); }
+        () => { check("undo works in memory", ed.model.get(1).text, "Hello **you** [[Page|there]]"); },
+        // Coloured text and styles (Fili Layout)
+        () => { ed.openText("One two three\n\nend\n"); },
+        () => { edit(0).forceActiveFocus(); edit(0).select(4, 7); },
+        () => { ed.runBar("colour", ed.selectionBar.button("colour")); check("the colours open under the bar", ed.menu.visible, true); ed.menu.close(); ed.runContext("color:red"); },
+        () => { check("coloured", ed.model.get(0).text, "One <!--fili: color=red-->two<!--/fili--> three"); check("the words stay selected", edit(0).selectedText, "two"); check("the bar says so", ed.selectionBar.active.join(), "colour"); },
+        () => { check("the row keeps its source", ed.view.itemAtIndex(0).plain(), ed.model.get(0).text); check("drawn in the red of the theme", edit(0).text.toLowerCase().indexOf(FiliTheme.red.toString()) > 0, true); },
+        () => { ed.runBar("colour", ed.selectionBar.button("colour")); ed.menu.close(); ed.runContext("fill:yellow"); },
+        () => { check("with a background, one comment", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->two<!--/fili--> three"); ed.runBar("style", ed.selectionBar.button("style")); ed.menu.close(); ed.runContext("style-new"); },
+        () => { check("the name is asked for", ed.valueCard.visible, true); ed.valueCard.field.text = "1"; check("a name starts with a letter", ed.valueCard.problem !== "", true); ed.valueCard.field.text = "To Check"; ed.valueCard.apply(); },
+        () => { check("the look is a style of the note", ed.model.get(1).text, "One <!--fili: .to-check-->two<!--/fili--> three"); check("in its front matter", ed.model.get(0).kind + (ed.model.get(0).text.indexOf("to-check") > 0), "fronttrue"); check("still selected", edit(1).selectedText, "two"); check("the bar shows the style", ed.selectionBar.active.join(), "colour,style"); },
+        () => { check("offered in the menu", ed.styleEntries(ed.lookAt(1, edit(1).selectionStart, edit(1).selectionEnd)).filter(e => e.checked).map(e => e.label).join(), "To check"); ed.undo(); },
+        () => { check("one undo step", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->two<!--/fili--> three"); check("the style is gone", ed.styles.some(s => s.name === "to-check"), false); edit(0).forceActiveFocus(); edit(0).cursorPosition = ed.model.get(0).text.indexOf("wo"); key(0, Qt.Key_Return); },
+        () => { check("Enter colours both halves", texts(), "para:One <!--fili: fill=yellow color=red-->t<!--/fili-->|para:<!--fili: fill=yellow color=red-->wo<!--/fili--> three|para:end"); edit(1).cursorPosition = 0; key(1, Qt.Key_Backspace); },
+        () => { check("Backspace makes them one again", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->two<!--/fili--> three"); const t = ed.model.get(0).text; edit(0).remove(t.indexOf("two") + 2, t.length - 6); },
+        () => { check("half a comment deleted is put back", ed.model.get(0).text, "One <!--fili: fill=yellow color=red-->tw<!--/fili--> three"); check("the row follows", ed.view.itemAtIndex(0).plain(), ed.model.get(0).text); },
+        () => { const t = ed.model.get(0).text, a = t.indexOf("tw"); edit(0).select(a, a + 2); ed.runBar("colour", ed.selectionBar.button("colour")); ed.menu.close(); ed.runContext("color-other"); },
+        () => { check("an exact colour is asked for", ed.valueCard.visible, true); ed.valueCard.field.text = "zz"; check("checked while typed", ed.valueCard.problem !== "", true); ed.valueCard.field.text = "F80"; ed.valueCard.apply(); },
+        () => { check("an exact colour", ed.model.get(0).text, "One <!--fili: fill=yellow color=#ff8800-->tw<!--/fili--> three"); ed.runBar("clear", ed.selectionBar.button("clear")); },
+        () => { check("Clear Formatting takes the colours away", ed.model.get(0).text, "One tw three"); }
     ]
     Timer {
         interval: 120

@@ -17,7 +17,9 @@ of every Filigrane window. No database, no daemon, no web engine.
 - Blocks with a handle and `+`, `/` menu, Markdown shortcuts, block selection, drag to move, move up and down, duplicate,
   undo over the whole note, Markdown source view.
 - Text, three headings, bulleted, numbered and to-do lists, quote, callout, code; Turn Into (also merges selected blocks).
-- A bar over selected text: bold, italic, strike, highlight, code, links, case, clear formatting. Context menus.
+- A bar over selected text: bold, italic, strike, highlight, code, colours, styles, links, case, clear formatting. Context
+  menus.
+- Coloured text, backgrounds and named styles, kept in comments of the Markdown (Fili Layout) that other editors do not show.
 - Web links (Ctrl+K, or paste an address over words).
 - Tables typed in place: select cells, insert, move, sort, align, delete, merge, background; the file stays Markdown.
 - Pictures, audio, video, PDF and files chosen, dropped or pasted into the attachments folder; resized, previewed, played in

@@ -210,6 +210,14 @@
      "keys": "Ctrl+E"
     },
     {
+     "label": "Text Colour…",
+     "exec": "fili-notes ctl --pid %pid action text-colour"
+    },
+    {
+     "label": "Text Style…",
+     "exec": "fili-notes ctl --pid %pid action text-style"
+    },
+    {
      "sep": true
     },
     {

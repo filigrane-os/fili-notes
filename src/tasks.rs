@@ -335,8 +335,9 @@ pub fn append(path: &Path, text: &str, due: &str) -> Result<(), String> {
 
 /// What a line of Markdown says, as plain words: `[[a|b]]` is b, `[x](y)` is x, the marks of emphasis go
 pub fn plain(text: &str) -> String {
+    let text = fili_ui::markdown::spans::stripped(text);
     let mut out = String::with_capacity(text.len());
-    let mut rest = text;
+    let mut rest = &*text;
     while !rest.is_empty() {
         if let Some(inner) = rest.strip_prefix("[[")
             && let Some(end) = inner.find("]]")
