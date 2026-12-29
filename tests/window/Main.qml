@@ -473,7 +473,7 @@ Item {
         () => { fresh("float.md", "![[green.svg]]\n\nbeside the picture\n\n- a list too\n\nsecond\n\nthird\n\nfourth\n\nfifth\n\nsixth\n\nbelow, wide again\n"); },
         () => {}, () => {}, () => { const r = row(0); const p = r.mapToItem(w.contentItem, r.width / 2, r.height / 2); rightAt(p.x, p.y); },
         () => {}, () => { click(find(w.contentItem, c => c.text === "Float Right" && c.visible)); },
-        () => {}, () => {}, () => { check("floating is written above the media", saved().startsWith("<!-- fili: float=right width=40% -->\n![[green.svg]]\n"), true); },
+        () => {}, () => {}, () => { check("floating is written above the media", saved().startsWith("<!-- fili: width=40% float=right -->\n![[green.svg]]\n"), true); },
         () => {
             const pic = row(0), first = row(1), last = row(8), col = w.current.view.itemAtIndex(1).editor.columnWidth;
             check("the float takes no height", pic.height <= 1, true);
@@ -483,7 +483,7 @@ Item {
             shot("float-right");
         },
         () => { w.current.floatCurrent("left"); },
-        () => {}, () => {}, () => { check("moved to the left", saved().startsWith("<!-- fili: float=left width=40% -->"), true); check("text on its right", row(1).insetLeft > 0 && row(1).insetRight === 0, true); shot("float-left"); },
+        () => {}, () => {}, () => { check("moved to the left", saved().startsWith("<!-- fili: width=40% float=left -->"), true); check("text on its right", row(1).insetLeft > 0 && row(1).insetRight === 0, true); shot("float-left"); },
         () => { focusEnd(1); keys(" typed"); },
         () => {}, () => { check("the text beside is edited as usual", saved().includes("beside the picture typed"), true); },
         () => { focusEnd(0); },
@@ -504,7 +504,7 @@ Item {
         () => { const g = named(0, "grip"); hover(g.parent, 20, 20); },
         () => { drag(named(0, "grip"), -120, 0); },
         () => {}, () => {
-            const m = saved().match(/^<!-- fili: float=right width=(\d+)% -->\n!\[\[green\.svg\]\]\n/);
+            const m = saved().match(/^<!-- fili: width=(\d+)% float=right -->\n!\[\[green\.svg\]\]\n/);
             check("dragging the corner of a float changes its share", m !== null && Number(m[1]) < 50, true);
         },
         () => { w.current.view.contentY = row(0).y + 30; },

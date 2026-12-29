@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 - 2026-12-29
+
+- Block Layout, in the menu of the blocks, the context menu and the Format menu: a named style, a background, a width (wide, full or a share of the column), the alignment of the block and of its text, padding, margin, a border, rounded corners. For any block: text, heading, list, table, picture, code.
+- New Style from Block keeps a look in the properties of the note, to use it again.
+- The look of a list goes around all its items, and stays when its first item changes.
+- They are written as comments in the Markdown (Fili Layout), no longer shown as text above the block. The HTML and PDF exports show them (fili-ui kit v0.46.0).
+
 ## 0.15.0 - 2026-12-29
 
 - Columns: `/2`, `/3` or `/4` in an empty block, or a block dragged to the right edge of another. Add Column and Remove Columns in the menu of the blocks; Ctrl+Shift+Up and Down take a block from a column to the next, and out. A narrow window shows them one under the other.

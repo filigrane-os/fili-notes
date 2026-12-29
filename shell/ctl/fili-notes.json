@@ -375,6 +375,10 @@
       "label": "Text Style"
     },
     {
+      "name": "block-layout",
+      "label": "Block Layout"
+    },
+    {
       "name": "move-up",
       "label": "Move Block Up",
       "keys": "Ctrl+Shift+Up"

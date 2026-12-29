@@ -218,6 +218,10 @@
      "exec": "fili-notes ctl --pid %pid action text-style"
     },
     {
+     "label": "Block Layout…",
+     "exec": "fili-notes ctl --pid %pid action block-layout"
+    },
+    {
      "sep": true
     },
     {
