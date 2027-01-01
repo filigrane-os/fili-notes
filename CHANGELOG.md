@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Selecting blocks with the mouse while the page scrolls: the selection follows the block under the pointer, none is missed, and the page goes on scrolling as long as the button is held at its edge.
+- The "/", "[[" and "@" lists are never cut in a small window: they scroll in the room there is.
+
 ## 0.16.0 - 2026-12-29
 
 - Block Layout, in the menu of the blocks, the context menu and the Format menu: a named style, a background, a width (wide, full or a share of the column), the alignment of the block and of its text, padding, margin, a border, rounded corners. For any block: text, heading, list, table, picture, code.

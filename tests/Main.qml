@@ -14,6 +14,7 @@ Window {
     readonly property string file: Fili.startFile()
     property int failures: 0
     property int stepNo: 0
+    property int waited: 0
 
     FiliBlockEditor { id: ed; anchors.fill: parent; path: win.file }
     SourceView { id: src; anchors.fill: parent; path: win.file; visible: false }
@@ -328,7 +329,8 @@ Window {
             check("down to the block under the mouse", ed.selTo, under(win.height - 3));
             mouse.mouseMove(win.contentItem, 300, win.height + 200, 0, Qt.LeftButton, 0);
         },
-        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
+        // As long as it takes on a busy machine
+        () => { if (ed.selTo < 79 && ++win.waited < 100) win.stepNo--; },
         () => { check("out of the window, to the last block", [ed.selFrom, ed.selTo].join(" "), "1 79"); mouse.mouseMove(win.contentItem, 300, 300, 0, Qt.LeftButton, 0); win.reached = ed.view.contentY; },
         () => {},
         () => {
