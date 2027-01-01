@@ -64,6 +64,12 @@ Window {
         return ed.key(i, { key: k, modifiers: mods || 0 }, edit(i));
     }
 
+    // The block under a point of the window
+    function under(y) {
+        return ed.view.indexAt(ed.view.width / 2, ed.view.contentY + y);
+    }
+    property real reached: 0
+
     property string original: ""
     property string two: ""
     // Real mouse events, and the drawings of the block being edited
@@ -302,7 +308,36 @@ Window {
             check("against the right", Math.abs(a.wide.x + a.wide.w - a.colX - ed.columnWidth) <= 1, true);
             check("the text is centred", b.editItem.horizontalAlignment, Text.AlignHCenter);
             check("padding makes it taller", b.height > c.height + 20, true);
-        }
+        },
+        // ---- Blocks selected with the mouse while the page scrolls
+        () => { ed.openText(Array.from({ length: 80 }, (x, i) => i % 9 ? "Line " + i : "Line " + i + " long enough to be folded ".repeat(12)).join("\n\n") + "\n"); },
+        () => {
+            ed.view.positionViewAtBeginning();
+            const y = ed.view.itemAtIndex(1).mapToItem(win.contentItem, 0, 12).y;
+            mouse.mouseMove(win.contentItem, 300, y, 0, 0, 0);
+            mouse.mousePress(win.contentItem, 300, y, Qt.LeftButton, 0, 0);
+            for (let k = 1; k <= 10; k++)
+                mouse.mouseMove(win.contentItem, 300, y + (win.height - 3 - y) * k / 10, 0, Qt.LeftButton, 0);
+            win.reached = ed.selTo;
+            check("the selection goes to the block under the mouse", [ed.selFrom, ed.selTo].join(" "), "1 " + under(win.height - 3));
+        },
+        () => {},
+        () => {},
+        () => {
+            check("the mouse still at the edge, it goes on", ed.selTo > win.reached, true);
+            check("down to the block under the mouse", ed.selTo, under(win.height - 3));
+            mouse.mouseMove(win.contentItem, 300, win.height + 200, 0, Qt.LeftButton, 0);
+        },
+        () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {}, () => {},
+        () => { check("out of the window, to the last block", [ed.selFrom, ed.selTo].join(" "), "1 79"); mouse.mouseMove(win.contentItem, 300, 300, 0, Qt.LeftButton, 0); win.reached = ed.view.contentY; },
+        () => {},
+        () => {
+            check("away from the edge it stops", ed.view.contentY, win.reached);
+            check("and the selection comes back", ed.selTo, under(300));
+            mouse.mouseRelease(win.contentItem, 300, 300, Qt.LeftButton, 0, 0);
+            win.reached = ed.selTo;
+        },
+        () => { check("kept once let go", [ed.selFrom, ed.selTo].join(" "), "1 " + win.reached); ed.clearSelection(); }
     ]
     Timer {
         interval: 120
