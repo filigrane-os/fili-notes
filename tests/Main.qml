@@ -142,6 +142,17 @@ Window {
         () => { FiliMarkdown.copyText("one\ntwo\n"); edit(4).forceActiveFocus(); edit(4).cursorPosition = 4; check("paste is taken", key(4, Qt.Key_V, Qt.ControlModifier), true); },
         () => { check("pasted inside the callout", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|callout:in: one\ntwo|para:end"); ed.undo(); },
         () => { ed.undo(); },
+        // Kinds chosen with real keys: what the text field holds in rich text never ends in a block of plain text
+        () => { ed.insertBlocks(4, [ed.blank("para")]); ed.changed("struct", 4); ed.focusBlock(4, 0); },
+        () => { for (const c of "/code") mouse.keyClickChar(c, Qt.NoModifier, 0); },
+        () => { mouse.keyClick(Qt.Key_Return, Qt.NoModifier, 0); },
+        () => { check("/code gives an empty block of code", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|code:|para:end"); check("and an empty field", edit(4).text, ""); for (const c of "a <b>") mouse.keyClickChar(c, Qt.NoModifier, 0); },
+        () => { check("code typed", ed.model.get(4).text, "a <b>"); ed.turnInto("text"); },
+        () => { check("back to text", ed.model.get(4).kind + ":" + edit(4).getText(0, 99), "para:" + ed.model.get(4).text); edit(4).forceActiveFocus(); ed.turnInto("code"); },
+        () => { check("and to code again", ed.model.get(4).kind + ":" + edit(4).text, "code:" + ed.model.get(4).text); check("without the source of the field", /DOCTYPE|qrichtext/.test(texts()), false); while (ed.model.get(4).kind !== "para" || ed.model.get(4).text !== "end") ed.undo(); },
+        () => { check("all of it undone", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.insertBlocks(4, [ed.blank("para")]); ed.changed("struct", 4); ed.focusBlock(4, 0); },
+        () => { for (const c of "```") mouse.keyClickChar(c, Qt.NoModifier, 0); },
+        () => { check("``` gives an empty block of code", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|code:|para:end"); while (ed.model.get(4).kind !== "para" || ed.model.get(4).text !== "end") ed.undo(); },
         // The selected blocks become one block of the kind chosen
         () => { ed.selectBlocks(2, 3); ed.turnInto("todo"); },
         () => { check("selected blocks merged into one to-do", texts(), "heading:Title|para:Para one|todo:a\nb|para:end"); ed.saveNow(); check("written as one item", FiliMarkdown.readText(ed.path).indexOf("- [ ] a\n  b\n") > 0, true); check("read back as one", FiliMarkdown.parse(FiliMarkdown.readText(ed.path)).indexOf("a\\nb") > 0, true); ed.undo(); },

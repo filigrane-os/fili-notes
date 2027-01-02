@@ -10,7 +10,7 @@ build = "build.rs"
 cxx = "1.0.205"
 cxx-qt = "0.10.0"
 cxx-qt-lib = { version = "0.10.0", features = ["qt_gui", "qt_qml"] }
-fili-ui = { git = "https://github.com/filigrane-os/fili-ui", rev = "97f52a492e68417e7925ff2a6325381e7b90f347", features = ["editor"] }
+fili-ui = { git = "https://github.com/filigrane-os/fili-ui", rev = "a6ca206c18d9617b5629cdd4b907e8341b237b80", features = ["editor"] }
 env_logger = { version = "0.11", default-features = false }
 libc = "0.2.191"
 log = "0.4"
