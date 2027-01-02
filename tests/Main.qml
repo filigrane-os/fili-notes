@@ -14,6 +14,7 @@ Window {
     readonly property string file: Fili.startFile()
     property int failures: 0
     property int stepNo: 0
+    property int waited: 0
 
     FiliBlockEditor { id: ed; anchors.fill: parent; path: win.file }
     SourceView { id: src; anchors.fill: parent; path: win.file; visible: false }
@@ -63,6 +64,12 @@ Window {
     function key(i, k, mods) {
         return ed.key(i, { key: k, modifiers: mods || 0 }, edit(i));
     }
+
+    // The block under a point of the window
+    function under(y) {
+        return ed.view.indexAt(ed.view.width / 2, ed.view.contentY + y);
+    }
+    property real reached: 0
 
     property string original: ""
     property string two: ""
@@ -135,6 +142,17 @@ Window {
         () => { FiliMarkdown.copyText("one\ntwo\n"); edit(4).forceActiveFocus(); edit(4).cursorPosition = 4; check("paste is taken", key(4, Qt.Key_V, Qt.ControlModifier), true); },
         () => { check("pasted inside the callout", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|callout:in: one\ntwo|para:end"); ed.undo(); },
         () => { ed.undo(); },
+        // Kinds chosen with real keys: what the text field holds in rich text never ends in a block of plain text
+        () => { ed.insertBlocks(4, [ed.blank("para")]); ed.changed("struct", 4); ed.focusBlock(4, 0); },
+        () => { for (const c of "/code") mouse.keyClickChar(c, Qt.NoModifier, 0); },
+        () => { mouse.keyClick(Qt.Key_Return, Qt.NoModifier, 0); },
+        () => { check("/code gives an empty block of code", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|code:|para:end"); check("and an empty field", edit(4).text, ""); for (const c of "a <b>") mouse.keyClickChar(c, Qt.NoModifier, 0); },
+        () => { check("code typed", ed.model.get(4).text, "a <b>"); ed.turnInto("text"); },
+        () => { check("back to text", ed.model.get(4).kind + ":" + edit(4).getText(0, 99), "para:" + ed.model.get(4).text); edit(4).forceActiveFocus(); ed.turnInto("code"); },
+        () => { check("and to code again", ed.model.get(4).kind + ":" + edit(4).text, "code:" + ed.model.get(4).text); check("without the source of the field", /DOCTYPE|qrichtext/.test(texts()), false); while (ed.model.get(4).kind !== "para" || ed.model.get(4).text !== "end") ed.undo(); },
+        () => { check("all of it undone", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|para:end"); ed.insertBlocks(4, [ed.blank("para")]); ed.changed("struct", 4); ed.focusBlock(4, 0); },
+        () => { for (const c of "```") mouse.keyClickChar(c, Qt.NoModifier, 0); },
+        () => { check("``` gives an empty block of code", texts(), "heading:Title|para:Para one|bullet:a|bullet:b|code:|para:end"); while (ed.model.get(4).kind !== "para" || ed.model.get(4).text !== "end") ed.undo(); },
         // The selected blocks become one block of the kind chosen
         () => { ed.selectBlocks(2, 3); ed.turnInto("todo"); },
         () => { check("selected blocks merged into one to-do", texts(), "heading:Title|para:Para one|todo:a\nb|para:end"); ed.saveNow(); check("written as one item", FiliMarkdown.readText(ed.path).indexOf("- [ ] a\n  b\n") > 0, true); check("read back as one", FiliMarkdown.parse(FiliMarkdown.readText(ed.path)).indexOf("a\\nb") > 0, true); ed.undo(); },
@@ -302,7 +320,37 @@ Window {
             check("against the right", Math.abs(a.wide.x + a.wide.w - a.colX - ed.columnWidth) <= 1, true);
             check("the text is centred", b.editItem.horizontalAlignment, Text.AlignHCenter);
             check("padding makes it taller", b.height > c.height + 20, true);
-        }
+        },
+        // ---- Blocks selected with the mouse while the page scrolls
+        () => { ed.openText(Array.from({ length: 80 }, (x, i) => i % 9 ? "Line " + i : "Line " + i + " long enough to be folded ".repeat(12)).join("\n\n") + "\n"); },
+        () => {
+            ed.view.positionViewAtBeginning();
+            const y = ed.view.itemAtIndex(1).mapToItem(win.contentItem, 0, 12).y;
+            mouse.mouseMove(win.contentItem, 300, y, 0, 0, 0);
+            mouse.mousePress(win.contentItem, 300, y, Qt.LeftButton, 0, 0);
+            for (let k = 1; k <= 10; k++)
+                mouse.mouseMove(win.contentItem, 300, y + (win.height - 3 - y) * k / 10, 0, Qt.LeftButton, 0);
+            win.reached = ed.selTo;
+            check("the selection goes to the block under the mouse", [ed.selFrom, ed.selTo].join(" "), "1 " + under(win.height - 3));
+        },
+        () => {},
+        () => {},
+        () => {
+            check("the mouse still at the edge, it goes on", ed.selTo > win.reached, true);
+            check("down to the block under the mouse", ed.selTo, under(win.height - 3));
+            mouse.mouseMove(win.contentItem, 300, win.height + 200, 0, Qt.LeftButton, 0);
+        },
+        // As long as it takes on a busy machine
+        () => { if (ed.selTo < 79 && ++win.waited < 100) win.stepNo--; },
+        () => { check("out of the window, to the last block", [ed.selFrom, ed.selTo].join(" "), "1 79"); mouse.mouseMove(win.contentItem, 300, 300, 0, Qt.LeftButton, 0); win.reached = ed.view.contentY; },
+        () => {},
+        () => {
+            check("away from the edge it stops", ed.view.contentY, win.reached);
+            check("and the selection comes back", ed.selTo, under(300));
+            mouse.mouseRelease(win.contentItem, 300, 300, Qt.LeftButton, 0, 0);
+            win.reached = ed.selTo;
+        },
+        () => { check("kept once let go", [ed.selFrom, ed.selTo].join(" "), "1 " + win.reached); ed.clearSelection(); }
     ]
     Timer {
         interval: 120
