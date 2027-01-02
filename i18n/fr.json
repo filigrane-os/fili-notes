@@ -513,5 +513,11 @@
  "%1 Columns": "%1 colonnes",
  "Empty column": "Colonne vide",
  "Add Column": "Ajouter une colonne",
- "Remove Columns": "Retirer les colonnes"
+ "Remove Columns": "Retirer les colonnes",
+ "At the Top": "En haut",
+ "At the Bottom": "En bas",
+ "Box": "Encadré",
+ "Select Box": "Sélectionner l’encadré",
+ "Remove Box": "Retirer l’encadré",
+ "Put in a Box": "Encadrer"
 }

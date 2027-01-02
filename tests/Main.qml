@@ -48,6 +48,36 @@ Window {
         }
         return out.join(" ");
     }
+    // How many regions each block is in
+    function ups() {
+        const out = [];
+        for (let i = 0; i < ed.model.count; i++)
+            out.push(ed.columns.path(i).length);
+        return out.join(" ");
+    }
+    // The outermost region of a block, and where its blocks start in the content of the list
+    function region(i) {
+        return ed.columns.regions[ed.columns.path(i)[0][0]];
+    }
+    function top(i) {
+        return ed.columns.topOf(i) - ed.view.contentY + ed.view.y;
+    }
+    function viewY(i) {
+        const it = ed.view.itemAtIndex(i);
+        return it.drawnY + it.clearance;
+    }
+    // The blocks shown at the edges, "top / bottom"
+    function pinned() {
+        const of = l => l.map(p => p.rows.map(r => r.i).join()).join(" ");
+        return of(ed.standing.top) + " / " + of(ed.standing.bottom);
+    }
+    function menu(from, to) {
+        ed.selectBlocks(from, to);
+        ed.menuTarget = { i: -1 };
+    }
+    function ids() {
+        return ed.blockEntries().map(e => e.id || "");
+    }
     function at(i) {
         const it = ed.view.itemAtIndex(i), p = it.drawing.mapToItem(ed, it.colX, it.clearance);
         return { x: Math.round(p.x), y: Math.round(p.y), w: Math.round(it.colW), h: it.natural };
@@ -302,7 +332,7 @@ Window {
             const flat = l => l.reduce((o, e) => o.concat(e.children ? flat(e.children) : e.id ? [e] : []), []);
             const ids = flat(ed.layoutEntries(0, 0)).map(e => e.id);
             check("every entry has its own id", new Set(ids).size, ids.length);
-            check("nothing on, the defaults are checked", flat(ed.layoutEntries(0, 0)).filter(e => e.checked).map(e => e.id).join(" "), "frame:style= frame:fill= frame:width= frame:align= frame:text= frame:padding= frame:margin= frame:border= frame:radius=");
+            check("nothing on, the defaults are checked", flat(ed.layoutEntries(0, 0)).filter(e => e.checked).map(e => e.id).join(" "), "frame:style= frame:fill= frame:width= frame:align= frame:text= frame:padding= frame:margin= frame:border= frame:radius= frame:pin=");
             ed.selectBlocks(0, 3); ed.runLayout("frame:fill=blue", 0, 3);
         },
         () => { check("a background for several blocks, once for a list", ed.text(), "<!-- fili: fill=blue -->\none\n\n<!-- fili: fill=blue -->\n- a\n- b\n\n<!-- fili: fill=blue -->\n| x | y |\n| - | - |\n| 1 | 2 |\n"); ed.undo(); },
@@ -350,7 +380,59 @@ Window {
             mouse.mouseRelease(win.contentItem, 300, 300, Qt.LeftButton, 0, 0);
             win.reached = ed.selTo;
         },
-        () => { check("kept once let go", [ed.selFrom, ed.selTo].join(" "), "1 " + win.reached); ed.clearSelection(); }
+        () => { check("kept once let go", [ed.selFrom, ed.selTo].join(" "), "1 " + win.reached); ed.clearSelection(); },
+        // ---- Regions in one another: a box around columns
+        () => { win.two = "top\n\n<!-- fili: begin .boxed -->\na\n\n<!-- fili: begin columns=2 -->\nb\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nd\n<!-- fili: end -->\n\nend\n"; ed.openText(win.two); },
+        () => {
+            check("regions in regions are read", texts() + " " + ups(), "para:top|para:a|para:b|para:c|para:d|para:end 0 1 2 2 1 0");
+            check("and written back as they were", ed.text(), win.two);
+            const t = at(0), a = at(1), b = at(2), c = at(3), d = at(4), e = at(5), r = region(1);
+            check("the text is inside the box", [a.x > t.x, a.w < t.w, r.x <= t.x, d.x === a.x].join(), "true,true,true,true");
+            check("the columns are in it too", [b.y === c.y, b.x === a.x, c.x + c.w <= a.x + a.w + 1, d.y > b.y].join(), "true,true,true,true");
+            check("the box goes around all of them", [a.y > top(1) + r.top, top(1) + r.top + r.h >= d.y + d.h, e.y > d.y + d.h].join(), "true,true,true");
+            edit(0).forceActiveFocus(); key(0, Qt.Key_Down, Qt.ControlModifier | Qt.ShiftModifier);
+        },
+        () => { check("moved down into the box", texts() + " " + ups(), "para:top|para:a|para:b|para:c|para:d|para:end 1 1 2 2 1 0"); key(0, Qt.Key_Down, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("then past its neighbour", texts() + " " + ups(), "para:a|para:top|para:b|para:c|para:d|para:end 1 1 2 2 1 0"); key(1, Qt.Key_Down, Qt.ControlModifier | Qt.ShiftModifier); },
+        () => { check("then into the columns", texts() + " " + ups() + " " + ed.model.get(1).col, "para:a|para:top|para:b|para:c|para:d|para:end 1 2 2 2 1 0 0"); ed.undo(); ed.undo(); ed.undo(); },
+        () => { check("undone to the start", ed.text(), win.two); menu(2, 2); check("the box of a block in columns", ids().includes("boxes") && ids().includes("columns:add"), true); ed.runContext("box:select"); },
+        () => { check("Select Box", [ed.selFrom, ed.selTo].join(), "1,4"); ed.duplicateSelection(); },
+        () => { check("a box is copied whole", ups(), "0 1 2 2 1 1 2 2 1 0"); check("apart from the first", ed.model.get(1).region !== ed.model.get(5).region && ed.model.get(2).region !== ed.model.get(6).region, true); ed.undo(); },
+        () => { menu(1, 1); ed.runContext("box-frame:fill=blue"); },
+        () => { check("the look of the box", ed.text().split("\n")[2], "<!-- fili: begin .boxed fill=blue -->"); menu(3, 3); ed.runContext("box:none"); },
+        () => { check("Remove Box leaves the columns", ups() + " " + cols(), "0 0 1 1 0 0 - - c0 c1 - -"); check("written", ed.text(), "top\n\na\n\n<!-- fili: begin columns=2 -->\nb\n<!-- fili: break=column -->\nc\n<!-- fili: end -->\n\nd\n\nend\n"); menu(1, 3); ed.runContext("box:make"); },
+        () => { check("Put in a Box", ups(), "0 1 2 2 0 0"); check("the columns are in it", ed.text().startsWith("top\n\n<!-- fili: begin .boxed -->\na\n\n<!-- fili: begin columns=2 -->\nb\n"), true); win.original = ed.text(); ed.openText(win.original); },
+        () => { check("read again", ed.text() === win.original && ups() === "0 1 2 2 0 0", true); menu(3, 3); ed.runContext("box:make"); },
+        () => { check("a box in a column", ups() + " " + cols(), "0 1 2 3 0 0 - c0 c0 c0 - -"); ed.undo(); },
+        () => { const t = at(1); drag(4, 4, t.x + 20, t.y + t.h - 3); },
+        () => { check("dropped in a box", texts() + " " + ups(), "para:top|para:a|para:d|para:b|para:c|para:end 0 1 1 2 2 0"); ed.openText("x\n\n<!-- fili: begin fill=red -->\nwritten by hand\n\nend\n"); },
+        () => { check("a region never closed is kept as text", ed.text(), "x\n\n<!-- fili: begin fill=red -->\nwritten by hand\n\nend\n"); },
+        // ---- Pinned blocks
+        () => { ed.openText(Array.from({ length: 90 }, (x, i) => (i === 3 || i === 20 ? "<!-- fili: pin=top -->\n" : i === 70 ? "<!-- fili: pin=bottom -->\n" : "") + "Line " + i).join("\n\n") + "\n"); ed.view.positionViewAtBeginning(); },
+        () => {},
+        () => { check("read", ed.pins.map(p => p.side + p.from).join(" "), "top3 top20 bottom70"); check("what is to come is at the bottom", pinned(), " / 70"); ed.view.contentY = viewY(4); },
+        () => {},
+        () => { check("what was passed is at the top", pinned(), "3 / 70"); ed.view.positionViewAtEnd(); },
+        () => {},
+        () => {},
+        () => {
+            check("one under the other", pinned(), "3 20 / ");
+            check("no higher than they are", Math.abs(ed.standing.topTall - 2 * at(85).h) < 2, true);
+            edit(80).forceActiveFocus(); ed.view.contentY = viewY(80) + 5; ed.clearPins(80);
+        },
+        () => { check("they do not cover the block being written", at(80).y >= ed.standing.topTall - 1, true); ed.focusBlock(3, 0); },
+        () => {},
+        () => { check("gone once the block is there", pinned(), " / 70"); ed.selectBlocks(5, 5); ed.menuTarget = { i: -1 }; ed.runContext("frame:pin=top"); },
+        () => { check("Pin at the Top", ed.text().includes("<!-- fili: pin=top -->\nLine 5\n") && ed.pins.length === 4, true); ed.runContext("frame:pin="); },
+        () => { check("and None", ed.pins.length, 3); ed.openText("<!-- fili: begin .boxed pin=top -->\nhead\n\n<!-- fili: begin columns=2 -->\nl\n<!-- fili: break=column -->\nr\n<!-- fili: end -->\n<!-- fili: end -->\n\n" + Array.from({ length: 60 }, (x, i) => "Line " + i).join("\n\n") + "\n"); },
+        () => { ed.valueCard.close(); win.reached = region(0).h; ed.view.positionViewAtEnd(); },
+        () => {},
+        () => {},
+        () => { check("a box is pinned whole", pinned(), "0,1,2 / "); check("as high as it is", Math.abs(ed.standing.topTall - win.reached) < 2, true); ed.grabToImage(r => r.saveToFile(file + ".pin.png")); },
+        () => { mouse.mouseMove(win.contentItem, win.width / 2, 20, 0, 0, 0); mouse.mousePress(win.contentItem, win.width / 2, 20, Qt.LeftButton, 0, 0); mouse.mouseRelease(win.contentItem, win.width / 2, 20, Qt.LeftButton, 0, 0); },
+        () => {},
+        () => { check("a click goes to the block", ed.current + " " + pinned(), "0  / "); ed.openText("x\n"); },
+        () => { check("no pin left", ed.pins.length + pinned(), "0 / "); }
     ]
     Timer {
         interval: 120
